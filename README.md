@@ -4,6 +4,12 @@ An interactive visual textbook for building a practical, accurate mental model o
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
+## Watch the 52-second demo
+
+<a href="https://learn-k8s.chandubodduluri.com/#demo">
+  <img src="docs/assets/launch-demo-thumbnail.webp" width="640" alt="Watch the narrated demo as the kubelet reports a Pod as Ready" />
+</a>
+
 ## Run locally
 
 Use Node **22.23.4 or newer supported LTS** (the exact baseline is in `.node-version`).

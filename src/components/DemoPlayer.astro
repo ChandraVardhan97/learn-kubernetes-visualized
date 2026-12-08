@@ -1,0 +1,308 @@
+---
+import Icon from './Icon.astro';
+
+const videoPath = '/media/launch-demo.mp4';
+const posterPath = '/media/launch-demo-poster.webp';
+---
+<section id="demo" class="home-demo" aria-labelledby="demo-title" tabindex="-1">
+  <div class="demo-copy">
+    <h2 id="demo-title">What happens after <code>kubectl apply</code>?</h2>
+    <p>Follow a Pod from its manifest to Ready, then see how to practice on your own Kubernetes cluster.</p>
+  </div>
+
+  <div class="demo-media">
+    <div class="demo-player" data-demo-player role="group" aria-label="Kubernetes Visualized demo player">
+      <div class="demo-picture">
+        <video
+          src={videoPath}
+          poster={posterPath}
+          width="1920"
+          height="1080"
+          preload="none"
+          playsinline
+          controls
+          aria-label="Kubernetes Visualized demo with on-screen captions"
+        >
+          <p><a href={videoPath}>Open the demo video</a></p>
+        </video>
+        <button data-poster-action class="demo-poster-play" type="button" aria-label="Play the 52-second demo" tabindex="-1" hidden>
+          <Icon name="play" size={26} />
+        </button>
+        <div class="demo-status" role="status" data-status hidden>
+          <span data-status-text></span>
+          <a href={videoPath} data-video-link hidden>Open video file</a>
+        </div>
+      </div>
+      <div class="demo-controls" data-controls role="group" aria-label="Playback controls" hidden>
+        <button type="button" data-play class="demo-play" aria-label="Play demo">
+          <Icon name="play" data-play-icon />
+          <Icon name="pause" data-pause-icon />
+          <Icon name="replay" data-replay-icon />
+        </button>
+        <input type="range" class="demo-seek" data-seek aria-label="Video position" min="0" max="52" value="0" step="0.1" disabled />
+        <span class="demo-clock" aria-hidden="true"><span data-time>0:00</span><span class="demo-clock-divider">/</span><span data-duration>0:52</span></span>
+        <button type="button" data-mute aria-label="Mute">
+          <Icon name="volume" data-volume-icon />
+          <Icon name="muted" data-muted-icon />
+        </button>
+        <button type="button" data-fullscreen aria-label="Enter fullscreen" hidden>
+          <Icon name="fullscreen" data-fullscreen-icon />
+          <Icon name="exit-fullscreen" data-exit-icon />
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const player = document.querySelector<HTMLElement>('[data-demo-player]');
+  if (player) {
+    const video = player.querySelector('video')!;
+    const posterAction = player.querySelector<HTMLButtonElement>('[data-poster-action]')!;
+    const playButton = player.querySelector<HTMLButtonElement>('[data-play]')!;
+    const muteButton = player.querySelector<HTMLButtonElement>('[data-mute]')!;
+    const fullscreenButton = player.querySelector<HTMLButtonElement>('[data-fullscreen]')!;
+    const seek = player.querySelector<HTMLInputElement>('[data-seek]')!;
+    const controls = player.querySelector<HTMLElement>('[data-controls]')!;
+    const status = player.querySelector<HTMLElement>('[data-status]')!;
+    const statusText = player.querySelector<HTMLElement>('[data-status-text]')!;
+    const directLink = player.querySelector<HTMLAnchorElement>('[data-video-link]')!;
+    const timeText = player.querySelector<HTMLElement>('[data-time]')!;
+    const durationText = player.querySelector<HTMLElement>('[data-duration]')!;
+
+    const native = video as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+    const canFullscreen = document.fullscreenEnabled && typeof player.requestFullscreen === 'function';
+    const formatTime = (seconds: number) => {
+      const total = Math.floor(seconds);
+      return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+    };
+
+    function message(text = '', showLink = false) {
+      directLink.hidden = !showLink;
+      statusText.textContent = text;
+      status.hidden = !text;
+    }
+
+    function updateTime() {
+      const duration = video.duration;
+      const hasDuration = Number.isFinite(duration) && duration > 0;
+      seek.disabled = !hasDuration;
+      seek.max = String(hasDuration ? duration : 52);
+      seek.value = String(video.currentTime);
+      seek.style.setProperty('--played', hasDuration ? (video.currentTime / duration) * 100 + '%' : '0%');
+      timeText.textContent = formatTime(video.currentTime);
+      durationText.textContent = formatTime(hasDuration ? Math.round(duration) : 52);
+      seek.setAttribute('aria-valuetext', timeText.textContent + ' of ' + durationText.textContent);
+    }
+
+    function updatePlay() {
+      const ended = video.ended;
+      const playing = !video.paused && !ended;
+      const showPoster = !video.error && (ended || (video.paused && video.currentTime === 0));
+      if (!showPoster && document.activeElement === posterAction) playButton.focus({ preventScroll: true });
+      posterAction.hidden = !showPoster;
+      posterAction.setAttribute('aria-label', ended ? 'Replay the 52-second demo' : 'Play the 52-second demo');
+      playButton.setAttribute('aria-label', video.error ? 'Retry video' : ended ? 'Replay demo' : playing ? 'Pause demo' : 'Play demo');
+      playButton.toggleAttribute('data-playing', playing);
+      playButton.toggleAttribute('data-ended', ended);
+    }
+
+    function updateMute() {
+      const muted = video.muted || video.volume === 0;
+      muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      muteButton.toggleAttribute('data-muted', muted);
+    }
+
+    function updateFullscreen() {
+      const active = document.fullscreenElement === player;
+      fullscreenButton.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+      fullscreenButton.toggleAttribute('data-expanded', active);
+    }
+
+    function playbackError() {
+      message('The demo couldn’t load. Try again or open the video directly.', true);
+      updatePlay();
+    }
+
+    async function togglePlay() {
+      if (!video.paused && !video.ended) {
+        video.pause();
+        return;
+      }
+
+      if (video.error) video.load();
+      if (video.ended) video.currentTime = 0;
+      message('Loading video…');
+      try {
+        await video.play();
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (video.error) playbackError();
+        else message('Press play to start the demo.');
+      }
+    }
+
+    posterAction.addEventListener('click', () => {
+      playButton.focus({ preventScroll: true });
+      void togglePlay();
+    });
+    playButton.addEventListener('click', () => void togglePlay());
+    video.addEventListener('click', () => void togglePlay());
+    seek.addEventListener('input', () => {
+      video.currentTime = seek.valueAsNumber;
+      updateTime();
+    });
+    seek.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const delta = event.key === 'ArrowLeft' ? -5 : 5;
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+      updateTime();
+    });
+    muteButton.addEventListener('click', () => {
+      const muted = video.muted || video.volume === 0;
+      if (video.volume === 0) video.volume = 1;
+      video.muted = !muted;
+    });
+    fullscreenButton.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement === player) await document.exitFullscreen();
+        else if (canFullscreen) await player.requestFullscreen();
+        else native.webkitEnterFullscreen?.();
+      } catch {
+        if (native.webkitEnterFullscreen) {
+          try { native.webkitEnterFullscreen(); return; } catch { /* Report a denied native request below. */ }
+        }
+        message('Fullscreen is unavailable.');
+      }
+    });
+
+    for (const event of ['loadedmetadata', 'durationchange', 'seeked', 'timeupdate']) video.addEventListener(event, updateTime);
+    for (const event of ['play', 'pause', 'ended', 'seeked']) video.addEventListener(event, updatePlay);
+    for (const event of ['playing', 'pause', 'ended']) video.addEventListener(event, () => {
+      if (!video.error) message();
+    });
+    video.addEventListener('waiting', () => {
+      if (!video.paused) message('Loading video…');
+    });
+    video.addEventListener('volumechange', updateMute);
+    video.addEventListener('error', playbackError);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+
+    fullscreenButton.hidden = !canFullscreen && typeof native.webkitEnterFullscreen !== 'function';
+    controls.hidden = false;
+    video.controls = false;
+    updatePlay();
+    updateMute();
+    updateTime();
+    if (video.error) playbackError();
+  }
+</script>
+
+<style>
+  .home-demo {
+    display: grid;
+    grid-template-columns: minmax(0, .77fr) minmax(0, 1.23fr);
+    gap: clamp(26px, 4vw, 60px);
+    align-items: start;
+    margin: 0 0 clamp(48px, 5.5vw, 76px);
+    padding-bottom: clamp(28px, 4vw, 49px);
+    border-bottom: 1px solid var(--border);
+    scroll-margin-top: 28px;
+  }
+  .demo-copy { padding-top: clamp(8px, 2vw, 27px); }
+  .demo-copy h2 {
+    margin: 0 0 15px;
+    font-size: clamp(26px, 2.8vw, 42px);
+    line-height: 1.12;
+    letter-spacing: -.035em;
+  }
+  .demo-copy h2 code {
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font-size: .8em;
+    letter-spacing: -.05em;
+    white-space: nowrap;
+  }
+  .demo-copy p { margin: 0; max-width: 34ch; color: var(--muted); line-height: 1.7; }
+  .demo-media { min-width: 0; }
+  .demo-player { border-radius: 14px; border: 1px solid var(--control); overflow: hidden; background: #0c1426; color: #eef3ff; }
+  .demo-picture { position: relative; aspect-ratio: 16 / 9; min-height: 0; }
+  .demo-picture video { display: block; width: 100%; height: 100%; object-fit: contain; background: #090f1d; }
+  .demo-player button {
+    display: inline-grid; place-items: center; flex: none; width: 44px; min-height: 44px;
+    padding: 0; border: 0; border-radius: 7px; color: #edf3ff; background: transparent;
+    transition: background-color .14s ease, color .14s ease;
+    outline-color: #abc8ff;
+  }
+  .demo-player button:hover { background: #223453; }
+  .demo-player :focus-visible { outline: 2px solid #abc8ff; outline-offset: 2px; }
+  .demo-player .demo-poster-play {
+    position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+    width: clamp(50px, 6vw, 65px); aspect-ratio: 1; border-radius: 50%;
+    background: #dceaff; color: #10254a;
+  }
+  .demo-player .demo-poster-play:hover { background: #aecbff; color: #0e2143; }
+  .demo-poster-play svg { translate: 1px 0; }
+  .demo-status {
+    position: absolute; z-index: 1; top: 12px; left: 12px; right: 12px;
+    width: max-content; max-width: calc(100% - 24px);
+    padding: 8px 11px; border-radius: 8px; background: #101b32; color: #edf3ff;
+    box-shadow: 0 3px 8px #060e25aa; font-size: 13px;
+  }
+  .demo-status a { display: block; margin-top: 4px; color: #b8d1ff; text-decoration: underline; }
+  .demo-controls {
+    display: grid; grid-template-columns: 44px minmax(32px, 1fr) max-content 44px auto;
+    gap: 9px; align-items: center; min-height: 58px;
+    padding: 5px 9px; border-top: 1px solid #314260;
+  }
+  .demo-controls .demo-play { background: #192946; }
+  .demo-play[data-playing] [data-play-icon], .demo-play[data-ended] [data-play-icon],
+  [data-mute]:not([data-muted]) [data-muted-icon], [data-mute][data-muted] [data-volume-icon],
+  [data-fullscreen]:not([data-expanded]) [data-exit-icon], [data-fullscreen][data-expanded] [data-fullscreen-icon] { display: none; }
+  .demo-play:not([data-playing]) [data-pause-icon], .demo-play:not([data-ended]) [data-replay-icon] { display: none; }
+  .demo-seek {
+    --played: 0%;
+    appearance: none;
+    margin: 0; width: 100%; min-width: 0; height: 44px;
+    border: 0; border-radius: 5px; background: transparent; cursor: pointer;
+  }
+  .demo-seek:disabled { cursor: default; opacity: .62; }
+  .demo-seek::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, #abc8ff var(--played), #516585 var(--played));
+  }
+  .demo-seek::-moz-range-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, #abc8ff var(--played), #516585 var(--played));
+  }
+  .demo-seek::-webkit-slider-thumb {
+    appearance: none; width: 12px; height: 12px; margin-top: -4px;
+    border: 0; border-radius: 50%; background: #dceaff;
+  }
+  .demo-seek::-moz-range-thumb {
+    width: 12px; height: 12px; border: 0; border-radius: 50%; background: #dceaff;
+  }
+  .demo-clock { display: inline-flex; gap: 5px; color: #d1ddf3; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .demo-clock-divider { color: #a1b0cb; }
+  .demo-player:fullscreen { display: grid; grid-template-rows: minmax(0, 1fr) auto; border: 0; border-radius: 0; }
+  .demo-player:fullscreen .demo-picture { aspect-ratio: auto; }
+  @media (max-width: 850px) {
+    .home-demo { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .demo-copy { padding-top: 0; }
+    .demo-copy h2 { max-width: 24ch; margin-bottom: 9px; }
+    .demo-copy p { max-width: 57ch; }
+  }
+  @media (max-width: 430px) {
+    .demo-controls { gap: 5px; padding-inline: 5px; }
+    .demo-clock { font-size: 11px; }
+  }
+  @media (max-width: 360px) {
+    .demo-controls { grid-template-columns: 44px 1fr 44px auto; row-gap: 0; }
+    .demo-seek { grid-row: 1; grid-column: 1 / -1; height: 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .demo-player button { transition: none; }
+  }
+</style>
