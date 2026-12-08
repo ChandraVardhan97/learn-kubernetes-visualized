@@ -2,6 +2,7 @@
 import Icon from './Icon.astro';
 
 const videoPath = '/media/launch-demo.mp4';
+const streamingPath = '/media/launch-demo-hls/index.m3u8';
 const posterPath = '/media/launch-demo-poster.webp';
 ---
 <section id="demo" class="home-demo" aria-labelledby="demo-title" tabindex="-1">
@@ -14,7 +15,6 @@ const posterPath = '/media/launch-demo-poster.webp';
     <div class="demo-player" data-demo-player role="group" aria-label="Kubernetes Visualized demo player">
       <div class="demo-picture">
         <video
-          src={videoPath}
           poster={posterPath}
           width="1920"
           height="1080"
@@ -23,6 +23,9 @@ const posterPath = '/media/launch-demo-poster.webp';
           controls
           aria-label="Kubernetes Visualized demo with on-screen captions"
         >
+          <!-- Serve HLS to browsers that support it so playback works without HTTP byte ranges. -->
+          <source src={streamingPath} type="application/vnd.apple.mpegurl" />
+          <source src={videoPath} type="video/mp4" />
           <p><a href={videoPath}>Open the demo video</a></p>
         </video>
         <button data-poster-action class="demo-poster-play" type="button" aria-label="Play the 52-second demo" tabindex="-1" hidden>
@@ -58,6 +61,8 @@ const posterPath = '/media/launch-demo-poster.webp';
   const player = document.querySelector<HTMLElement>('[data-demo-player]');
   if (player) {
     const video = player.querySelector('video')!;
+    const fallbackSource = video.querySelector('source:last-of-type')!;
+    let playbackFailed = false;
     const posterAction = player.querySelector<HTMLButtonElement>('[data-poster-action]')!;
     const playButton = player.querySelector<HTMLButtonElement>('[data-play]')!;
     const muteButton = player.querySelector<HTMLButtonElement>('[data-mute]')!;
@@ -97,12 +102,12 @@ const posterPath = '/media/launch-demo-poster.webp';
 
     function updatePlay() {
       const ended = video.ended;
-      const playing = !video.paused && !ended;
-      const showPoster = !video.error && (ended || (video.paused && video.currentTime === 0));
+      const playing = !playbackFailed && !video.paused && !ended;
+      const showPoster = !playbackFailed && (ended || (video.paused && video.currentTime === 0));
       if (!showPoster && document.activeElement === posterAction) playButton.focus({ preventScroll: true });
       posterAction.hidden = !showPoster;
       posterAction.setAttribute('aria-label', ended ? 'Replay the 52-second demo' : 'Play the 52-second demo');
-      playButton.setAttribute('aria-label', video.error ? 'Retry video' : ended ? 'Replay demo' : playing ? 'Pause demo' : 'Play demo');
+      playButton.setAttribute('aria-label', playbackFailed ? 'Retry video' : ended ? 'Replay demo' : playing ? 'Pause demo' : 'Play demo');
       playButton.toggleAttribute('data-playing', playing);
       playButton.toggleAttribute('data-ended', ended);
     }
@@ -120,17 +125,21 @@ const posterPath = '/media/launch-demo-poster.webp';
     }
 
     function playbackError() {
+      playbackFailed = true;
       message('The demo couldn’t load. Try again or open the video directly.', true);
       updatePlay();
     }
 
     async function togglePlay() {
-      if (!video.paused && !video.ended) {
+      if (!playbackFailed && !video.paused && !video.ended) {
         video.pause();
         return;
       }
 
-      if (video.error) video.load();
+      if (playbackFailed) {
+        playbackFailed = false;
+        video.load();
+      }
       if (video.ended) video.currentTime = 0;
       message('Loading video…');
       try {
@@ -180,13 +189,14 @@ const posterPath = '/media/launch-demo-poster.webp';
     for (const event of ['loadedmetadata', 'durationchange', 'seeked', 'timeupdate']) video.addEventListener(event, updateTime);
     for (const event of ['play', 'pause', 'ended', 'seeked']) video.addEventListener(event, updatePlay);
     for (const event of ['playing', 'pause', 'ended']) video.addEventListener(event, () => {
-      if (!video.error) message();
+      if (!playbackFailed) message();
     });
     video.addEventListener('waiting', () => {
-      if (!video.paused) message('Loading video…');
+      if (!playbackFailed && !video.paused) message('Loading video…');
     });
     video.addEventListener('volumechange', updateMute);
     video.addEventListener('error', playbackError);
+    fallbackSource.addEventListener('error', playbackError);
     document.addEventListener('fullscreenchange', updateFullscreen);
 
     fullscreenButton.hidden = !canFullscreen && typeof native.webkitEnterFullscreen !== 'function';
