@@ -28,7 +28,7 @@ const posterPath = '/media/launch-demo-poster.webp';
           <source src={videoPath} type="video/mp4" />
           <p><a href={videoPath}>Open the demo video</a></p>
         </video>
-        <button data-poster-action class="demo-poster-play" type="button" aria-label="Play the 52-second demo" tabindex="-1" hidden>
+        <button data-poster-action class="demo-poster-play" type="button" aria-label="Play the demo" tabindex="-1" hidden>
           <Icon name="play" size={26} />
         </button>
         <div class="demo-status" role="status" data-status hidden>
@@ -42,8 +42,8 @@ const posterPath = '/media/launch-demo-poster.webp';
           <Icon name="pause" data-pause-icon />
           <Icon name="replay" data-replay-icon />
         </button>
-        <input type="range" class="demo-seek" data-seek aria-label="Video position" min="0" max="52" value="0" step="0.1" disabled />
-        <span class="demo-clock" aria-hidden="true"><span data-time>0:00</span><span class="demo-clock-divider">/</span><span data-duration>0:52</span></span>
+        <input type="range" class="demo-seek" data-seek aria-label="Video position" min="0" value="0" step="0.1" disabled />
+        <span class="demo-clock" aria-hidden="true"><span data-time>0:00</span><span class="demo-clock-divider">/</span><span data-duration>--:--</span></span>
         <button type="button" data-mute aria-label="Mute">
           <Icon name="volume" data-volume-icon />
           <Icon name="muted" data-muted-icon />
@@ -92,12 +92,12 @@ const posterPath = '/media/launch-demo-poster.webp';
       const duration = video.duration;
       const hasDuration = Number.isFinite(duration) && duration > 0;
       seek.disabled = !hasDuration;
-      seek.max = String(hasDuration ? duration : 52);
+      if (hasDuration) seek.max = String(duration);
       seek.value = String(video.currentTime);
       seek.style.setProperty('--played', hasDuration ? (video.currentTime / duration) * 100 + '%' : '0%');
       timeText.textContent = formatTime(video.currentTime);
-      durationText.textContent = formatTime(hasDuration ? Math.round(duration) : 52);
-      seek.setAttribute('aria-valuetext', timeText.textContent + ' of ' + durationText.textContent);
+      durationText.textContent = hasDuration ? formatTime(duration) : '--:--';
+      seek.setAttribute('aria-valuetext', hasDuration ? timeText.textContent + ' of ' + durationText.textContent : timeText.textContent);
     }
 
     function updatePlay() {
@@ -106,7 +106,7 @@ const posterPath = '/media/launch-demo-poster.webp';
       const showPoster = !playbackFailed && (ended || (video.paused && video.currentTime === 0));
       if (!showPoster && document.activeElement === posterAction) playButton.focus({ preventScroll: true });
       posterAction.hidden = !showPoster;
-      posterAction.setAttribute('aria-label', ended ? 'Replay the 52-second demo' : 'Play the 52-second demo');
+      posterAction.setAttribute('aria-label', ended ? 'Replay the demo' : 'Play the demo');
       playButton.setAttribute('aria-label', playbackFailed ? 'Retry video' : ended ? 'Replay demo' : playing ? 'Pause demo' : 'Play demo');
       playButton.toggleAttribute('data-playing', playing);
       playButton.toggleAttribute('data-ended', ended);
