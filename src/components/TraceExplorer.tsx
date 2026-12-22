@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import type { EventTrace, TraceEvent } from '../data/event-traces';
+import type { EventTrace, TraceActor, TraceEvent } from '../data/event-traces';
 import type { Playback } from '../lib/pilot-scenes';
+import { Shape } from './ClusterPicture';
 import { Demonstration } from './PilotScene';
 
 const eventLength = 1750;
@@ -41,42 +42,53 @@ function CopyEventLink({ href, disabled }: { href: string; disabled: boolean }) 
   );
 }
 
-function TraceMap({ trace, event, progress, compact = false }: {
+const wide = { width: 200, height: 76, left: 108, across: 254, top: 50, down: 148, columns: 3 };
+const compact = { width: 182, height: 74, left: 100, across: 208, top: 48, down: 108, columns: 2 };
+/** Text sits a little lower in shapes that have a window bar or a lid. */
+const textDrop = { actor: 8, storage: 8, node: -3 } as Partial<Record<TraceActor['kind'], number>>;
+
+/** The same shapes as the lesson visuals, with the two participants of one event highlighted. */
+function TraceMap({ trace, event, progress, size }: {
   trace: EventTrace;
   event: TraceEvent;
   progress: number;
-  compact?: boolean;
+  size: typeof wide;
 }) {
-  const actors = Object.entries(trace.actors).map(([id, actor], index) => ({
-    ...actor, id,
-    x: compact ? 98 + index % 2 * 188 : actor.x,
-    y: compact ? 42 + Math.floor(index / 2) * 76 : actor.y,
-  }));
+  const actors = Object.entries(trace.actors).map(([id, actor], index) => {
+    const column = size === wide ? Math.round((actor.x - 112) / 208) : index % 2;
+    const row = size === wide ? (actor.y > 100 ? 1 : 0) : Math.floor(index / 2);
+    return { ...actor, id, x: size.left + column * size.across, y: size.top + row * size.down };
+  });
   const sender = actors.find(actor => actor.id === event.from)!;
   const receiver = actors.find(actor => actor.id === event.to)!;
   const dx = receiver.x - sender.x;
   const dy = receiver.y - sender.y;
-  const inset = Math.min(87 / Math.abs(dx), 27 / Math.abs(dy));
-  const x1 = sender.x + dx * inset;
-  const y1 = sender.y + dy * inset;
-  const x2 = receiver.x - dx * inset;
-  const y2 = receiver.y - dy * inset;
+  const inset = (gap: number) => Math.min((size.width / 2 + gap) / Math.abs(dx), (size.height / 2 + gap) / Math.abs(dy));
+  const [x1, y1] = [sender.x + dx * inset(8), sender.y + dy * inset(8)];
+  const [x2, y2] = [receiver.x - dx * inset(10), receiver.y - dy * inset(10)];
   const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  const width = size.left * 2 + size.across * (size.columns - 1);
+  const height = Math.max(...actors.map(actor => actor.y)) + size.top;
 
   return (
-    <svg className={compact ? 'trace-map trace-map--compact' : 'trace-map trace-map--wide'} viewBox={compact ? `0 0 384 ${Math.ceil(actors.length / 2) * 76 + 8}` : '0 0 640 220'} aria-hidden="true">
-      {!compact && <line className="trace-map-divider" x1="18" x2="622" y1="110" y2="110" />}
+    <svg className={`trace-map trace-map--${size === wide ? 'wide' : 'compact'}`} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       <line className="trace-connection" x1={x1} y1={y1} x2={x2} y2={y2} />
-      {actors.map(actor => (
-        <g key={actor.id} className="trace-node" data-active={actor.id === event.from || actor.id === event.to} transform={`translate(${actor.x} ${actor.y})`}>
-          <rect x="-87" y="-27" width="174" height="54" rx="9" />
-          <text textAnchor="middle" y="-2">{actor.label}</text>
-          <text className="trace-node-context" textAnchor="middle" y="15">{actor.area}</text>
-        </g>
-      ))}
-      <path className="trace-arrowhead" d="M-8 -4 L-1 0 L-8 4" transform={`translate(${x2} ${y2}) rotate(${angle})`} />
+      <path className="trace-arrowhead" d="M-15 -9L1 0L-15 9z" transform={`translate(${x2} ${y2}) rotate(${angle})`} />
+      {actors.map(actor => {
+        const active = actor.id === event.from || actor.id === event.to;
+        const round = actor.kind === 'pod' || actor.kind === 'service';
+        const drop = textDrop[actor.kind] ?? 0;
+        return (
+          <g key={actor.id} className="trace-node" data-kind={actor.kind} data-active={active} transform={`translate(${actor.x - size.width / 2} ${actor.y - size.height / 2})`}>
+            {active && <rect className="picture-ring" x={-6} y={-6} width={size.width + 12} height={size.height + 12} rx={round ? size.height / 2 + 6 : 20} />}
+            <Shape kind={actor.kind} width={size.width} height={size.height} />
+            <text className="picture-label" x={size.width / 2} y={size.height / 2 - 2 + drop} textAnchor="middle">{actor.label}</text>
+            <text className="picture-detail" x={size.width / 2} y={size.height / 2 + 16 + drop} textAnchor="middle">{actor.area}</text>
+          </g>
+        );
+      })}
       {progress > 0 && progress < 1 && (
-        <circle className="trace-pulse" cx={x1 + (x2 - x1) * progress} cy={y1 + (y2 - y1) * progress} r="5" />
+        <circle className="trace-pulse" cx={x1 + (x2 - x1) * progress} cy={y1 + (y2 - y1) * progress} r="9" />
       )}
     </svg>
   );
@@ -85,8 +97,8 @@ function TraceMap({ trace, event, progress, compact = false }: {
 function TraceDiagram({ trace, event, progress }: { trace: EventTrace; event: TraceEvent; progress: number }) {
   return (
     <div className="trace-diagram">
-      <TraceMap trace={trace} event={event} progress={progress} />
-      <TraceMap trace={trace} event={event} progress={progress} compact />
+      <TraceMap trace={trace} event={event} progress={progress} size={wide} />
+      <TraceMap trace={trace} event={event} progress={progress} size={compact} />
       <p className="trace-direction">
         <span><small>From</small> <strong>{trace.actors[event.from].label}</strong></span>
         <span aria-hidden="true">→</span>
@@ -157,7 +169,7 @@ export default function TraceExplorer({ sceneId, trace }: { sceneId: string; tra
                   </div>
                   <div className="trace-paging" role="group" aria-label="Event navigation">
                     <button type="button" disabled={!hydrated || index === 0} onClick={() => choose(index - 1, seek)} aria-label="Previous event">←</button>
-                    <span>{index + 1} / {trace.events.length}</span>
+                    <span>Step {index + 1} of {trace.events.length}</span>
                     <button type="button" disabled={!hydrated || index === trace.events.length - 1} onClick={() => choose(index + 1, seek)} aria-label="Next event">→</button>
                   </div>
                 </div>
