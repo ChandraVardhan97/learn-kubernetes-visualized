@@ -43,7 +43,7 @@ test('the lab introduction lines up with the picture below it', async ({ page })
 });
 
 test('the logo and page content share a left edge', async ({ page }) => {
-  for (const [path, content] of [['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.labs-top h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
+  for (const [path, content] of [['/', '.live-service'], ['/curriculum/', '.progress-panel'], ['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.labs-top h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
     for (const width of [390, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
@@ -65,6 +65,12 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
   await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
   await scene.getByRole('button', { name: /^Step 4:/ }).press('Enter');
   await expect(scene.getByRole('button', { name: 'Start again' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(scene.getByRole('button', { name: /^Step 3:/ })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(scene.getByRole('button', { name: /^Step 1:/ })).toHaveAttribute('aria-current', 'step');
 
   await page.goto(`/learn/intermediate/m07-l02/?scene=${id}&variant=failure&step=1#scene-${id}`);
   await expect(scene.getByRole('heading', { name: 'Second replica waits' })).toBeVisible();
@@ -72,20 +78,38 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
   test.setTimeout(150000);
-  const pages = ['/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
+  const pages = ['/', '/curriculum/', '/concepts/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     for (const path of pages) for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
-      await page.locator('.cluster-picture, .pilot-graphic, .lab-row').first().scrollIntoViewIfNeeded();
+      await page.locator('.cluster-picture, .pilot-graphic, .lab-row, .live-cluster, .page-header').first().scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
       if (width === 768) continue;
+      // A visual's buttons are dimmed until it loads, so wait for the one in view.
+      if (await page.locator('.scene-next').count()) await expect(page.locator('.scene-next').first()).toBeEnabled();
       const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
       expect(violations.map(item => ({ path, width, colorScheme, id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
     }
   }
+});
+
+test('a missing page offers ways back and concepts can be filtered', async ({ page }) => {
+  expect((await page.goto('/no-such-page/'))!.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'This path has no endpoint.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Find a concept', exact: true }).click();
+  await expect(page.locator('.concept-row:visible')).toHaveCount(195);
+  const filter = page.getByRole('searchbox', { name: 'Filter concepts' });
+  await filter.fill('quorum');
+  const shown = await page.locator('.concept-row:visible').count();
+  expect(shown).toBeGreaterThan(0);
+  await expect(page.locator('#concept-results')).toHaveText(`${shown} of 195 shown`);
+  await expect(page.locator('.concept-group:visible').first()).toBeVisible();
+  await filter.fill('unmatched-fixture-query');
+  await expect(page.locator('.concept-group:visible')).toHaveCount(0);
+  await expect(page.locator('#concept-empty')).toBeVisible();
 });
 
 test('the theme starts from the device and then remembers the switch', async ({ page }) => {

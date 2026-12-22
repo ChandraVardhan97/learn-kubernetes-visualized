@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { Frame } from '../lib/scene-types';
 import type { Beat } from '../lib/lesson-visual-types';
 import ClusterPicture from './ClusterPicture';
@@ -24,11 +24,21 @@ export default function SceneSteps({ frames, titles, initial = 0, beats, assumpt
   const title = (index: number) => titles?.[index] ?? frames[index].title;
   const last = step === frames.length - 1;
 
+  function moveByKey(event: KeyboardEvent<HTMLOListElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const end = frames.length - 1;
+    const next = { ArrowLeft: Math.max(step - 1, 0), ArrowRight: Math.min(step + 1, end), Home: 0, End: end }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setStep(next);
+    event.currentTarget.querySelectorAll('button')[next].focus();
+  }
+
   return (
     <div className="scene-steps">
       <ClusterPicture frames={frames} step={frames.indexOf(frame)} />
       <div className="scene-steps-bar">
-        <ol className="scene-steps-list" aria-label="Steps">
+        <ol className="scene-steps-list" aria-label="Steps" onKeyDown={moveByKey}>
           {frames.map((_, index) => (
             <li key={index}>
               <button type="button" disabled={!ready} aria-current={index === step ? 'step' : undefined} onClick={() => setStep(index)}>

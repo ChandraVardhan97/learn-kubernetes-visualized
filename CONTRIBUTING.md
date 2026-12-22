@@ -19,7 +19,7 @@ Read `docs/CONTENT-CONTRACT.md` before adding content. Prose lives in MDX, scene
 
 ## Visual review
 
-Use the established tokens, type, node grammar and scene controls. Keep visible labels, keyboard access and a textual equivalent. Verify 1440px, 768px and 390px, plus dark and reduced-motion modes. Prefer a purposeful explanation over decorative animation.
+Follow the [design notes](docs/DESIGN-REVIEW.md): one shape and color per kind of object, one step at a time, and never color alone. Keep visible labels, keyboard access and a text version. Verify 1440px, 768px and 390px, plus dark and reduced-motion modes. Prefer a purposeful explanation over decorative animation.
 
 ## Verification
 

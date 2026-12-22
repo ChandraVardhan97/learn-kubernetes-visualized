@@ -4,7 +4,6 @@ import path from 'node:path';
 import {parse} from 'yaml';
 import {modules} from '../src/data/modules';
 import type {Scene} from '../src/lib/scene-types';
-import {diagramConnections,diagramLayout,diagramWidth,nodeHeight,nodeWidth} from '../src/lib/diagram-layout';
 
 function files(dir:string,ext:string):string[]{if(!fs.existsSync(dir))return[];return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name),ext):e.name.endsWith(ext)?[path.join(dir,e.name)]:[]);}
 const errors:string[]=[];const lessons=files('src/content/lessons','.mdx').map(file=>{const text=fs.readFileSync(file,'utf8');const match=text.match(/^---\r?\n([\s\S]*?)\r?\n---/);if(!match){errors.push(`${file}: frontmatter missing`);return null;}return {file,text,data:parse(match[1])};}).filter(Boolean) as {file:string;text:string;data:any}[];
@@ -15,7 +14,6 @@ for(const scene of scenes){
  if(!scene.description||!scene.assumption||scene.frames.length<3)errors.push(`${scene.id}: missing explanatory metadata or frames`);
  if(!scene.variants?.length)errors.push(`${scene.id}: meaningful alternate scenario missing`);
  const frames=[...scene.frames,...(scene.variants??[]).flatMap(v=>v.frames)];
- const layout=diagramLayout(frames);
  for(const frame of frames){
   if(!frame.title||!frame.narration||!frame.nodes?.length)errors.push(`${scene.id}: incomplete frame`);
   const ids=new Set(frame.nodes.map(n=>n.id));if(ids.size!==frame.nodes.length)errors.push(`${scene.id}: duplicate nodes`);
@@ -23,17 +21,6 @@ for(const scene of scenes){
   const edges=frame.edges??[];
   if(edges.some(edge=>!ids.has(edge.from)||!ids.has(edge.to)||edge.from===edge.to)){
    errors.push(`${scene.id}: invalid diagram edge in "${frame.title}"`);
-  }else if(diagramConnections(frame,layout).some(connection=>!connection)){
-   errors.push(`${scene.id}: unroutable diagram edge in "${frame.title}"`);
-  }
-  const positions=frame.nodes.map(node=>layout.positions.get(node.id)!);
-  for(const [index,position] of positions.entries()){
-   if(position.x<0||position.y<0||position.x+nodeWidth>diagramWidth||position.y+nodeHeight>layout.height){
-    errors.push(`${scene.id}: node outside the diagram in "${frame.title}"`);
-   }
-   if(positions.slice(index+1).some(other=>Math.abs(other.x-position.x)<nodeWidth&&Math.abs(other.y-position.y)<nodeHeight)){
-    errors.push(`${scene.id}: overlapping nodes in "${frame.title}"`);
-   }
   }
   for(const m of frame.metrics??[])if(m.max<=0||m.value<0||m.value>m.max)errors.push(`${scene.id}: invalid metric scale`);
  }

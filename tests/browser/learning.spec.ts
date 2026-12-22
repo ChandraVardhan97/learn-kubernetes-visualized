@@ -12,19 +12,26 @@ test.beforeEach(async({context})=>{
 });
 test.afterEach(async({context})=>{expect(browserErrors.get(context)??[],'No uncaught browser or hydration errors').toEqual([]);});
 
-test('replicas and readiness teach different observed behaviors',async({page})=>{
+test('deleting a Pod on the homepage brings back a new one',async({page})=>{
  await page.goto('/');
  const model=page.locator('.live-cluster');
- await model.getByRole('slider',{name:'Desired replicas'}).fill('4');
- await model.getByRole('button',{name:'Reconcile',exact:false}).click();
- await expect(model.locator('.live-state')).toContainText('Observed 4');
- await model.getByRole('button',{name:'Toggle readiness'}).click();
- await expect(model.locator('.live-state')).toContainText('Ready 3');
- await expect(model.locator('.live-state')).toContainText('Observed 4');
- await model.getByRole('button',{name:'Reconcile',exact:false}).click();
- await expect(model.locator('.live-state')).toContainText('Ready 3');
- await model.getByRole('button',{name:'Delete a Pod'}).click();
- await expect(model.locator('.live-state')).toContainText('Observed 3');
+ const pods=model.getByRole('button',{name:/^Delete Pod/});
+ await expect(pods).toHaveCount(3);
+ const old=model.getByRole('button',{name:'Delete Pod web-g6p',exact:true});
+ await expect(old).toBeEnabled();
+ await old.press('Enter');
+ await expect(model.getByRole('status')).toContainText('wants three Pods and counts two');
+ await expect(model.locator('.live-service')).toContainText('Sending traffic to 2 of 3 Pods');
+ // A second delete waits until the first replacement is ready.
+ await model.locator('[data-state=Ready] button').first().dispatchEvent('click');
+ await expect(model.locator('[data-state=Deleted]')).toHaveCount(1);
+ const replacement=model.getByRole('button',{name:'Delete Pod web-k2m',exact:true});
+ await expect(replacement).toBeFocused();
+ await expect(old).toHaveCount(0);
+ await expect(pods).toHaveCount(3);
+ await expect(model.locator('.live-service')).toContainText('Sending traffic to 3 of 3 Pods');
+ await page.getByRole('link',{name:'Watch the demo',exact:true}).click();
+ await expect(page.locator('#demo video')).toBeInViewport();
 });
 
 test('parallel lesson tabs preserve completion and bookmarks',async({page,context})=>{
@@ -37,6 +44,8 @@ test('parallel lesson tabs preserve completion and bookmarks',async({page,contex
  await second.getByRole('button',{name:'Bookmark lesson',exact:true}).click();
  await page.goto('/curriculum/');
  await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons completed');
+ await expect(page.locator('[data-lesson][data-done]')).toHaveCount(1);
+ await expect(page.locator('[data-lesson=m01-l01]')).toContainText('(completed)');
  await expect(page.locator('.bookmark-list li')).toHaveCount(1);
  await second.close();
 });
@@ -97,6 +106,7 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
  await page.getByRole('button',{name:'Close search'}).click();await page.goto('/concepts/');
  await page.getByRole('searchbox',{name:'Filter concepts'}).fill('readiness');
  const link=page.locator('.concept-row:not([hidden]) a').first();await link.click();
+ await expect(page).toHaveURL(/#scene-/);
  const hash=new URL(page.url()).hash;expect(hash).toMatch(/^#scene-/);await expect(page.locator(hash)).toBeVisible();
  await page.goto('/labs/');
  await expect(page.locator('.lab-row:visible')).toHaveCount(27);

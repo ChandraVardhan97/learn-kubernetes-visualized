@@ -1,27 +1,88 @@
-import { useEffect,useState } from 'react';
-import { Diagram } from './Diagram';
-import { reconcile } from '../lib/simulations';
-import type { Frame } from '../lib/scene-types';
+import { useEffect, useRef, useState } from 'react';
 
+type Slot = { name: string; state: 'Ready' | 'Starting' | 'Deleted' } | null;
+
+const wanted = 3;
+const newNames = ['web-k2m', 'web-q8x', 'web-t5d', 'web-n7c', 'web-w3j', 'web-h9r'];
+const running: Slot[] = [{ name: 'web-b4f', state: 'Ready' }, { name: 'web-g6p', state: 'Ready' }, { name: 'web-z1v', state: 'Ready' }, null];
+
+/** Three Pods on two nodes. Deleting one shows the ReplicaSet and the Service react. */
 export default function LiveCluster() {
- const [hydrated,setHydrated]=useState(false);useEffect(()=>setHydrated(true),[]);
- const [desired,setDesired]=useState(3),[pods,setPods]=useState([{id:'web-a',ready:true},{id:'web-b',ready:true},{id:'web-c',ready:true}]),[serial,setSerial]=useState(1),[message,setMessage]=useState('Three replicas are desired. Three Pods are ready. The control loop has nothing to change.');
- const observed=pods.length;const ready=pods.filter(p=>p.ready).length;
- const frame:Frame={title:'Deployment reconciliation',narration:message,nodes:[
-  {id:'deployment',label:'Deployment',detail:`Desired replicas: ${desired}`,type:'control',state:'active',x:40,y:30},
-  {id:'replicaset',label:'ReplicaSet',detail:`Observed Pods: ${observed}`,type:'control',state:observed===desired?'ready':'warning',x:315,y:30},
-  {id:'service',label:'Service endpoints',detail:`Ready endpoints: ${ready}`,type:'service',state:ready?'ready':'warning',x:590,y:30},
-  ...pods.map((p,i)=>({id:p.id,label:p.id,detail:p.ready?'Ready · serving traffic':'Running · not ready',type:'pod' as const,state:p.ready?'ready' as const:'warning' as const,x:40+(i%3)*255,y:196+Math.floor(i/3)*150})),
- ],edges:[{from:'deployment',to:'replicaset',label:'owns',state:'active'},...pods.map(p=>({from:'replicaset',to:p.id,label:'owns',state:'idle' as const}))]};
- function converge(){const next=reconcile(desired,pods,serial);setPods(next.pods.map(p=>next.created.includes(p.id)?{...p,ready:true}:p));setSerial(serial+next.created.length);setMessage(next.created.length?`The ReplicaSet created ${next.created.length} new Pod${next.created.length===1?'':'s'}. After scheduling and container startup, readiness makes them eligible as endpoints. These are new identities. Existing Pods retain their readiness.`:observed>desired?'The ReplicaSet scales down to the desired count. Termination and endpoint removal are simplified here.':'Desired and observed count already match. A readiness failure changes endpoint eligibility; the ReplicaSet does not replace a Pod just for being unready.');}
- return <div className="live-cluster" data-ui>
-  <div className="live-heading"><div><span className="live-dot"/><strong>A small cluster. A real idea.</strong></div><span>Interactive model</span></div>
-  <Diagram frame={frame} kind="cluster"/>
-  <div className="live-state"><span><i className="desired-dot"/>Desired <strong>{desired}</strong></span><span>Observed <strong>{observed}</strong></span><span>Ready <strong>{ready}</strong></span></div>
-  <div className="live-experiment"><label>Desired replicas <output>{desired}</output><input disabled={!hydrated} aria-label="Desired replicas" type="range" min="1" max="5" value={desired} onChange={e=>{setDesired(Number(e.target.value));setMessage('You changed the desired state. Kubernetes still needs to reconcile the observed state. Select Reconcile to follow the controller.');}}/></label>
-   <div className="live-actions"><button type="button" className="button primary" onClick={converge}>Reconcile <span aria-hidden="true">→</span></button><button type="button" disabled={!pods.length} onClick={()=>{setPods(pods.slice(0,-1));setMessage('A Pod was deleted. The ReplicaSet observes fewer Pods than desired; a replacement will have a new identity. Select Reconcile.');}}>Delete a Pod</button><button type="button" disabled={!pods.length} onClick={()=>{setPods(pods.map((p,i)=>i? p:{...p,ready:!p.ready}));setMessage('Readiness changes whether the Pod can receive Service traffic. It does not restart its container or change the ReplicaSet replica count.');}}>Toggle readiness</button></div>
-  </div>
-  <p className="live-narration" aria-live="polite">{message}</p>
-  <details className="model-note"><summary>Model boundaries</summary><p>Reconciliation is explicit here so you can inspect the gap. Real controllers run asynchronously. Scheduling, readiness delays, graceful deletion, and EndpointSlice updates are compressed into one action.</p></details>
- </div>;
+  const [slots, setSlots] = useState(running);
+  const [message, setMessage] = useState('Three Pods wanted, three running. Click any Pod to delete it.');
+  const [hydrated, setHydrated] = useState(false);
+  const created = useRef(0);
+  const timers = useRef<number[]>([]);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const ready = slots.filter(slot => slot?.state === 'Ready').length;
+  const busy = ready < wanted;
+
+  useEffect(() => {
+    setHydrated(true);
+    return () => timers.current.forEach(clearTimeout);
+  }, []);
+
+  function put(index: number, slot: Slot) {
+    setSlots(current => current.map((old, position) => position === index ? slot : old));
+  }
+
+  function remove(index: number) {
+    const pod = slots[index];
+    if (busy || !pod) return;
+    const free = slots.indexOf(null);
+    const name = newNames[created.current++ % newNames.length];
+
+    put(index, { name: pod.name, state: 'Deleted' });
+    setMessage(`${pod.name} is gone. The ReplicaSet wants three Pods and counts two.`);
+    timers.current = [
+      window.setTimeout(() => {
+        put(free, { name, state: 'Starting' });
+        setMessage(`It creates ${name}. This is a new Pod with a new name, not the old one restarted.`);
+      }, 1600),
+      window.setTimeout(() => {
+        // The old Pod's button is about to go, so keyboard users continue from the new one.
+        if (document.activeElement === buttons.current[index]) buttons.current[free]?.focus();
+        put(free, { name, state: 'Ready' });
+        put(index, null);
+        setMessage(`${name} is ready, so the Service starts sending it traffic. Three wanted, three running.`);
+      }, 3800),
+    ];
+  }
+
+  return (
+    <div className="live-cluster" data-ui>
+      <p className="live-service"><span><strong>Service</strong> web</span><span>Sending traffic to <strong>{ready}</strong> of {wanted} Pods</span></p>
+      <div className="live-nodes">
+        {['worker-1', 'worker-2'].map((node, position) => (
+          <div className="live-node" key={node}>
+            <div className="live-slots">
+              {slots.slice(position * 2, position * 2 + 2).map((slot, offset) => {
+                const index = position * 2 + offset;
+                return (
+                  <div className="live-slot" key={index} data-state={slot?.state ?? 'Empty'}>
+                    {slot && (
+                      <button
+                        type="button"
+                        ref={element => { buttons.current[index] = element; }}
+                        disabled={!hydrated}
+                        aria-disabled={busy || undefined}
+                        aria-label={slot.state === 'Ready' ? `Delete Pod ${slot.name}` : `Pod ${slot.name}: ${slot.state}`}
+                        onClick={() => remove(index)}
+                      >
+                        <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="2" width="44" height="44" rx="8" /><path d="M12 15h24M12 24h24M12 33h15" /></svg>
+                        <span><strong>{slot.name}</strong><br />{slot.state}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p><strong>Node</strong> {node}</p>
+          </div>
+        ))}
+      </div>
+      <p className="live-message" role="status">{message}</p>
+      <p className="live-note">A simplified model. In a real cluster these steps overlap and take their own time.</p>
+    </div>
+  );
 }

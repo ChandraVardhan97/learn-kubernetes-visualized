@@ -248,7 +248,7 @@ test('site shortcuts have focus-safe help and GitHub links reach their destinati
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await guide.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Focused visual timeline');
+  await expect(dialog).toContainText('go to the previous or next step');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(guide).toBeFocused();

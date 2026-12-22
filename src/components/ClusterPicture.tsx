@@ -39,6 +39,16 @@ function Shape({ kind, width: w, height: h }: { kind: NonNullable<SceneNode['typ
   }
 }
 
+/** One shape on its own, for explaining what the drawings mean. */
+export function ShapeSample({ kind }: { kind: NonNullable<SceneNode['type']> }) {
+  const [width, height] = kind === 'pod' ? [64, 104] : kind === 'service' ? [148, 56] : kind === 'storage' ? [96, 92] : [132, 84];
+  return (
+    <svg className="shape-sample" width={width + 6} height={height + 6} viewBox={`-3 -3 ${width + 6} ${height + 6}`} aria-hidden="true">
+      <Shape kind={kind} width={width} height={height} />
+    </svg>
+  );
+}
+
 function Ring({ kind, width, height }: { kind: string; width: number; height: number }) {
   const round = kind === 'pod' || kind === 'service';
   return <rect className="picture-ring" x={-7} y={-7} width={width + 14} height={height + 14} rx={round ? Math.min(height / 2, 40) + 7 : 20} />;
