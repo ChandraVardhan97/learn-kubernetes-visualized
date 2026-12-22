@@ -59,3 +59,5 @@ Automated checks do not replace a review with screen reader users. That review h
 ## History
 
 The first design, from October 2026, used neutral panels and IBM Plex. Readers found it plain and small, and its lab page listed every exercise in one long page. The blue and yellow design replaced it in December 2026 and gave every lab its own page. Git history has the earlier review.
+
+![Homepage, labs list, one lab and one lesson visual, before and after the redesign](assets/redesign-before-after.webp)
