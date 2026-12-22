@@ -1,4 +1,6 @@
-export type TraceActor = { label: string; area: string; x: number; y: number };
+import type { NodeKind } from '../lib/scene-types';
+
+export type TraceActor = { kind: NodeKind; label: string; area: string; x: number; y: number };
 
 export type TraceEvent = {
   id: string;
@@ -26,12 +28,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A ClusterIP connection in a cluster using kube-proxy in iptables mode. Start with how the node gets its forwarding rules, then follow one HTTP request.',
     model: 'Illustrative addresses and playback timing. The client already knows the Service IP. TCP handshake and other packet fields are omitted.',
     actors: {
-      controller: { label: 'EndpointSlice controller', area: 'Control plane', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Control plane', x: 320, y: 53 },
-      proxy: { label: 'kube-proxy', area: 'Node process', x: 528, y: 53 },
-      client: { label: 'Client Pod', area: '10.244.1.5', x: 112, y: 166 },
-      rules: { label: 'Forwarding rules', area: 'Node kernel', x: 320, y: 166 },
-      backend: { label: 'Ready nginx Pod', area: '10.244.1.7:80', x: 528, y: 166 },
+      controller: { kind: 'control', label: 'EndpointSlice controller', area: 'Control plane', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Control plane', x: 320, y: 53 },
+      proxy: { kind: 'control', label: 'kube-proxy', area: 'Node process', x: 528, y: 53 },
+      client: { kind: 'pod', label: 'Client Pod', area: '10.244.1.5', x: 112, y: 166 },
+      rules: { kind: 'service', label: 'Forwarding rules', area: 'Node kernel', x: 320, y: 166 },
+      backend: { kind: 'pod', label: 'Ready nginx Pod', area: '10.244.1.7:80', x: 528, y: 166 },
     },
     events: [
       {
@@ -77,12 +79,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Follow the first successful apply of a standalone Pod called path-demo, from the API request through the first Ready report.',
     model: 'This is one possible successful sequence. The timeline is illustrative. Node setup and runtime calls are grouped.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Control plane', x: 320, y: 53 },
-      etcd: { label: 'etcd', area: 'Control plane storage', x: 528, y: 53 },
-      scheduler: { label: 'Scheduler', area: 'Control plane', x: 112, y: 166 },
-      kubelet: { label: 'Kubelet', area: 'worker-a', x: 320, y: 166 },
-      runtime: { label: 'Container runtime', area: 'worker-a', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Control plane', x: 320, y: 53 },
+      etcd: { kind: 'storage', label: 'etcd', area: 'Control plane storage', x: 528, y: 53 },
+      scheduler: { kind: 'control', label: 'Scheduler', area: 'Control plane', x: 112, y: 166 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'worker-a', x: 320, y: 166 },
+      runtime: { kind: 'control', label: 'Container runtime', area: 'worker-a', x: 528, y: 166 },
     },
     events: [
       {
@@ -123,12 +125,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Follow rollout-demo from nginx 1.27.5 to 1.28.0. Three replicas are desired, with maxSurge: 1, maxUnavailable: 0, and minReadySeconds: 5.',
     model: 'The trace shows one healthy rollout. Playback time is illustrative. ReplicaSet writes go through the API server. Other failures and overlap with terminating Pods are outside these counts.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
-      old: { label: 'Old ReplicaSet', area: 'nginx 1.27.5', x: 112, y: 166 },
-      api: { label: 'API server', area: 'Deployment and Pod state', x: 320, y: 53 },
-      deployment: { label: 'Deployment controller', area: 'Rollout decisions', x: 320, y: 166 },
-      kubelet: { label: 'Kubelet', area: 'First replacement Pod', x: 528, y: 53 },
-      replacement: { label: 'New ReplicaSet', area: 'nginx 1.28.0', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
+      old: { kind: 'object', label: 'Old ReplicaSet', area: 'nginx 1.27.5', x: 112, y: 166 },
+      api: { kind: 'control', label: 'API server', area: 'Deployment and Pod state', x: 320, y: 53 },
+      deployment: { kind: 'control', label: 'Deployment controller', area: 'Rollout decisions', x: 320, y: 166 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'First replacement Pod', x: 528, y: 53 },
+      replacement: { kind: 'object', label: 'New ReplicaSet', area: 'nginx 1.28.0', x: 528, y: 166 },
     },
     events: [
       {
@@ -174,10 +176,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Add a third worker to the lesson’s example. The client Pod requires workload=tools and prefers the zone containing a cache Pod.',
     model: 'This snapshot gives the two eligible nodes equal scores from other plugins so the affinity preference decides. The scheduler evaluates its cached view of Pods and Nodes.',
     actors: {
-      api: { label: 'API server', area: 'Unassigned client Pod', x: 112, y: 53 },
-      scheduler: { label: 'Scheduler', area: 'Placement decision', x: 320, y: 53 },
-      kubelet: { label: 'Kubelet', area: 'worker-a', x: 112, y: 166 },
-      candidates: { label: 'Candidate workers', area: 'Cached node and Pod data', x: 528, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Unassigned client Pod', x: 112, y: 53 },
+      scheduler: { kind: 'control', label: 'Scheduler', area: 'Placement decision', x: 320, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'worker-a', x: 112, y: 166 },
+      candidates: { kind: 'node', label: 'Candidate workers', area: 'Cached node and Pod data', x: 528, y: 53 },
     },
     events: [
       {
@@ -218,10 +220,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A reader lists ConfigMaps, watches the same scope, then recovers when its last saved version is no longer available.',
     model: 'Cursor A, B, and C stand for resourceVersion values returned by the API. Replay the values unchanged in a real request. This example uses a traditional list followed by a watch, with no fixed expiry time.',
     actors: {
-      client: { label: 'Watch client', area: 'ConfigMap reader', x: 112, y: 53 },
-      api: { label: 'API server', area: 'ConfigMap collection', x: 320, y: 53 },
-      cache: { label: 'Local cache', area: 'Reader’s object view', x: 112, y: 166 },
-      writer: { label: 'ConfigMap writer', area: 'Same namespace', x: 528, y: 53 },
+      client: { kind: 'pod', label: 'Watch client', area: 'ConfigMap reader', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'ConfigMap collection', x: 320, y: 53 },
+      cache: { kind: 'storage', label: 'Local cache', area: 'Reader’s object view', x: 112, y: 166 },
+      writer: { kind: 'pod', label: 'ConfigMap writer', area: 'Same namespace', x: 528, y: 53 },
     },
     events: [
       {
@@ -277,11 +279,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Follow the networking lab’s HTTP probe from m08-client to the m08 backend on TCP port 80. The client and backend are in kv-lab.',
     model: 'This cluster has NetworkPolicy enforcement. The client’s egress is unrestricted, the backend stays ready, and each probe opens a fresh connection. The diagram shows the effective policy decision. Packet handling varies by network plugin.',
     actors: {
-      cli: { label: 'kubectl', area: 'Apply the policies', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Policy objects', x: 320, y: 53 },
-      client: { label: 'm08-client', area: 'lab=m08', x: 112, y: 166 },
-      network: { label: 'Policy enforcement', area: 'Pod network', x: 320, y: 166 },
-      backend: { label: 'm08 backend', area: 'app=m08 · TCP 80', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Apply the policies', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Policy objects', x: 320, y: 53 },
+      client: { kind: 'pod', label: 'm08-client', area: 'lab=m08', x: 112, y: 166 },
+      network: { kind: 'control', label: 'Policy enforcement', area: 'Pod network', x: 320, y: 166 },
+      backend: { kind: 'pod', label: 'm08 backend', area: 'app=m08 · TCP 80', x: 528, y: 166 },
     },
     events: [
       {
@@ -322,12 +324,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Replace ledger-1 while its claim data-ledger-1 stays bound. Follow the Pod name, Pod UID, persistent volume, and file across the replacement.',
     model: 'The storage backend is healthy and the original claim is retained. The kubelet can remount the bound volume on an eligible node. The file comes from that volume.',
     actors: {
-      cli: { label: 'kubectl', area: 'Read and replace', x: 112, y: 53 },
-      controller: { label: 'StatefulSet controller', area: 'Maintains ordinal 1', x: 528, y: 53 },
-      api: { label: 'API server', area: 'Pod and claim records', x: 320, y: 53 },
-      writer: { label: 'ledger-1', area: 'Writer process', x: 528, y: 166 },
-      kubelet: { label: 'Kubelet', area: 'Mounts the volume', x: 112, y: 166 },
-      volume: { label: 'Persistent volume', area: 'Bound to data-ledger-1', x: 320, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Read and replace', x: 112, y: 53 },
+      controller: { kind: 'control', label: 'StatefulSet controller', area: 'Maintains ordinal 1', x: 528, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Pod and claim records', x: 320, y: 53 },
+      writer: { kind: 'pod', label: 'ledger-1', area: 'Writer process', x: 528, y: 166 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'Mounts the volume', x: 112, y: 166 },
+      volume: { kind: 'storage', label: 'Persistent volume', area: 'Bound to data-ledger-1', x: 320, y: 166 },
     },
     events: [
       {
@@ -368,12 +370,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Delete the generated ConfigMap m16 while its WebApp stays present. Run one pass of the lab’s polling reconciler and inspect the repair.',
     model: 'This replay follows the teaching script with an unchanged WebApp spec. The repair is a reconcile pass against current API state. Kubernetes garbage collection is a separate path when an owner is deleted.',
     actors: {
-      cli: { label: 'kubectl', area: 'Delete only the child', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Current object state', x: 320, y: 53 },
-      config: { label: 'ConfigMap m16', area: 'Generated page data', x: 112, y: 166 },
-      reconciler: { label: 'WebApp reconciler', area: 'Python polling script', x: 320, y: 166 },
-      parent: { label: 'WebApp m16', area: 'Desired page and replicas', x: 528, y: 53 },
-      deployment: { label: 'Deployment m16', area: 'Surviving child', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Delete only the child', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Current object state', x: 320, y: 53 },
+      config: { kind: 'object', label: 'ConfigMap m16', area: 'Generated page data', x: 112, y: 166 },
+      reconciler: { kind: 'control', label: 'WebApp reconciler', area: 'Python polling script', x: 320, y: 166 },
+      parent: { kind: 'object', label: 'WebApp m16', area: 'Desired page and replicas', x: 528, y: 53 },
+      deployment: { kind: 'object', label: 'Deployment m16', area: 'Surviving child', x: 528, y: 166 },
     },
     events: [
       {
@@ -414,11 +416,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Follow one web Pod through startup, a temporary readiness failure, and a separate liveness failure. Its Service has a second healthy backend.',
     model: 'The startup probe is from the lesson example. The lab uses separate readiness and liveness checks. Probe intervals and delays between API updates are compressed.',
     actors: {
-      web: { label: 'Web container', area: 'One Pod', x: 112, y: 166 },
-      api: { label: 'API server', area: 'Pod conditions', x: 320, y: 53 },
-      kubelet: { label: 'Kubelet', area: 'Worker node', x: 112, y: 53 },
-      endpoints: { label: 'EndpointSlice controller', area: 'Service backends', x: 528, y: 53 },
-      runtime: { label: 'Container runtime', area: 'Worker node', x: 320, y: 166 },
+      web: { kind: 'pod', label: 'Web container', area: 'One Pod', x: 112, y: 166 },
+      api: { kind: 'control', label: 'API server', area: 'Pod conditions', x: 320, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'Worker node', x: 112, y: 53 },
+      endpoints: { kind: 'control', label: 'EndpointSlice controller', area: 'Service backends', x: 528, y: 53 },
+      runtime: { kind: 'control', label: 'Container runtime', area: 'Worker node', x: 320, y: 166 },
     },
     events: [
       {
@@ -459,12 +461,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A client in kv-lab looks up the short Service name m06. Follow the DNS answer, then retry the request after the Service selector stops matching.',
     model: 'Uses the lab’s names and an illustrative IPv4 ClusterIP. The Pod uses the standard cluster DNS search list. DNS caching and packet forwarding implementation details are omitted.',
     actors: {
-      dns: { label: 'CoreDNS', area: 'Cluster DNS', x: 528, y: 53 },
-      resolver: { label: 'Pod resolver', area: 'DNS search list', x: 320, y: 53 },
-      app: { label: 'Client process', area: 'Pod in kv-lab', x: 112, y: 53 },
-      service: { label: 'Service m06', area: 'API object', x: 528, y: 166 },
-      routing: { label: 'Service forwarding', area: '10.96.0.42:80', x: 320, y: 166 },
-      backend: { label: 'Ready web Pods', area: 'Deployment m06', x: 112, y: 166 },
+      dns: { kind: 'control', label: 'CoreDNS', area: 'Cluster DNS', x: 528, y: 53 },
+      resolver: { kind: 'control', label: 'Pod resolver', area: 'DNS search list', x: 320, y: 53 },
+      app: { kind: 'pod', label: 'Client process', area: 'Pod in kv-lab', x: 112, y: 53 },
+      service: { kind: 'service', label: 'Service m06', area: 'API object', x: 528, y: 166 },
+      routing: { kind: 'service', label: 'Service forwarding', area: '10.96.0.42:80', x: 320, y: 166 },
+      backend: { kind: 'pod', label: 'Ready web Pods', area: 'Deployment m06', x: 112, y: 166 },
     },
     events: [
       {
@@ -510,12 +512,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Delete one web Pod behind a Service with another healthy backend. Follow endpoint changes in the control plane and shutdown on the worker node.',
     model: 'The diagram shows one possible order. Endpoint updates and kubelet shutdown run concurrently. No change to an EndpointSlice closes an established connection by itself.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Pod object', x: 320, y: 53 },
-      endpoints: { label: 'EndpointSlice controller', area: 'Service backends', x: 528, y: 53 },
-      kubelet: { label: 'Kubelet', area: 'Worker node', x: 112, y: 166 },
-      runtime: { label: 'Container runtime', area: 'Worker node', x: 320, y: 166 },
-      process: { label: 'Web process', area: 'Departing Pod', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Pod object', x: 320, y: 53 },
+      endpoints: { kind: 'control', label: 'EndpointSlice controller', area: 'Service backends', x: 528, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'Worker node', x: 112, y: 166 },
+      runtime: { kind: 'control', label: 'Container runtime', area: 'Worker node', x: 320, y: 166 },
+      process: { kind: 'pod', label: 'Web process', area: 'Departing Pod', x: 528, y: 166 },
     },
     events: [
       {
@@ -556,11 +558,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A reporting app can list Pods in kv-lab. Follow that decision, then change the API verb to delete and see why the same identity gets a different answer.',
     model: 'Uses the permissions lab’s ServiceAccount and RoleBinding. Only this binding grants Pod permissions to the identity in this example. The lab uses impersonation to check permissions without reading a token.',
     actors: {
-      reader: { label: 'Pod reader', area: 'm11-reader identity', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Request attributes', x: 320, y: 53 },
-      rbac: { label: 'RBAC authorizer', area: 'Permission check', x: 528, y: 53 },
-      binding: { label: 'RoleBinding', area: 'Namespace kv-lab', x: 528, y: 166 },
-      role: { label: 'Role', area: 'Rules for pods', x: 320, y: 166 },
+      reader: { kind: 'pod', label: 'Pod reader', area: 'm11-reader identity', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Request attributes', x: 320, y: 53 },
+      rbac: { kind: 'control', label: 'RBAC authorizer', area: 'Permission check', x: 528, y: 53 },
+      binding: { kind: 'object', label: 'RoleBinding', area: 'Namespace kv-lab', x: 528, y: 166 },
+      role: { kind: 'object', label: 'Role', area: 'Rules for pods', x: 320, y: 166 },
     },
     events: [
       {
@@ -601,11 +603,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Traffic has dropped and the HPA has fresh metrics, but the Deployment still wants six replicas. Follow the latest calculation and the recent recommendation that keeps the count up.',
     model: 'Illustrative CPU values and compressed time. All Pods are ready and have complete metrics and equal requests. The lesson configures a 300-second scale-down stabilization window. This example assumes scale-down rate policies permit the final change.',
     actors: {
-      metrics: { label: 'Resource metrics', area: 'CPU utilization', x: 112, y: 53 },
-      hpa: { label: 'HPA controller', area: 'Target CPU 60%', x: 320, y: 53 },
-      recommendations: { label: 'Recommendations', area: 'Last 300 seconds', x: 528, y: 53 },
-      scale: { label: 'Deployment scale', area: 'Desired replicas', x: 320, y: 166 },
-      pods: { label: 'API replicas', area: 'Observed replicas', x: 528, y: 166 },
+      metrics: { kind: 'object', label: 'Resource metrics', area: 'CPU utilization', x: 112, y: 53 },
+      hpa: { kind: 'control', label: 'HPA controller', area: 'Target CPU 60%', x: 320, y: 53 },
+      recommendations: { kind: 'object', label: 'Recommendations', area: 'Last 300 seconds', x: 528, y: 53 },
+      scale: { kind: 'object', label: 'Deployment scale', area: 'Desired replicas', x: 320, y: 166 },
+      pods: { kind: 'pod', label: 'API replicas', area: 'Observed replicas', x: 528, y: 166 },
     },
     events: [
       {
@@ -646,10 +648,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Delete the lab ConfigMap while it has a teaching finalizer. Follow the API response, inspect the remaining object, and see when it disappears.',
     model: 'The lab’s finalizer is a marker with no controller or external cleanup behind it. A production controller normally verifies the cleanup associated with its own finalizer before removing that key.',
     actors: {
-      cli: { label: 'kubectl', area: 'API client', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Deletion protocol', x: 320, y: 53 },
-      config: { label: 'ConfigMap m14', area: 'Stored object', x: 528, y: 53 },
-      operator: { label: 'Lab operator', area: 'Releases teaching key', x: 320, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'API client', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Deletion protocol', x: 320, y: 53 },
+      config: { kind: 'object', label: 'ConfigMap m14', area: 'Stored object', x: 528, y: 53 },
+      operator: { kind: 'control', label: 'Lab operator', area: 'Releases teaching key', x: 320, y: 166 },
     },
     events: [
       {
@@ -685,12 +687,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A Pod starts, but its app exits before becoming Ready. Follow the retries, read the previous container’s log, and fix the setting in the Deployment.',
     model: 'Uses a deliberately failing startup check in the lesson exercise. The animation compresses the kubelet’s retry delays and groups the rollout’s controller actions.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 166 },
-      deployment: { label: 'Deployment', area: 'Pod template', x: 112, y: 53 },
-      kubelet: { label: 'Kubelet', area: 'Restarts containers', x: 320, y: 166 },
-      replica: { label: 'ReplicaSet', area: 'Creates Pods', x: 320, y: 53 },
-      process: { label: 'App container', area: 'Startup script', x: 528, y: 166 },
-      pod: { label: 'Pod', area: 'Container status', x: 528, y: 53 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 166 },
+      deployment: { kind: 'object', label: 'Deployment', area: 'Pod template', x: 112, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'Restarts containers', x: 320, y: 166 },
+      replica: { kind: 'object', label: 'ReplicaSet', area: 'Creates Pods', x: 320, y: 53 },
+      process: { kind: 'pod', label: 'App container', area: 'Startup script', x: 528, y: 166 },
+      pod: { kind: 'pod', label: 'Pod', area: 'Container status', x: 528, y: 53 },
     },
     events: [
       {
@@ -736,12 +738,12 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A report needs local storage. Follow a healthy claim that starts Pending, then compare it with a separate claim whose StorageClass is missing.',
     model: 'Uses kind’s standard local-path StorageClass, which delays provisioning until a consumer is scheduled. The chosen worker can vary. Other classes and drivers can behave differently.',
     actors: {
-      class: { label: 'StorageClass', area: 'Class lookup', x: 112, y: 53 },
-      claim: { label: 'PVC', area: 'Requests storage', x: 320, y: 53 },
-      consumer: { label: 'Report Pod', area: 'Mounts the claim', x: 528, y: 166 },
-      scheduler: { label: 'Scheduler', area: 'Chooses a worker', x: 528, y: 53 },
-      volume: { label: 'PersistentVolume', area: 'Local to the worker', x: 112, y: 166 },
-      provisioner: { label: 'Local provisioner', area: 'Creates the volume', x: 320, y: 166 },
+      class: { kind: 'object', label: 'StorageClass', area: 'Class lookup', x: 112, y: 53 },
+      claim: { kind: 'object', label: 'PVC', area: 'Requests storage', x: 320, y: 53 },
+      consumer: { kind: 'pod', label: 'Report Pod', area: 'Mounts the claim', x: 528, y: 166 },
+      scheduler: { kind: 'control', label: 'Scheduler', area: 'Chooses a worker', x: 528, y: 53 },
+      volume: { kind: 'storage', label: 'PersistentVolume', area: 'Local to the worker', x: 112, y: 166 },
+      provisioner: { kind: 'control', label: 'Local provisioner', area: 'Creates the volume', x: 320, y: 166 },
     },
     events: [
       {
@@ -787,10 +789,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'A Git manager and a human manager both apply the same ConfigMap field. Follow the rejected change and the successful apply when they agree on the value.',
     model: 'Uses two Server-Side Apply requests to one teaching ConfigMap. Ownership evidence is scoped to data.release. The API server may track other fields for these managers as well.',
     actors: {
-      git: { label: 'Git field manager', area: 'kv-gitops', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Field ownership check', x: 320, y: 53 },
-      human: { label: 'Human field manager', area: 'kv-human', x: 528, y: 53 },
-      config: { label: 'ConfigMap', area: 'm14-ownership', x: 320, y: 166 },
+      git: { kind: 'actor', label: 'Git field manager', area: 'kv-gitops', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Field ownership check', x: 320, y: 53 },
+      human: { kind: 'actor', label: 'Human field manager', area: 'kv-human', x: 528, y: 53 },
+      config: { kind: 'object', label: 'ConfigMap', area: 'm14-ownership', x: 320, y: 166 },
     },
     events: [
       {
@@ -831,11 +833,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'One container gets its mode from an environment variable and its color from a ConfigMap volume. Edit both values and compare when the container sees them.',
     model: 'The projection refresh delay is compressed. The file is mounted as part of a ConfigMap volume. An app that caches the file still needs to reread it.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
-      config: { label: 'ConfigMap', area: 'application-settings', x: 320, y: 53 },
-      kubelet: { label: 'Kubelet', area: 'Worker node', x: 320, y: 166 },
-      file: { label: 'Mounted file', area: 'settings.ini', x: 528, y: 166 },
-      env: { label: 'App environment', area: 'MODE', x: 112, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
+      config: { kind: 'object', label: 'ConfigMap', area: 'application-settings', x: 320, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'Worker node', x: 320, y: 166 },
+      file: { kind: 'object', label: 'Mounted file', area: 'settings.ini', x: 528, y: 166 },
+      env: { kind: 'object', label: 'App environment', area: 'MODE', x: 112, y: 166 },
     },
     events: [
       {
@@ -871,10 +873,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Follow a counter sample from an app endpoint into Prometheus, then break the scrape path and compare the query results.',
     model: 'The lab serves a fixed counter. The trace compresses the scrape interval and groups HTTP transport, parsing, and storage.',
     actors: {
-      app: { label: 'App endpoint', area: 'GET /metrics', x: 112, y: 53 },
-      scrape: { label: 'Prometheus scraper', area: 'Job app', x: 320, y: 53 },
-      storage: { label: 'Time series', area: 'Value + timestamp', x: 528, y: 53 },
-      query: { label: 'Query client', area: 'PromQL', x: 528, y: 166 },
+      app: { kind: 'pod', label: 'App endpoint', area: 'GET /metrics', x: 112, y: 53 },
+      scrape: { kind: 'control', label: 'Prometheus scraper', area: 'Job app', x: 320, y: 53 },
+      storage: { kind: 'storage', label: 'Time series', area: 'Value + timestamp', x: 528, y: 53 },
+      query: { kind: 'actor', label: 'Query client', area: 'PromQL', x: 528, y: 166 },
     },
     events: [
       {
@@ -910,11 +912,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Try the same kind of API write with three, two, and one available etcd voter. Restart an original voter and observe writes resume.',
     model: 'Uses three stacked control-plane members in a disposable kind cluster. Leader elections and retries are compressed. The example restores an original member with its data intact.',
     actors: {
-      client: { label: 'kubectl', area: 'ConfigMap write', x: 112, y: 53 },
-      api: { label: 'API server', area: 'Stores API objects', x: 320, y: 53 },
-      a: { label: 'etcd voter A', area: 'Stays up', x: 528, y: 53 },
-      c: { label: 'etcd voter C', area: 'Stopped first', x: 528, y: 166 },
-      b: { label: 'etcd voter B', area: 'Stopped second', x: 320, y: 166 },
+      client: { kind: 'actor', label: 'kubectl', area: 'ConfigMap write', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Stores API objects', x: 320, y: 53 },
+      a: { kind: 'storage', label: 'etcd voter A', area: 'Stays up', x: 528, y: 53 },
+      c: { kind: 'storage', label: 'etcd voter C', area: 'Stopped first', x: 528, y: 166 },
+      b: { kind: 'storage', label: 'etcd voter B', area: 'Stopped second', x: 320, y: 166 },
     },
     events: [
       {
@@ -950,10 +952,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Connect from the laptop to nginx and see which port belongs to each side of the connection.',
     model: 'Uses a Docker port published to IPv4 loopback. The implementation of forwarding can differ across Docker hosts and Docker Desktop.',
     actors: {
-      client: { label: 'curl', area: 'Your laptop', x: 112, y: 53 },
-      host: { label: 'Published port', area: '127.0.0.1:8080', x: 320, y: 53 },
-      docker: { label: 'Docker forwarding', area: 'Host to container', x: 320, y: 166 },
-      web: { label: 'nginx', area: 'Container TCP 80', x: 528, y: 166 },
+      client: { kind: 'actor', label: 'curl', area: 'Your laptop', x: 112, y: 53 },
+      host: { kind: 'service', label: 'Published port', area: '127.0.0.1:8080', x: 320, y: 53 },
+      docker: { kind: 'control', label: 'Docker forwarding', area: 'Host to container', x: 320, y: 166 },
+      web: { kind: 'pod', label: 'nginx', area: 'Container TCP 80', x: 528, y: 166 },
     },
     events: [
       {
@@ -990,11 +992,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Two namespaces hold the same ConfigMap name. Follow a kubectl lookup and override the namespace for just one command.',
     model: 'Both commands use the same local kind cluster and API identity. The exercise changes a context preference only in a temporary kubeconfig copy.',
     actors: {
-      cli: { label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
-      cfg: { label: 'Lab context', area: 'kind-kv-lab', x: 320, y: 53 },
-      api: { label: 'API server', area: 'Same cluster', x: 528, y: 53 },
-      a: { label: 'Namespace A', area: 'catalog = blue', x: 320, y: 166 },
-      b: { label: 'Namespace B', area: 'catalog = green', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Your terminal', x: 112, y: 53 },
+      cfg: { kind: 'object', label: 'Lab context', area: 'kind-kv-lab', x: 320, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Same cluster', x: 528, y: 53 },
+      a: { kind: 'object', label: 'Namespace A', area: 'catalog = blue', x: 320, y: 166 },
+      b: { kind: 'object', label: 'Namespace B', area: 'catalog = green', x: 528, y: 166 },
     },
     events: [
       {
@@ -1031,10 +1033,10 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Two teaching controllers contend for the same Lease. Watch the first controller stop renewing, then see the second take over.',
     model: 'The contenders use one workstation clock and win writes through Kubernetes resourceVersion checks. Timings are illustrative. A Lease does not fence unrelated external writers.',
     actors: {
-      a: { label: 'Controller A', area: 'Original holder', x: 112, y: 53 },
-      lease: { label: 'Election Lease', area: 'demo-election', x: 320, y: 53 },
-      b: { label: 'Controller B', area: 'Standby contender', x: 528, y: 53 },
-      read: { label: 'kubectl', area: 'Read-only evidence', x: 320, y: 166 },
+      a: { kind: 'control', label: 'Controller A', area: 'Original holder', x: 112, y: 53 },
+      lease: { kind: 'object', label: 'Election Lease', area: 'demo-election', x: 320, y: 53 },
+      b: { kind: 'control', label: 'Controller B', area: 'Standby contender', x: 528, y: 53 },
+      read: { kind: 'actor', label: 'kubectl', area: 'Read-only evidence', x: 320, y: 166 },
     },
     events: [
       {
@@ -1071,11 +1073,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Compare two Pods on Linux. A CPU-bound task uses up its quota, while a separate task exceeds its container’s memory limit.',
     model: 'The teaching Pods use different limits and deliberately simple workloads. The CPU check reads cgroup v2 counters. The memory Pod uses restartPolicy Never so its termination stays visible.',
     actors: {
-      cli: { label: 'kubectl', area: 'Reads Pod status', x: 112, y: 53 },
-      quota: { label: 'CPU quota', area: '50m in the lab', x: 320, y: 53 },
-      busy: { label: 'CPU task', area: 'Keeps running', x: 528, y: 53 },
-      kernel: { label: 'Linux kernel', area: 'cgroup enforcement', x: 320, y: 166 },
-      mem: { label: 'Memory task', area: '32 MiB memory limit', x: 528, y: 166 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Reads Pod status', x: 112, y: 53 },
+      quota: { kind: 'object', label: 'CPU quota', area: '50m in the lab', x: 320, y: 53 },
+      busy: { kind: 'pod', label: 'CPU task', area: 'Keeps running', x: 528, y: 53 },
+      kernel: { kind: 'control', label: 'Linux kernel', area: 'cgroup enforcement', x: 320, y: 166 },
+      mem: { kind: 'pod', label: 'Memory task', area: '32 MiB memory limit', x: 528, y: 166 },
     },
     events: [
       {
@@ -1112,11 +1114,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Compare a declared checkout setting with the live ConfigMap after an emergency edit, then restore the approved value.',
     model: 'The operator compares and applies the declaration by hand in this exercise. A GitOps controller can automate these decisions under its sync policy.',
     actors: {
-      git: { label: 'Declared source', area: 'resources.yaml', x: 112, y: 53 },
-      compare: { label: 'Comparison', area: 'Desired vs live', x: 320, y: 53 },
-      api: { label: 'API server', area: 'Accepts the write', x: 528, y: 53 },
-      manual: { label: 'Manual edit', area: 'Emergency change', x: 528, y: 166 },
-      live: { label: 'Live ConfigMap', area: 'm19', x: 320, y: 166 },
+      git: { kind: 'object', label: 'Declared source', area: 'resources.yaml', x: 112, y: 53 },
+      compare: { kind: 'control', label: 'Comparison', area: 'Desired vs live', x: 320, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Accepts the write', x: 528, y: 53 },
+      manual: { kind: 'actor', label: 'Manual edit', area: 'Emergency change', x: 528, y: 166 },
+      live: { kind: 'object', label: 'Live ConfigMap', area: 'm19', x: 320, y: 166 },
     },
     events: [
       {
@@ -1153,11 +1155,11 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
     scope: 'Take an on-call investigation from the first failing request to the client’s proof of recovery. Keep the existing healthy Pods in place.',
     model: 'Uses the stateless capstone’s resource names. Endpoint propagation and the wait before retrying are compressed.',
     actors: {
-      client: { label: 'Probe client', area: 'm20-client', x: 112, y: 53 },
-      service: { label: 'Service', area: 'm20-web', x: 320, y: 53 },
-      slices: { label: 'EndpointSlices', area: 'Ready addresses', x: 528, y: 53 },
-      cli: { label: 'kubectl', area: 'Operator', x: 320, y: 166 },
-      pods: { label: 'Web Pods', area: 'app=m20-web', x: 528, y: 166 },
+      client: { kind: 'pod', label: 'Probe client', area: 'm20-client', x: 112, y: 53 },
+      service: { kind: 'service', label: 'Service', area: 'm20-web', x: 320, y: 53 },
+      slices: { kind: 'object', label: 'EndpointSlices', area: 'Ready addresses', x: 528, y: 53 },
+      cli: { kind: 'actor', label: 'kubectl', area: 'Operator', x: 320, y: 166 },
+      pods: { kind: 'pod', label: 'Web Pods', area: 'app=m20-web', x: 528, y: 166 },
     },
     events: [
       {

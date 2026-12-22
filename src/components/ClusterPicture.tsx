@@ -5,7 +5,7 @@ import {
 } from '../lib/picture-layout';
 
 /** The site's one drawing of each kind of object. Lessons and labs both use it. */
-function Shape({ kind, width: w, height: h }: { kind: NonNullable<SceneNode['type']>; width: number; height: number }) {
+export function Shape({ kind, width: w, height: h }: { kind: NonNullable<SceneNode['type']>; width: number; height: number }) {
   switch (kind) {
     case 'pod':
       return <rect className="picture-pod" width={w} height={h} rx={Math.min(h / 2, 38)} />;
