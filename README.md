@@ -16,7 +16,7 @@ Learn Kubernetes by seeing it work: 60 visual lessons, from your first container
 ## Watch the demo
 
 <a href="https://learn-k8s.chandubodduluri.com/#demo">
-  <img src="docs/assets/launch-demo-thumbnail.webp" width="640" alt="Watch the narrated demo as the kubelet reports a Pod as Ready" />
+  <img src="docs/assets/launch-demo-thumbnail.webp" width="640" alt="Watch the narrated demo: what happens after kubectl apply?" />
 </a>
 
 ## Run locally
