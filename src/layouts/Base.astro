@@ -16,7 +16,7 @@ const canonical=new URL(path,Astro.site);
 const sections=[{href:'/curriculum/',label:'Lessons',on:['/curriculum','/learn']},{href:'/labs/',label:'Labs',on:['/labs']},{href:'/concepts/',label:'Concepts',on:['/concepts']},{href:'/about/',label:'About',on:['/about']}];
 const repository='https://github.com/ChandraVardhan97/learn-kubernetes-visualized';
 ---
-<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>{title==='Kubernetes, Visualized'?title:`${title} · Kubernetes, Visualized`}</title><meta name="description" content={description}/><link rel="canonical" href={canonical}/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/><link rel="icon" href="/favicon.svg" type="image/svg+xml"/><script is:inline>try{const t=localStorage.getItem('kv-theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):t;}catch{}</script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>{title==='Kubernetes, Visualized'?title:`${title} · Kubernetes, Visualized`}</title><meta name="description" content={description}/><link rel="canonical" href={canonical}/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/><link rel="icon" href="/favicon.svg" type="image/svg+xml"/><script is:inline>try{const t=localStorage.getItem('kv-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}catch{}</script></head>
 <body><a class="skip-link" href="#main">Skip to content</a>
  <header class="site-header">
   <a class="brand" href="/" aria-label="Kubernetes Visualized home"><img src="/favicon.svg" alt="" width="38" height="38"/>Kubernetes, Visualized</a>
@@ -24,8 +24,8 @@ const repository='https://github.com/ChandraVardhan97/learn-kubernetes-visualize
   <div class="header-actions">
   <button id="search-open" aria-label="Search the guide"><Icon name="search" size={16}/><span>Search</span><kbd>⌘ K</kbd></button>
   <a class="topbar-icon" href={repository} aria-label="View repository on GitHub" title="View repository on GitHub"><Icon name="github"/></a>
-  <div class="theme-picker"><button id="theme-open" type="button" popovertarget="theme-menu" aria-label="Color theme" aria-controls="theme-menu"><span class="theme-current-icon"><Icon name="system" data-icon="system"/><Icon name="sun" data-icon="light"/><Icon name="moon" data-icon="dark"/></span><span id="theme-label">System</span><Icon name="chevron" size={14}/></button><div id="theme-menu" popover="auto"><fieldset class="theme-options"><legend>Appearance</legend>{[{value:'system',label:'System',note:'Match your device',icon:'system'},{value:'light',label:'Light',note:'A bright reading surface',icon:'sun'},{value:'dark',label:'Dark',note:'Comfortable after hours',icon:'moon'}].map(t=><label><input type="radio" name="color-theme" value={t.value} checked={t.value==='system'}/><Icon name={t.icon} size={20}/><span>{t.label}<small>{t.note}</small></span><span class="theme-check"><Icon name="check" size={16}/></span></label>)}</fieldset></div></div>
   <button id="shortcuts-open" class="topbar-icon" type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcuts-dialog" title="Keyboard shortcuts"><Icon name="keyboard" size={20}/></button>
+  <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark mode"><span class="theme-knob"></span><Icon name="sun" size={17}/><Icon name="moon" size={16}/></button>
    <button id="menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Open learning navigation"><Icon name="menu" size={24}/></button>
   </div>
  </header>
@@ -65,19 +65,14 @@ const repository='https://github.com/ChandraVardhan97/learn-kubernetes-visualize
   const menu=document.querySelector<HTMLButtonElement>('#menu-toggle')!;
   menu.addEventListener('click',()=>{const open=menu.getAttribute('aria-expanded')!=='true';menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open);if(open)document.querySelector<HTMLAnchorElement>('#navigation a')?.focus();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('nav-open')){menu.setAttribute('aria-expanded','false');document.body.classList.remove('nav-open');menu.focus();}});
-  const choices=[...document.querySelectorAll<HTMLInputElement>('input[name="color-theme"]')];
-  const themeMenu=document.querySelector<HTMLElement>('#theme-menu')!;
-  const themeOpen=document.querySelector<HTMLButtonElement>('#theme-open')!;
-  let selected='system';try{const saved=localStorage.getItem('kv-theme');if(saved&&['system','light','dark'].includes(saved))selected=saved;}catch{}
-  function applyTheme(){
-   const resolved=selected==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):selected;
-   document.documentElement.dataset.theme=resolved;
-   document.querySelector('#theme-label')!.textContent=selected.charAt(0).toUpperCase()+selected.slice(1);
-   themeOpen.dataset.choice=selected;for(const choice of choices)choice.checked=choice.value===selected;
-  }
-  for(const choice of choices)choice.addEventListener('change',()=>{if(!choice.checked)return;selected=choice.value;try{localStorage.setItem('kv-theme',selected);}catch{}applyTheme();});
-  themeMenu.addEventListener('toggle',()=>themeOpen.setAttribute('aria-expanded',String(themeMenu.matches(':popover-open'))));
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme);applyTheme();
+  const themeSwitch=document.querySelector<HTMLButtonElement>('#theme-switch')!;
+  const deviceDark=matchMedia('(prefers-color-scheme:dark)');
+  function savedTheme(){try{const saved=localStorage.getItem('kv-theme');return saved==='dark'||saved==='light'?saved:null;}catch{return null;}}
+  function applyTheme(theme:string){document.documentElement.dataset.theme=theme;themeSwitch.setAttribute('aria-checked',String(theme==='dark'));}
+  themeSwitch.addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('kv-theme',theme);}catch{}applyTheme(theme);});
+  // Until someone uses the switch, start from what their device prefers.
+  deviceDark.addEventListener('change',()=>{if(!savedTheme())applyTheme(deviceDark.matches?'dark':'light');});
+  applyTheme(savedTheme()??(deviceDark.matches?'dark':'light'));
   const dialog=document.querySelector<HTMLDialogElement>('#search-dialog')!;let searchLoaded=false;
   async function openSearch(){if(!dialog.open)dialog.showModal();if(!searchLoaded){try{const css=document.createElement('link');css.rel='stylesheet';css.href='/pagefind/pagefind-ui.css';document.head.append(css);await new Promise<void>((resolve,reject)=>{const script=document.createElement('script');script.src='/pagefind/pagefind-ui.js';script.onload=()=>resolve();script.onerror=()=>reject(new Error('Search assets unavailable'));document.head.append(script);});document.querySelector('#search-root')!.innerHTML='';new (window as any).PagefindUI({element:'#search-root',showSubResults:true,showImages:false,resetStyles:false});searchLoaded=true;}catch{document.querySelector('#search-root')!.innerHTML='<p>Search is available in the production build. <a href="/curriculum/">Browse the complete learning path.</a></p>';}}setTimeout(()=>dialog.querySelector<HTMLInputElement>('input')?.focus(),50);}
   const shortcuts=document.querySelector<HTMLDialogElement>('#shortcuts-dialog')!;

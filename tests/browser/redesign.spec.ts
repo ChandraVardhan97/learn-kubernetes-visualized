@@ -86,3 +86,19 @@ test('the new pages fit every width and pass accessibility checks in both themes
     }
   }
 });
+
+test('the theme starts from the device and then remembers the switch', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const dark = page.getByRole('switch', { name: 'Dark mode' });
+  await expect(dark).toBeChecked();
+  await dark.click();
+  await expect(dark).not.toBeChecked();
+  await page.goto('/labs/m06/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  // People who picked the old System option go back to their device's setting.
+  await page.evaluate(() => localStorage.setItem('kv-theme', 'system'));
+  await page.reload();
+  await expect(dark).toBeChecked();
+});
