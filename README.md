@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-An interactive visual textbook for building a practical, accurate mental model of Kubernetes, from containers through control-plane internals and platform operations.
+An interactive visual guide for building a practical, accurate mental model of Kubernetes, from containers through control-plane internals and platform operations.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
