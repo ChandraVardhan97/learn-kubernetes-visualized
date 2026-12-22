@@ -67,6 +67,8 @@ test('the expanded curriculum preserves visible results and interactive model de
   await page.goto('/learn/advanced/m17-l02/#scene-m17-l02-hpa-formula');
   const hpa = page.getByRole('region', { name: 'HPA estimate' });
   await expect(hpa.getByRole('status')).toContainText('6 replicas');
+  // The slider is already on the page before its script is ready to answer.
+  await expect(page.locator('#scene-m17-l02-hpa-formula astro-island[ssr]')).toHaveCount(0);
   await hpa.getByRole('slider', { name: 'Change average CPU utilization' }).fill('100');
   await expect(hpa.getByRole('status')).toContainText('8 replicas');
   const accessibility = await new AxeBuilder({ page }).include('#scene-m17-l02-hpa-formula')
@@ -76,6 +78,7 @@ test('the expanded curriculum preserves visible results and interactive model de
   await page.goto('/learn/advanced/m18-l01/#scene-m18-l01-etcd-quorum');
   const etcd = page.getByRole('region', { name: 'etcd majority' });
   const voters = etcd.getByRole('slider', { name: 'Available voting members' });
+  await expect(page.locator('#scene-m18-l01-etcd-quorum astro-island[ssr]')).toHaveCount(0);
   await voters.fill('2');
   await expect(etcd.getByRole('status')).toContainText('Writes can commit');
   await voters.fill('1');

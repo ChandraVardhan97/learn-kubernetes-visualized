@@ -32,6 +32,28 @@ test('a lab page walks through each step and keeps the fix closed until asked', 
   await expect(page.getByRole('heading', { name: 'Check that it worked' })).toBeVisible();
 });
 
+test('the lab introduction lines up with the picture below it', async ({ page }) => {
+  for (const width of [1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/labs/m06/');
+    const intro = await page.locator('.lab-page-header > div').boundingBox();
+    const picture = await page.locator('.lab-step:not([hidden]) .lab-picture').boundingBox();
+    expect(Math.abs(intro!.x - picture!.x), `at ${width}`).toBeLessThan(1);
+  }
+});
+
+test('the logo and page content share a left edge', async ({ page }) => {
+  for (const [path, content] of [['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.lab-hero h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
+    for (const width of [390, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(path);
+      const logo = await page.locator('.brand').boundingBox();
+      const box = await page.locator(content).first().boundingBox();
+      expect(Math.abs(logo!.x - box!.x), `${path} at ${width}`).toBeLessThanOrEqual(3);
+    }
+  }
+});
+
 test('a drawn lesson visual steps forward, back, and opens at a shared step', async ({ page }) => {
   const id = 'm07-l02-affinity';
   await page.goto(`/learn/intermediate/m07-l02/#scene-${id}`);
