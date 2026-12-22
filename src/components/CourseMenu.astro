@@ -1,0 +1,37 @@
+---
+import type { MarkdownHeading } from 'astro';
+import { lessonHref, type Lesson } from '../lib/content';
+import { levelNames, levels, modules } from '../data/modules';
+import { labHref } from '../data/lab-guides';
+
+interface Props { lesson: Lesson; lessons: Lesson[]; headings: MarkdownHeading[] }
+const { lesson, lessons, headings } = Astro.props;
+const current = lesson.data;
+---
+<aside class="lesson-side" aria-label="Course menu">
+ <div class="lesson-side-inner">
+  <details class="course-menu" open>
+   <summary>All lessons</summary>
+   {levels.map(level => (
+    <details class="course-level" open={level === current.level}>
+     <summary>{levelNames[level]}</summary>
+     <ul>
+      {modules.filter(module => module.level === level).map(module => module.id === current.module
+        ? <li class="course-module"><a href={`/curriculum/#${module.id}`}>{module.title}</a>
+           <ul>{lessons.filter(item => item.data.module === module.id).map(item => (
+            <li><a href={lessonHref(item)} aria-current={item.id === lesson.id ? 'page' : undefined}>{item.data.title}</a></li>
+           ))}</ul>
+          </li>
+        : <li><a href={`/curriculum/#${module.id}`}>{module.title}</a></li>)}
+     </ul>
+    </details>
+   ))}
+  </details>
+  <script is:inline>if (matchMedia('(max-width: 1000px)').matches) document.querySelector('.course-menu').open = false;</script>
+  <div class="lesson-sections">
+   <h2>In this lesson</h2>
+   <ul>{headings.filter(heading => heading.depth === 2).map(heading => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul>
+   <a class="button primary" href={labHref(current.lab)}>Try the lab</a>
+  </div>
+ </div>
+</aside>

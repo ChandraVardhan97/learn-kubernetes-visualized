@@ -8,6 +8,8 @@ import MechanismExperiment, { type ExperimentKind } from './MechanismExperiment'
 import CodeBlock from './CodeBlock';
 import type { EventTrace } from '../data/event-traces';
 import TraceExplorer from './TraceExplorer';
+import SceneSteps from './SceneSteps';
+import { isDrawn } from '../lib/drawn-scenes';
 
 const beatLength = 1500;
 
@@ -132,6 +134,7 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
   const caseHeading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
   const pilot = getPilot(scene.id);
+  const drawn = isDrawn(scene.id);
 
   useEffect(() => {
     const update = () => setSelection(readSelection(scene, window.location.search));
@@ -178,11 +181,15 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
             </div>
             <p className="lesson-case-description">{variant?.description ?? scene.description}</p>
             {story?.exercise === 'hpa' && variant?.id === 'failure' && <HpaRequestComparison />}
-            <Reference frames={frames} currentStep={selection.step} />
-            <p className="lesson-visual-note">{scene.assumption}</p>
+            {drawn ? <SceneSteps frames={frames} initial={selection.step} assumption={scene.assumption} /> : <>
+              <Reference frames={frames} currentStep={selection.step} />
+              <p className="lesson-visual-note">{scene.assumption}</p>
+            </>}
           </section>
         ) : pilot ? (
           <PilotScene id={scene.id} pilot={pilot} />
+        ) : drawn ? (
+          <SceneSteps frames={frames} titles={story?.panels} beats={run?.beats} assumption={scene.assumption} />
         ) : run && story ? (
           <Demonstration pilot={buildPlayback(run, story.takeaway, scene.assumption)} id={scene.id} inlineSteps>
             {time => <Route beats={run.beats} time={time} />}

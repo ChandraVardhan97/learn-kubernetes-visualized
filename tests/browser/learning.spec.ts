@@ -54,7 +54,8 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
   await caseLink.click();
   const caseHeading=scene.getByRole('heading',{name:caseLabel,exact:true});
   await expect(caseHeading).toBeVisible();
-  await expect(scene.getByRole('list',{name:'Visual explanation'})).toBeVisible();
+  // Drawn visuals show one step at a time. The others still list every step.
+  await expect(scene.getByRole('list',{name:/^(Visual explanation|Steps)$/}).first()).toBeVisible();
   await scene.getByRole('link',{name:'Back to the main visual',exact:true}).click();
   await expect(caseHeading).toHaveCount(0);
   const complete=page.getByRole('button',{name:'Mark complete',exact:true});
@@ -180,16 +181,16 @@ test('production layout, reduced motion and accessibility',async({page})=>{
  }
  await page.reload();await page.keyboard.press('Tab');
  await expect(page.getByRole('link',{name:'Skip to content'})).toBeFocused();
- await page.keyboard.press('Tab');
- await expect(page.getByRole('button',{name:'Open learning navigation'})).toBeFocused();
- await page.keyboard.press('Enter');
- await expect(page.getByRole('link',{name:'Kubernetes Visualized home'})).toBeFocused();
+ const menu=page.getByRole('button',{name:'Open learning navigation'});
+ await menu.focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('navigation',{name:'Main'}).getByRole('link',{name:'Lessons',exact:true})).toBeFocused();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'Open learning navigation'})).toBeFocused();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/learn/foundations/m02-l03/#scene-m02-l03-request');
  const scene=page.locator('#scene-m02-l03-request');
- await scene.getByRole('button',{name:'Apply the Pod manifest',exact:true}).press('Enter');
+ const apply=scene.getByRole('button',{name:'Apply the Pod manifest',exact:true});
+ await expect(apply).toBeEnabled();await apply.press('Enter');
  await expect(scene.getByRole('button',{name:'Replay',exact:true})).toBeVisible();
  await expect(scene.locator('.lesson-route-message')).toHaveCount(0);
  await expect(scene.getByRole('slider',{name:'Demonstration timeline'})).toHaveAttribute('aria-valuetext','Bind the Pod to a worker');

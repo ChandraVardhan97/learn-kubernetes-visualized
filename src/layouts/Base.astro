@@ -1,55 +1,42 @@
 ---
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
+import '../styles/tokens.css';
 import '../styles/global.css';
 import '../styles/refined.css';
 import '../styles/select-control.css';
 import '../styles/diagram.css';
 import '../styles/code-snippet.css';
+import '../styles/shell.css';
 import Icon from '../components/Icon.astro';
-import {modules,levelNames,levels} from '../data/modules';
-const {title='Kubernetes, Visualized',description='Understand Kubernetes through interactive visual explanations, from your first Pod to the control plane.',lessonId}=Astro.props;
+const {title='Kubernetes, Visualized',description='Understand Kubernetes through interactive visual explanations, from your first Pod to the control plane.'}=Astro.props;
 const path=Astro.url.pathname;
-const currentModule=lessonId?.slice(0,3);
 const canonical=new URL(path,Astro.site);
+const sections=[{href:'/curriculum/',label:'Lessons',on:['/curriculum','/learn']},{href:'/labs/',label:'Labs',on:['/labs']},{href:'/concepts/',label:'Concepts',on:['/concepts']},{href:'/about/',label:'About',on:['/about']}];
 const repository='https://github.com/ChandraVardhan97/learn-kubernetes-visualized';
 ---
 <!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>{title==='Kubernetes, Visualized'?title:`${title} · Kubernetes, Visualized`}</title><meta name="description" content={description}/><link rel="canonical" href={canonical}/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/><link rel="icon" href="/favicon.svg" type="image/svg+xml"/><script is:inline>try{const t=localStorage.getItem('kv-theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):t;}catch{}</script></head>
 <body><a class="skip-link" href="#main">Skip to content</a>
- <aside class="sidebar" aria-label="Learning navigation" id="navigation">
-  <a class="brand" href="/" aria-label="Kubernetes Visualized home">
-   <img class="brand-mark" src="/favicon.svg" alt="" width="40" height="40"/>
-   <span>Kubernetes,<span class="brand-secondary">Visualized</span></span>
-  </a>
-  <nav class="primary-nav"><a href="/curriculum/" aria-current={path.startsWith('/curriculum')?'page':undefined}><Icon name="book"/>Learning path</a><a href="/concepts/" aria-current={path.startsWith('/concepts')?'page':undefined}><Icon name="atlas"/>Concept atlas</a><a href="/labs/" aria-current={path.startsWith('/labs')?'page':undefined}><Icon name="lab"/>Local laboratories</a></nav>
-  <div class="sidebar-course"><p class="sidebar-label">Explore the curriculum</p>{levels.map(level=><details open={path==='/'||path.startsWith('/curriculum')||modules.some(m=>m.level===level&&m.id===currentModule)}><summary>{levelNames[level]} <span>{modules.filter(m=>m.level===level).length}</span></summary><ul>{modules.filter(m=>m.level===level).map(m=><li><a href={`/curriculum/#${m.id}`} class:list={[{selected:currentModule===m.id}]}>{m.title}</a></li>)}</ul></details>)}</div>
-  <div class="sidebar-bottom"><p>Build the mental model.<br/>Then build the system.</p><a href="/about/">About this site <span aria-hidden="true">↗</span></a></div>
- </aside>
- <div class="workspace"><header class="topbar"><button id="menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Open learning navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.7"/></svg></button><div class="breadcrumbs">
-  <a href="/">The visual Kubernetes guide</a>
-  <span class="breadcrumb-divider" aria-hidden="true">/</span>
-  <a class="compact-home" href="/" aria-label="Kubernetes, Visualized home">
-   <img class="brand-mark" src="/favicon.svg" alt="" width="24" height="24"/>
-   {path==='/' && <span>Kubernetes, Visualized</span>}
-  </a>
-  <span class:list={[{'breadcrumb-current-home':path==='/'}]}>{path==='/'?'Home':title}</span>
- </div>
- <div class="topbar-actions">
+ <header class="site-header">
+  <a class="brand" href="/" aria-label="Kubernetes Visualized home"><img src="/favicon.svg" alt="" width="38" height="38"/>Kubernetes, Visualized</a>
+  <nav class="site-nav" id="navigation" aria-label="Main">{sections.map(({href,label,on})=><a href={href} aria-current={on.some(start=>path.startsWith(start))?'page':undefined}>{label}</a>)}</nav>
+  <div class="header-actions">
   <button id="search-open" aria-label="Search the guide"><Icon name="search" size={16}/><span>Search</span><kbd>⌘ K</kbd></button>
   <a class="topbar-icon" href={repository} aria-label="View repository on GitHub" title="View repository on GitHub"><Icon name="github"/></a>
   <div class="theme-picker"><button id="theme-open" type="button" popovertarget="theme-menu" aria-label="Color theme" aria-controls="theme-menu"><span class="theme-current-icon"><Icon name="system" data-icon="system"/><Icon name="sun" data-icon="light"/><Icon name="moon" data-icon="dark"/></span><span id="theme-label">System</span><Icon name="chevron" size={14}/></button><div id="theme-menu" popover="auto"><fieldset class="theme-options"><legend>Appearance</legend>{[{value:'system',label:'System',note:'Match your device',icon:'system'},{value:'light',label:'Light',note:'A bright reading surface',icon:'sun'},{value:'dark',label:'Dark',note:'Comfortable after hours',icon:'moon'}].map(t=><label><input type="radio" name="color-theme" value={t.value} checked={t.value==='system'}/><Icon name={t.icon} size={20}/><span>{t.label}<small>{t.note}</small></span><span class="theme-check"><Icon name="check" size={16}/></span></label>)}</fieldset></div></div>
   <button id="shortcuts-open" class="topbar-icon" type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcuts-dialog" title="Keyboard shortcuts"><Icon name="keyboard" size={20}/></button>
- </div></header>
- <main id="main" class="sheet" tabindex="-1"><slot/></main>
+   <button id="menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Open learning navigation"><Icon name="menu" size={24}/></button>
+  </div>
+ </header>
+ <main id="main" tabindex="-1"><slot/></main>
  <footer class="site-footer">
   <div class="footer-contribution">
    <div><h2>Source &amp; contributions</h2><p>Found an unclear lesson, a broken lab, or a diagram that could teach more? Open an issue or pull request.</p></div>
    <a class="button footer-github" href={repository+'/blob/main/CONTRIBUTING.md'}><Icon name="github"/>Contribute on GitHub</a>
   </div>
   <p class="footer-credit">Built by <a href="https://www.linkedin.com/in/chandubodduluri/">Chandu B</a> with ❤️</p>
- </footer></div>
+ </footer>
  <dialog id="search-dialog" aria-labelledby="search-title"><div class="search-header"><h2 id="search-title">Search the guide</h2><button id="search-close" aria-label="Close search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7"/></svg></button></div><div id="search-root"><p>Search loads when you open it.</p></div></dialog>
  <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
   <div class="shortcuts-heading">

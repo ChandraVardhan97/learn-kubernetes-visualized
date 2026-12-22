@@ -33,7 +33,9 @@ test('reduced motion preserves Service and WebApp results without playing motion
   const service = page.locator('#scene-m06-l01-dataplane');
   await expect(service.getByText('10.96.0.42:8080', { exact: true })).toBeVisible();
   await expect(service.getByText('Not ready · skipped', { exact: true })).toBeVisible();
-  await service.getByRole('button', { name: 'Send a request' }).press('Enter');
+  const send = service.getByRole('button', { name: 'Send a request' });
+  await expect(send).toBeEnabled();
+  await send.press('Enter');
   await expect(service.getByText('HTTP 200 received', { exact: true })).toBeVisible();
   await expect(service.locator('.pilot-token')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -56,7 +58,9 @@ test('the expanded curriculum preserves visible results and interactive model de
   await page.goto('/learn/intermediate/m09-l02/#scene-m09-l02-csi-path');
   const volume = page.locator('#scene-m09-l02-csi-path');
   await expect(volume.getByText('The application can open files at its mount path.', { exact: true }).first()).toBeVisible();
-  await volume.getByRole('button', { name: 'Mount the claim', exact: true }).press('Enter');
+  const mount = volume.getByRole('button', { name: 'Mount the claim', exact: true });
+  await expect(mount).toBeEnabled();
+  await mount.press('Enter');
   await expect(volume.locator('.lesson-route-row[data-arrived=true]')).toHaveCount(3);
   await expect(volume.locator('.lesson-route-message')).toHaveCount(0);
 
