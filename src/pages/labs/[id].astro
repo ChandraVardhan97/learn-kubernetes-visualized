@@ -4,19 +4,15 @@ import ClusterPicture from '../../components/ClusterPicture';
 import CodeBlock from '../../components/CodeBlock.astro';
 import Icon from '../../components/Icon.astro';
 import { labRequirements } from '../../data/lab-format';
-import { labGuides, readableCommand } from '../../data/lab-guides';
-import { labs } from '../../data/labs';
-import { getModule } from '../../data/modules';
+import { labPages, readableCommand } from '../../data/lab-guides';
+import { setup } from '../../data/lab-guides/format';
 import '../../styles/cluster-picture.css';
 import '../../styles/lab-page.css';
 
 export function getStaticPaths() {
-  return labs.filter(lab => lab.id in labGuides).map(lab => ({ params: { id: lab.id }, props: { lab } }));
+  return labPages.map(page => ({ params: { id: page.id }, props: { page } }));
 }
-const { lab } = Astro.props;
-const guide = labGuides[lab.id];
-const exercise = lab.exercises[0];
-const module = getModule(lab.moduleId);
+const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
 ---
 <Base title={exercise.title} description={exercise.objective}>
  <article class="page-pad lab-page" data-pagefind-body>
@@ -29,6 +25,8 @@ const module = getModule(lab.moduleId);
    </div>
   </header>
 
+  {siblings.length > 0 && <nav class="lab-siblings" aria-label="Labs in this set">{siblings.map((sibling, index) => <a href={`/labs/${sibling.id}/`} aria-current={sibling.id === id ? 'page' : undefined}>Part {index + 1}: {sibling.title}</a>)}</nav>}
+
   <nav class="lab-steps-nav" aria-label="Lab steps">
    <ol>{guide.steps.map((step, index) => <li><a href={`#${step.id}`} aria-current={index === 0 ? 'step' : undefined}>{step.name}</a></li>)}</ol>
   </nav>
@@ -37,23 +35,27 @@ const module = getModule(lab.moduleId);
    {guide.steps.map((step, index) => {
      const next = guide.steps[index + 1];
      const previous = guide.steps[index - 1];
-     const commands = step.steps(exercise);
+     const commands = step.steps(exercise).map(item => ({ ...item, command: item.command && readableCommand(item.command) }));
+     const withCommand = commands.flatMap((item, position) => item.command ? [position] : []);
+     // Setup starts with a safety check, so its result comes from the last command.
+     const lookAfter = step.steps === setup ? withCommand.at(-1) : withCommand[0];
      return (
       <section class="lab-step" id={step.id} aria-labelledby={`${step.id}-title`}>
        <div class="lab-step-work">
         <h2 id={`${step.id}-title`} tabindex="-1">{step.title}</h2>
-        {step.answer ? (
-         <details class="lab-answer">
-          <summary><span class="lab-answer-hint">{step.answer.hint}</span><span class="lab-answer-button">Show me the fix</span></summary>
-          {commands.map(item => <div class="lab-command"><p>{item.text}</p>{item.command && <CodeBlock><code>{readableCommand(item.command)}</code></CodeBlock>}</div>)}
-          {step.look && <div class="lab-look"><p>Look for this in the output</p><code>{step.look}</code></div>}
-         </details>
-        ) : <>
-         {commands.map((item, position) => <div class="lab-command">
-          <p>{item.text}</p>{item.command && <CodeBlock><code>{readableCommand(item.command)}</code></CodeBlock>}
-          {step.look && position === 0 && <div class="lab-look"><p>Look for this in the output</p><code>{step.look}</code></div>}
-         </div>)}
-        </>}
+        {(() => {
+          const work = commands.map((item, position) => (
+           <div class="lab-command">
+            <p>{item.text}</p>
+            {item.command && <CodeBlock><code>{item.command}</code></CodeBlock>}
+            {position === lookAfter && step.look && <div class="lab-look"><p>Look for this in the output</p><code>{step.look}</code></div>}
+            {position === lookAfter && step.quiet && <div class="lab-look"><p>If nothing is printed, every check passed.</p></div>}
+           </div>
+          ));
+          return step.answer
+            ? <details class="lab-answer"><summary><span class="lab-answer-hint">{step.answer.hint}</span><span class="lab-answer-button">Show me the fix</span></summary>{work}</details>
+            : work;
+        })()}
         {step.note && <p class="lab-note">{step.note}</p>}
        </div>
        <figure class="lab-picture">
@@ -63,7 +65,7 @@ const module = getModule(lab.moduleId);
        <div class="lab-step-move">
         {previous && <a class="button" href={`#${previous.id}`}>Back</a>}
         {next && <a class="button primary" href={`#${next.id}`}>Next: {next.title}</a>}
-        {!next && <a class="button primary" href="/labs/">Choose another lab</a>}
+        {!next && <><button type="button" class="button primary" data-lab-done={id} aria-pressed="false">Mark this lab as done</button><a class="button" href="/labs/">Choose another lab</a></>}
        </div>
       </section>
      );
@@ -96,6 +98,20 @@ const module = getModule(lab.moduleId);
   </div>
  </article>
  <script>
+  import { finishedLabs, markLab } from '../../lib/lab-progress';
+
+  const done = document.querySelector<HTMLButtonElement>('[data-lab-done]')!;
+  function showDone(finished: boolean) {
+   done.setAttribute('aria-pressed', String(finished));
+   done.textContent = finished ? 'Done' : 'Mark this lab as done';
+  }
+  done.addEventListener('click', () => {
+   const finished = done.getAttribute('aria-pressed') !== 'true';
+   if (markLab(done.dataset.labDone!, finished)) showDone(finished);
+   else done.textContent = 'Your browser could not save this';
+  });
+  showDone(finishedLabs().has(done.dataset.labDone!));
+
   // Without this script every step is simply shown in order.
   const steps = [...document.querySelectorAll<HTMLElement>('.lab-step')];
   const links = [...document.querySelectorAll<HTMLAnchorElement>('.lab-steps-nav a')];

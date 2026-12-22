@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { labGuides } from '../src/data/lab-guides';
+import { labPages } from '../src/data/lab-guides';
 import { labDownloadPaths, labs } from '../src/data/labs';
 import { labReadme } from '../src/lib/lab-readme';
 import { unsafePublicAssets, unexpectedLabAssets } from './lib/public-assets';
@@ -16,7 +16,7 @@ for (const root of roots) {
     continue;
   }
   const labAllowed = new Set(allowed);
-  if (root === 'dist') for (const page of ['index.html', ...Object.keys(labGuides).map(id => id + '/index.html')]) labAllowed.add(page);
+  if (root === 'dist') for (const page of ['index.html', ...labPages.map(page => page.id + '/index.html')]) labAllowed.add(page);
   for (const file of new Set([...unsafePublicAssets(root), ...unexpectedLabAssets(root, labAllowed)])) {
     failures.push(root + '/' + file + ': private or unlisted runtime asset');
   }

@@ -4,7 +4,7 @@ Each module has three focused MDX lessons. Files: src/content/lessons/<level>/<s
 
 Frontmatter fields: lessonId, title, description, level, module, order, minutes (integer), prerequisites (stable lesson IDs), objectives (3 strings), concepts (array of {id, title, scene}), sources (array of {title,url}, primary official https sources), lab, reviewed, kubernetesVersion.
 
-Each lesson must have substantive prose (roughly 600-1000 words or more where needed), clear ## headings (mental-model, walkthrough, practice, pitfalls, check-your-understanding), real annotated YAML and commands, expected outcomes, one or more prediction questions in <details><summary>Question</summary>...answer/rationale...</details>, next-step ideas, and a link to /labs/#mXX. Explain each named concept, not merely mention it. Split module concepts meaningfully across its three lessons. No lorem/TODO/coming soon. Do not invent measured results. Use stable APIs; flag optional add-ons and local limitations. Source links should be specific.
+Each lesson must have substantive prose (roughly 600-1000 words or more where needed), clear ## headings (mental-model, walkthrough, practice, pitfalls, check-your-understanding), real annotated YAML and commands, expected outcomes, one or more prediction questions in <details><summary>Question</summary>...answer/rationale...</details>, next-step ideas, and a link to its lab page, such as /labs/m06/. Explain each named concept, not merely mention it. Split module concepts meaningfully across its three lessons. No lorem/TODO/coming soon. Do not invent measured results. Use stable APIs; flag optional add-ons and local limitations. Source links should be specific.
 
 Scene JSON shape:
 ```ts

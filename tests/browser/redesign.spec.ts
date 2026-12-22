@@ -43,7 +43,7 @@ test('the lab introduction lines up with the picture below it', async ({ page })
 });
 
 test('the logo and page content share a left edge', async ({ page }) => {
-  for (const [path, content] of [['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.lab-hero h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
+  for (const [path, content] of [['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.labs-top h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
     for (const width of [390, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
@@ -71,14 +71,15 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
 });
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
-  const pages = ['/labs/m06/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
+  test.setTimeout(150000);
+  const pages = ['/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     for (const path of pages) for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
-      await page.locator('.cluster-picture').first().scrollIntoViewIfNeeded();
+      await page.locator('.cluster-picture, .pilot-graphic, .lab-row').first().scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
       if (width === 768) continue;
       const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
@@ -101,4 +102,32 @@ test('the theme starts from the device and then remembers the switch', async ({ 
   await page.evaluate(() => localStorage.setItem('kv-theme', 'system'));
   await page.reload();
   await expect(dark).toBeChecked();
+});
+
+test('finished labs are remembered on the list', async ({ page }) => {
+  await page.goto('/labs/p02/#verify');
+  await page.getByRole('button', { name: 'Mark this lab as done' }).click();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Choose another lab' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Done: Place a Pod on a tainted worker' })).toBeChecked();
+  await expect(page.locator('#lab-results')).toHaveText('1 of 27 done');
+});
+
+test('every lab page works at phone width and has no broken steps', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/labs/');
+  const paths = await page.locator('.lab-row h3 a').evaluateAll(links => links.map(link => link.getAttribute('href')!));
+  expect(paths).toHaveLength(27);
+  for (const path of paths) {
+    await page.goto(path);
+    const names = await page.locator('.lab-steps-nav a').allTextContents();
+    expect(names.length, path).toBeGreaterThan(2);
+    for (const name of names) {
+      await page.getByRole('navigation', { name: 'Lab steps' }).getByRole('link', { name, exact: true }).click();
+      await expect(page.locator('.lab-step:visible')).toHaveCount(1);
+      await expect(page.locator('.lab-step:visible svg.cluster-picture-svg:visible')).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} ${name}`).toBeLessThanOrEqual(390);
+    }
+  }
 });

@@ -1,3 +1,4 @@
+import { labPages } from '../src/data/lab-guides';
 import fs from 'node:fs';
 import path from 'node:path';
 import {parse} from 'yaml';
@@ -48,7 +49,7 @@ for(const {data:d,text,file} of lessons){
  if(/\b(lorem ipsum|TODO|coming soon|TBD)\b/i.test(text))errors.push(`${file}: placeholder content`);
  if(!/## .*?(mental|model|understand)/i.test(text))errors.push(`${file}: mental-model section missing`);
  if(!text.includes('<details>')||!text.includes('```'))errors.push(`${file}: prediction question or code example missing`);
- if(!text.includes(`/labs/#${d.lab}`))errors.push(`${file}: lab reference missing`);
+ if(!labPages.some(page=>page.lab.id===d.lab&&text.includes(`/labs/${page.id}/`)))errors.push(`${file}: lab reference missing`);
 }
 for(const {data:d} of lessons)for(const prereq of d.prerequisites??[])if(!lessonIds.has(prereq))errors.push(`${d.lessonId}: unknown prerequisite ${prereq}`);
 const visiting=new Set<string>(),visited=new Set<string>();

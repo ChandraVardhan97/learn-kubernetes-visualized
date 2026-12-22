@@ -57,12 +57,9 @@ test('the expanded curriculum preserves visible results and interactive model de
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/learn/intermediate/m09-l02/#scene-m09-l02-csi-path');
   const volume = page.locator('#scene-m09-l02-csi-path');
-  await expect(volume.getByText('The application can open files at its mount path.', { exact: true }).first()).toBeVisible();
-  const mount = volume.getByRole('button', { name: 'Mount the claim', exact: true });
-  await expect(mount).toBeEnabled();
-  await mount.press('Enter');
-  await expect(volume.locator('.lesson-route-row[data-arrived=true]')).toHaveCount(3);
-  await expect(volume.locator('.lesson-route-message')).toHaveCount(0);
+  // The written sequence stays available beneath the drawing.
+  await volume.getByText('Read all the steps as text', { exact: true }).click();
+  await expect(volume.getByText('The application can open files at its mount path.')).toBeVisible();
 
   await page.goto('/learn/advanced/m17-l02/#scene-m17-l02-hpa-formula');
   const hpa = page.getByRole('region', { name: 'HPA estimate' });
@@ -88,9 +85,9 @@ test('the expanded curriculum preserves visible results and interactive model de
 test('starting a guided scene brings its diagram into view and keeps the animation running', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1150, height: 1000 });
-  await page.goto('/learn/foundations/m02-l03/#scene-m02-l03-request');
-  const scene = page.locator('#scene-m02-l03-request');
-  const play = scene.getByRole('button', { name: 'Apply the Pod manifest', exact: true });
+  await page.goto('/learn/foundations/m05-l01/#scene-m05-l01-scale');
+  const scene = page.locator('#scene-m05-l01-scale');
+  const play = scene.getByRole('button', { name: 'Scale from 2 to 3', exact: true });
   await play.evaluate(button => {
     const bounds = button.getBoundingClientRect();
     window.scrollBy({ top: bounds.bottom - window.innerHeight + 1, behavior: 'instant' });
@@ -99,7 +96,7 @@ test('starting a guided scene brings its diagram into view and keeps the animati
   const timeline = scene.getByRole('slider', { name: 'Demonstration timeline' });
   await expect.poll(async () => Number(await timeline.inputValue()), { timeout: 3500 }).toBeGreaterThan(400);
   await expect(scene.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await expect(scene.locator('.lesson-route-row[data-arrived=true]')).toHaveCount(3, { timeout: 9000 });
+  await expect(scene.getByRole('definition')).toHaveText(['3', '3', '3'], { timeout: 9000 });
 });
 
 test('alternate cases and saved steps stay in the redesigned lesson visual', async ({ page }) => {
@@ -113,7 +110,7 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   await scene.getByRole('link', { name: 'Request missing', exact: true }).click();
   const heading = scene.getByRole('heading', { name: 'Request missing', exact: true });
   await expect(heading).toBeFocused();
-  await expect(scene.getByRole('heading', { name: 'Denominator unavailable', exact: true })).toBeVisible();
+  await expect(scene.getByRole('button', { name: /Denominator unavailable$/ })).toBeVisible();
   await expect(scene.locator('.scene-player')).toHaveCount(0);
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
   await expect(scene.getByRole('link', { name: 'Request missing', exact: true })).toHaveCount(0);
@@ -138,13 +135,13 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   await expect(heading).toBeVisible();
 
   await page.goto(lesson + '?scene=' + id + '&variant=failure&step=1' + hash);
-  await expect(scene.locator('[aria-current="step"]')).toContainText('Denominator unavailable');
+  await expect(scene.getByRole('heading', { name: 'Denominator unavailable', exact: true })).toBeVisible();
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
 
   const pilotId = 'm05-l01-scale';
   await page.goto('/learn/foundations/m05-l01/?scene=' + pilotId + '&variant=default&step=1#scene-' + pilotId);
   const pilot = page.locator('#scene-' + pilotId);
-  await expect(pilot.locator('[aria-current="step"]')).toContainText('Observe readiness separately');
+  await expect(pilot.getByRole('heading', { name: 'Observe readiness separately' })).toBeVisible();
   await pilot.getByRole('link', { name: 'Back to the main visual', exact: true }).click();
   await expect(pilot.getByRole('button', { name: 'Scale from 2 to 3', exact: true })).toBeVisible();
 });

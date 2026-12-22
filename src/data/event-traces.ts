@@ -66,7 +66,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m06', label: 'Verify this in the Service lab',
+      href: '/labs/m06/', label: 'Verify this in the Service lab',
       question: 'If the Service selector stops matching, which will fail first, the DNS lookup or the HTTP request?',
       answer: 'DNS can still return the Service IP. With no matching Pods, forwarding has no eligible backend, so the HTTP request fails.',
       check: 'Compare the Service selector, EndpointSlice readiness, and HTTP from the original client before and after the repair.',
@@ -112,7 +112,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m02', label: 'Verify startup in the reconciliation lab',
+      href: '/labs/m02/', label: 'Verify startup in the reconciliation lab',
       question: 'A Pod has a node name and its container is still waiting. Which steps have completed?',
       answer: 'The API record exists and the scheduler has assigned a node. The kubelet still has work to do before it can report Ready.',
       check: 'Observe a replacement Pod with a new UID and compare its node, events, and Ready condition.',
@@ -163,7 +163,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m05', label: 'Verify a rollout and undo in the Deployment lab',
+      href: '/labs/m05/', label: 'Verify a rollout and undo in the Deployment lab',
       question: 'The first new Pod is Ready for only two seconds. Can the Deployment retire an old replica yet?',
       answer: 'It must wait for the new Pod to be Ready for all five seconds. At the two-second mark, the three old Pods still supply the full availability budget.',
       check: 'In the two-replica exercise, change a Pod template annotation. Compare rollout status and revision history, then undo and verify that the previous template is active.',
@@ -207,7 +207,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m07', label: 'Verify a hard constraint in the placement lab',
+      href: '/labs/m07/', label: 'Verify a hard constraint in the placement lab',
       question: 'Could worker-b win if a cache Pod moved into its zone?',
       answer: 'Worker-b would still fail the workload=tools requirement. Only workers that pass the filters can be ranked.',
       check: 'Compare the lab’s unschedulable Pod with the eligible Pod. Read the FailedScheduling event and nodeSelector, then check the assigned node on the eligible Pod.',
@@ -266,7 +266,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m15', label: 'Open a ConfigMap watch in the controller lab',
+      href: '/labs/m15/', label: 'Open a ConfigMap watch in the controller lab',
       question: 'The server returns 410 Gone. Can retrying cursor B recover the missing events?',
       answer: 'The client should rebuild its view from a new list and start watching from the returned version. Some intermediate changes may be unavailable.',
       check: 'Use the lab’s short watch to inspect its starting ConfigMap. The recovery from expired history is illustrated in this trace.',
@@ -311,7 +311,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m08', label: 'Reproduce all three HTTP results in the NetworkPolicy lab',
+      href: '/labs/m08/', label: 'Reproduce all three HTTP results in the NetworkPolicy lab',
       question: 'If the client becomes egress-isolated and no egress rule allows this traffic, which direction now blocks the connection?',
       answer: 'Both directions have to permit the connection. An ingress allowance leaves source egress rules in effect.',
       check: 'Compare the client labels, the two NetworkPolicy objects, and the output of fresh probes from m08-client.',
@@ -403,7 +403,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m16', label: 'Delete and repair the generated child in the operator lab',
+      href: '/labs/m16/', label: 'Delete and repair the generated child in the operator lab',
       question: 'If another object already uses the ConfigMap name, can the script take it over just because the name matches?',
       answer: 'The script checks the controlling owner’s UID. A mismatched UID stops the apply for that child.',
       check: 'After the reconcile pass, compare the generated ConfigMap owner UID with the WebApp UID and verify the Deployment’s ready replica count.',
@@ -448,7 +448,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m05', label: 'Verify readiness in the probe and rollout lab',
+      href: '/labs/m05/', label: 'Verify readiness in the probe and rollout lab',
       question: 'If a dependency goes offline but your web process can recover on its own, which check should usually fail?',
       answer: 'Readiness can take the Pod out of ordinary Service traffic while the dependency recovers. Repeated liveness failures restart the container, which may accomplish nothing during a dependency outage.',
       check: 'Record the Pod UID and restart count before removing its readiness file. Compare those fields with the Pod Ready and EndpointSlice ready conditions after the failure.',
@@ -499,7 +499,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m06', label: 'Compare DNS and HTTP in the Service lab',
+      href: '/labs/m06/', label: 'Compare DNS and HTTP in the Service lab',
       question: 'When nslookup returns the expected Service IP but HTTP fails, what should you check next?',
       answer: 'Check the Service port and target port, then compare its selector with the Pod labels and read its EndpointSlices for eligible addresses.',
       check: 'Run nslookup and an HTTP request from the same client Pod before and after repairing the selector.',
@@ -590,7 +590,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m11', label: 'Check the reader’s permissions in kind',
+      href: '/labs/m11/', label: 'Check the reader’s permissions in kind',
       question: 'If another RoleBinding grants this ServiceAccount delete on Pods in kv-lab, will the reader Role still keep it from deleting them?',
       answer: 'RBAC permissions add together. The second binding grants delete in kv-lab. Leaving delete out of the reader Role does not cancel another grant.',
       check: 'Run kubectl auth can-i for both list pods and delete pods with the same impersonated identity and namespace.',
@@ -674,7 +674,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m14', label: 'Inspect and release the practice finalizer',
+      href: '/labs/m14/', label: 'Inspect and release the practice finalizer',
       question: 'What should you check before removing an unfamiliar finalizer?',
       answer: 'Identify the controller and the cleanup associated with the key. Removing it early can leave resources behind that Kubernetes can no longer track through the deleted object.',
       check: 'Read metadata.deletionTimestamp and metadata.finalizers after deletion, then verify the object is gone after releasing the teaching key.',
@@ -776,7 +776,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#p03', label: 'Diagnose and repair the missing class',
+      href: '/labs/p03/', label: 'Diagnose and repair the missing class',
       question: 'What should you check before deciding whether a Pending claim needs a fix?',
       answer: 'Check whether the named StorageClass exists, read its binding mode, and inspect the claim’s events. A delayed-binding claim can wait normally for its first consumer.',
       check: 'Compare kubectl describe pvc with kubectl get storageclass. Look at the actual class name and event message before repairing the unbound teaching claim.',
@@ -1141,7 +1141,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m19',
+      href: '/labs/m19/',
       label: 'Detect and repair drift in the platform lab',
       question: 'If the comparison shows drift, has the live value changed back yet?',
       answer: 'Comparison reports the difference. A successful write is needed to restore the approved declaration.',
@@ -1187,7 +1187,7 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       },
     ],
     lab: {
-      href: '/labs/#m20-stateless',
+      href: '/labs/m20-stateless/',
       label: 'Run the stateless recovery capstone',
       question: 'What result best shows that users can reach the app again?',
       answer: 'A successful retry from the same client to the same Service proves the whole request path. Endpoint state tells you just one part of that path is ready.',

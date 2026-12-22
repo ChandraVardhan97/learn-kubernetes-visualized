@@ -54,8 +54,7 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
   await caseLink.click();
   const caseHeading=scene.getByRole('heading',{name:caseLabel,exact:true});
   await expect(caseHeading).toBeVisible();
-  // Drawn visuals show one step at a time. The others still list every step.
-  await expect(scene.getByRole('list',{name:/^(Visual explanation|Steps)$/}).first()).toBeVisible();
+  await expect(scene.getByRole('list',{name:'Steps',exact:true})).toBeVisible();
   await scene.getByRole('link',{name:'Back to the main visual',exact:true}).click();
   await expect(caseHeading).toHaveCount(0);
   const complete=page.getByRole('button',{name:'Mark complete',exact:true});
@@ -100,47 +99,37 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
  const link=page.locator('.concept-row:not([hidden]) a').first();await link.click();
  const hash=new URL(page.url()).hash;expect(hash).toMatch(/^#scene-/);await expect(page.locator(hash)).toBeVisible();
  await page.goto('/labs/');
- await page.getByRole('button',{name:'Advanced 7',exact:true}).click();
- await expect(page.locator('.lab-section:visible')).toHaveCount(7);
- await page.getByRole('searchbox',{name:'Find an exercise'}).fill('snapshot');
- await expect(page.locator('.lab-section:visible')).toHaveCount(1);
+ await expect(page.locator('.lab-row:visible')).toHaveCount(27);
+ await page.getByRole('button',{name:'Something to fix 10',exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(10);
+ await page.getByRole('button',{name:'All labs 27',exact:true}).click();
+ await page.getByRole('searchbox',{name:'Find a lab'}).fill('snapshot');
+ await expect(page.locator('.lab-row:visible')).toHaveCount(2);
  await expect(page.locator('#m18')).toBeVisible();
- await page.getByRole('searchbox',{name:'Find an exercise'}).fill('unmatched-fixture-query');
+ await page.getByRole('searchbox',{name:'Find a lab'}).fill('unmatched-fixture-query');
  await expect(page.locator('#lab-empty')).toBeVisible();
- await page.goto('/labs/#m20');await expect(page.locator('#m20')).toBeVisible();
- await page.getByRole('link',{name:'Set up your cluster',exact:true}).click();
+ await page.getByRole('link',{name:'Read the full setup for macOS and Windows',exact:true}).click();
  await expect(page.locator('#setup')).toHaveAttribute('open','');
 });
 
-test('lab deep link keeps the solution closed until requested and copies the repair', async ({page, context}) => {
- await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('old lab links open the right page and the bundle still downloads', async ({page}) => {
  await page.setViewportSize({width: 390, height: 900});
- await page.goto('/labs/#m06');
- const lab = page.locator('#m06');
- await expect(lab.getByRole('heading', {name: 'Objective', exact: true})).toBeVisible();
- await lab.getByText('Requirements & expected results', {exact: true}).click();
- await expect(lab.getByRole('heading', {name: 'Initial state'})).toBeVisible();
- await lab.getByText('Run, inspect & clean up', {exact: true}).click();
- await expect(lab.getByRole('heading', {name: 'Diagnose'})).toBeVisible();
- await expect(lab.locator('pre code').filter({hasText:'kubernetes.io/service-name=m06'})).toBeVisible();
-
- const solution = lab.locator('details').filter({has:page.getByText('Solution', {exact: true})});
- const code = solution.locator('pre code');
- await expect(code).toBeHidden();
- await solution.locator('summary').press('Enter');
- await expect(code).toBeVisible();
- await solution.getByRole('button', {name:'Copy code', exact:true}).press('Enter');
- await expect(solution.getByRole('status')).toHaveText('Copied');
- const clipboard = await page.evaluate(() => navigator.clipboard.readText());
- expect(clipboard.replaceAll('\r\n', '\n')).toBe((await code.textContent())?.replaceAll('\r\n', '\n'));
- expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
+ for (const [old, current, title] of [
+  ['m06', 'm06', 'Restore HTTP to a Service with no backends'],
+  ['m18-offline-restore', 'm18-offline-restore', 'Restore the snapshot into a new cluster'],
+  ['m20', 'm20-stateless', 'Recover a stateless request path'],
+  ['m20-stateful', 'm20-stateful', 'Restore a deleted file and replace its Pod'],
+  ['p04', 'p04', 'Grant a ServiceAccount one cross-namespace read'],
+ ]) {
+  await page.goto('/labs/#' + old);
+  await expect(page).toHaveURL(new RegExp('/labs/' + current + '/$'));
+  await expect(page.getByRole('heading', {name: title, level: 1})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ }
+ await page.goto('/labs/');
  const download = page.waitForEvent('download');
  await page.getByRole('link', {name:'Download the labs', exact:true}).click();
  expect((await download).suggestedFilename()).toBe('kv-labs.zip');
- await page.goto('/labs/#m20-stateful');
- await expect(page.getByRole('heading', {name:'Restore a deleted file and replace its Pod'})).toBeVisible();
- await expect(page.locator('#m18')).toHaveCount(1);
 });
 
 test('copy preserves static commands and current interactive YAML', async ({page, context}) => {
@@ -189,11 +178,9 @@ test('production layout, reduced motion and accessibility',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/learn/foundations/m02-l03/#scene-m02-l03-request');
  const scene=page.locator('#scene-m02-l03-request');
- const apply=scene.getByRole('button',{name:'Apply the Pod manifest',exact:true});
- await expect(apply).toBeEnabled();await apply.press('Enter');
- await expect(scene.getByRole('button',{name:'Replay',exact:true})).toBeVisible();
- await expect(scene.locator('.lesson-route-message')).toHaveCount(0);
- await expect(scene.getByRole('slider',{name:'Demonstration timeline'})).toHaveAttribute('aria-valuetext','Bind the Pod to a worker');
+ const last=scene.getByRole('button',{name:/^Step 3:/});
+ await expect(last).toBeEnabled();await last.press('Enter');
+ await expect(scene.getByRole('button',{name:'Start again',exact:true})).toBeVisible();
  const results=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
  expect(results.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
  const dark=page.getByRole('switch',{name:'Dark mode'});

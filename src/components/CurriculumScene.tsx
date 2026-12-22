@@ -1,104 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
-import type { Frame, Scene } from '../lib/scene-types';
-import type { VisualStory, Beat } from '../lib/lesson-visual-types';
-import { getPilot, type Playback } from '../lib/pilot-scenes';
-import PilotScene, { Demonstration } from './PilotScene';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import type { Scene } from '../lib/scene-types';
+import type { VisualStory } from '../lib/lesson-visual-types';
+import { getPilot } from '../lib/pilot-scenes';
+import PilotScene from './PilotScene';
 import CurriculumExercise, { HpaRequestComparison } from './CurriculumExercise';
 import MechanismExperiment, { type ExperimentKind } from './MechanismExperiment';
 import CodeBlock from './CodeBlock';
 import type { EventTrace } from '../data/event-traces';
 import TraceExplorer from './TraceExplorer';
 import SceneSteps from './SceneSteps';
-import { isDrawn } from '../lib/drawn-scenes';
-
-const beatLength = 1500;
-
-function buildPlayback(run: NonNullable<VisualStory['run']>, takeaway: string, model: string): Playback {
-  const { beats, action } = run;
-  const duration = beats.length * beatLength + 400;
-  return {
-    duration,
-    actions: [{ label: action, until: duration }],
-    moments: [
-      { at: 0, title: 'Follow the sequence', detail: takeaway },
-      ...beats.map(([, action, , result], index) => ({ at: (index + 1) * beatLength, title: action, detail: result })),
-    ],
-    model,
-  };
-}
-
-function Route({ beats, time }: { beats: readonly Beat[]; time: number }) {
-  return (
-    <ol className="lesson-route" aria-label="Action and result at each stage">
-      {beats.map(([from, verb, to, result], index) => {
-        const progress = Math.max(0, Math.min(1, (time - index * beatLength) / beatLength));
-        return (
-          <li key={index} className="lesson-route-row" data-arrived={progress === 1}>
-            <div className="lesson-route-end">
-              <span className="lesson-route-name">{from}</span>
-              <span className="lesson-route-label">{verb}</span>
-            </div>
-            <span className="lesson-route-connector" aria-hidden="true">
-              {progress > 0 && progress < 1 && <span className="lesson-route-message" style={{ '--position': progress } as CSSProperties} />}
-            </span>
-            <div className="lesson-route-end">
-              <span className="lesson-route-name">{to}</span>
-              <span className="lesson-route-result">{result}</span>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function Reference({ frames, panels, currentStep }: { frames: Frame[]; panels?: readonly string[]; currentStep?: number }) {
-  return (
-    <ol className="lesson-reference" data-columns={frames.length === 3 ? 'three' : 'two'} aria-label="Visual explanation">
-      {frames.map((frame, index) => {
-        const nodes = new Map(frame.nodes.map(node => [node.id, node]));
-        const connected = new Set(frame.edges?.flatMap(edge => [edge.from, edge.to]));
-        const facts = connected.size
-          ? frame.nodes.filter(node => !connected.has(node.id) && node.state && node.state !== 'idle')
-          : frame.nodes;
-        return (
-          <li key={index} className="lesson-reference-panel" aria-current={index === currentStep ? 'step' : undefined}>
-            <h4>{panels?.[index] ?? frame.title}</h4>
-            {!!facts.length && <ul className="lesson-reference-nodes">
-              {facts.map(node => (
-                <li key={node.id} data-node-state={node.state}>
-                  <strong>{node.label}</strong>
-                  {node.detail && <span>{node.detail}</span>}
-                </li>
-              ))}
-            </ul>}
-            {!!frame.edges?.length && (
-              <ul className="lesson-reference-links">
-                {frame.edges.map(edge => (
-                  <li key={edge.from + ':' + edge.to + ':' + edge.label}>
-                    <span>{nodes.get(edge.from)?.label}</span>
-                    <span className="lesson-reference-arrow" aria-hidden="true">{edge.state === 'blocked' ? '╪' : '→'}</span>
-                    <span>{nodes.get(edge.to)?.label}</span>
-                    {edge.label && <small>{edge.label}</small>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!!frame.metrics?.length && <dl className="lesson-reference-metrics">
-              {frame.metrics.map(metric => <div key={metric.label}>
-                <dt>{metric.label}</dt>
-                <dd><span>{metric.value}{metric.unit} / {metric.max}{metric.unit}</span>
-                  <meter value={metric.value} max={metric.max} aria-label={metric.label} />
-                </dd>
-              </div>)}
-            </dl>}
-            <p>{frame.narration}</p>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 type Selection = { variant?: string; step?: number };
 
@@ -134,7 +44,6 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
   const caseHeading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
   const pilot = getPilot(scene.id);
-  const drawn = isDrawn(scene.id);
 
   useEffect(() => {
     const update = () => setSelection(readSelection(scene, window.location.search));
@@ -181,24 +90,17 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
             </div>
             <p className="lesson-case-description">{variant?.description ?? scene.description}</p>
             {story?.exercise === 'hpa' && variant?.id === 'failure' && <HpaRequestComparison />}
-            {drawn ? <SceneSteps frames={frames} initial={selection.step} assumption={scene.assumption} /> : <>
-              <Reference frames={frames} currentStep={selection.step} />
-              <p className="lesson-visual-note">{scene.assumption}</p>
-            </>}
+            <SceneSteps frames={frames} initial={selection.step} assumption={scene.assumption} />
           </section>
         ) : pilot ? (
           <PilotScene id={scene.id} pilot={pilot} />
-        ) : drawn ? (
-          <SceneSteps frames={frames} titles={story?.panels} beats={run?.beats} assumption={scene.assumption} />
-        ) : run && story ? (
-          <Demonstration pilot={buildPlayback(run, story.takeaway, scene.assumption)} id={scene.id} inlineSteps>
-            {time => <Route beats={run.beats} time={time} />}
-          </Demonstration>
-        ) : (
+        ) : story?.exercise ? (
           <div className="pilot-scene">
-            {story?.exercise ? <CurriculumExercise kind={story.exercise} /> : <Reference frames={frames} panels={story?.panels} />}
+            <CurriculumExercise kind={story.exercise} />
             <p className="lesson-visual-note">{scene.assumption}</p>
           </div>
+        ) : (
+          <SceneSteps frames={frames} titles={story?.panels} beats={run?.beats} assumption={scene.assumption} />
         )}
       </div>
       {(codeFrames.length > 0 || otherVariants.length > 0 || experiment || trace) && (

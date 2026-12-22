@@ -1,6 +1,6 @@
 import type { Frame, SceneNode } from '../lib/scene-types';
 import {
-  detailLine, detailSize, drawEdges, headroom, kindOf, labelLine, labelSize, nodeText, pictureLayout,
+  detailLine, detailSize, drawEdges, headroom, kindOf, labelLine, labelSize, nodeText, stepLayout,
   type Direction, type EdgeLabelBox, type PictureLayout, type PlacedNode,
 } from '../lib/picture-layout';
 
@@ -91,7 +91,6 @@ function EdgeLabel({ box }: { box: EdgeLabelBox }) {
 
 function Picture({ frame, layout }: { frame: Frame; layout: PictureLayout }) {
   const edges = drawEdges(frame, layout);
-  const across = layout.direction === 'across';
   return (
     <svg className="cluster-picture-svg" data-direction={layout.direction} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true">
       {edges.map(({ edge, line }, index) => (
@@ -102,7 +101,7 @@ function Picture({ frame, layout }: { frame: Frame; layout: PictureLayout }) {
       ))}
       {frame.nodes.map(node => <PictureNode key={node.id} node={node} place={layout.nodes.get(node.id)!} />)}
       {edges.map(({ label }, index) => label && <EdgeLabel key={index} box={label} />)}
-      {edges.map(({ edge, line }, index) => edge.state === 'blocked' && (across || !edge.label) && (
+      {edges.map(({ line, crossed }, index) => crossed && (
         <path key={index} className="picture-cross" d={`M${line.middle.x - 9} ${line.middle.y - 9}l18 18m0-18l-18 18`} />
       ))}
     </svg>
@@ -114,7 +113,7 @@ export default function ClusterPicture({ frames, step, only }: { frames: readonl
   const directions: Direction[] = only ? [only] : ['across', 'down'];
   return (
     <div className="cluster-picture" data-only={only}>
-      {directions.map(direction => <Picture key={direction + step} frame={frames[step]} layout={pictureLayout(frames, direction)} />)}
+      {directions.map(direction => <Picture key={direction + step} frame={frames[step]} layout={stepLayout(frames, step, direction)} />)}
     </div>
   );
 }
