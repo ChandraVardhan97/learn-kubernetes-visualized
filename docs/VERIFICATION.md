@@ -117,4 +117,4 @@ Chrome sweeps stepped through all 121 scenes and 769 frames at desktop width and
 | `npm run audit:performance` | 99 for speed and 100 for accessibility on all three audited pages; 88.9 KiB of JavaScript in total |
 | Lab bundle | Byte for byte the same as before the redesign |
 
-No lab was run on a cluster for this change. The "Look for this in the output" lines on the lab pages come from the lab scripts.
+All 27 labs were then run on a real cluster, using the commands exactly as the new lab pages show them, and the lab bundle from the live site (SHA-256 `07b28a5e…d5d97`). The run used Apple Silicon macOS, Docker 29.9.3, kind 0.33.0 and Kubernetes 1.37.0. No command failed, every cleanup finished, and every "Look for this in the output" line matched what the commands printed. The labs were not run on Windows for this change.
