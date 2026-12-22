@@ -1,10 +1,50 @@
 ---
 import Base from '../layouts/Base.astro';
-import {getLessons,lessonHref} from '../lib/content';
-import {levelNames} from '../data/modules';
-const lessons=await getLessons();
-const concepts=lessons.flatMap(l=>l.data.concepts.map(c=>({...c,href:`${lessonHref(l)}#scene-${c.scene}`,lesson:l.data.title,level:l.data.level}))).sort((a,b)=>a.title.localeCompare(b.title));
+import Icon from '../components/Icon.astro';
+import { levelNames } from '../data/modules';
+import { getLessons, lessonHref } from '../lib/content';
+import '../styles/reference-pages.css';
+
+const lessons = await getLessons();
+const concepts = lessons
+  .flatMap(l => l.data.concepts.map(concept => ({ ...concept, href: `${lessonHref(l)}#scene-${concept.scene}`, lesson: l.data.title, level: l.data.level })))
+  .sort((a, b) => a.title.localeCompare(b.title));
+const groups = new Map<string, typeof concepts>();
+for (const concept of concepts) {
+  const letter = concept.title[0].toUpperCase();
+  groups.set(letter, [...groups.get(letter) ?? [], concept]);
+}
 ---
-<Base title="Concept atlas"><div class="page-pad"><header class="page-header"><h1>Find the idea.<br/>See the mechanism.</h1><p>An index of {concepts.length} explained concepts. Each link opens the relevant visual explanation in its lesson.</p></header><label class="atlas-search"><span class="sr-only">Filter concepts</span><input id="concept-filter" type="search" placeholder="Find a concept, such as readiness or quorum…" autocomplete="off"/></label><p class="concept-empty" id="concept-empty" role="status">No matching concepts. Try a component, resource, or behavior.</p><div class="concept-list">{concepts.map(c=><article class="concept-row" data-filter={`${c.title} ${c.lesson} ${c.level}`.toLowerCase()}><a href={c.href}><span>{c.title}<small>{levelNames[c.level]} · {c.lesson}</small></span><span class="arrow" aria-hidden="true">↗</span></a></article>)}</div></div>
- <script>const input=document.querySelector<HTMLInputElement>('#concept-filter')!;const rows=[...document.querySelectorAll<HTMLElement>('.concept-row')];input.addEventListener('input',()=>{const q=input.value.toLowerCase().trim();let shown=0;for(const row of rows){row.hidden=!row.dataset.filter!.includes(q);if(!row.hidden)shown++;}document.querySelector<HTMLElement>('#concept-empty')!.style.display=shown?'none':'block';});</script>
+<Base title="Concepts" description="Look up a Kubernetes concept and open the visual that explains it."><div class="page-pad">
+ <header class="page-header"><h1>Find a concept, see how it works</h1><p>{concepts.length} concepts from A to Z. Each one opens the visual that explains it.</p></header>
+ <div class="concept-toolbar">
+  <label class="concept-search"><Icon name="search" size={20}/><span class="sr-only">Filter concepts</span><input id="concept-filter" type="search" placeholder="Try readiness or quorum" autocomplete="off"/></label>
+  <p id="concept-results" role="status"></p>
+ </div>
+ <p class="concept-empty" id="concept-empty" hidden>No concepts match. Try a component, a resource or a behavior.</p>
+ {[...groups].map(([letter, items]) => (
+  <section class="concept-group" aria-labelledby={`letter-${letter}`}>
+   <h2 id={`letter-${letter}`}>{letter}</h2>
+   <ul>{items.map(concept => (
+    <li class="concept-row" data-filter={`${concept.title} ${concept.lesson} ${levelNames[concept.level]}`.toLowerCase()}><a href={concept.href}><strong>{concept.title}</strong><span>{concept.lesson}</span></a></li>
+   ))}</ul>
+  </section>
+ ))}
+ </div>
+ <script>
+  const input = document.querySelector<HTMLInputElement>('#concept-filter')!;
+  const rows = [...document.querySelectorAll<HTMLElement>('.concept-row')];
+  const groups = [...document.querySelectorAll<HTMLElement>('.concept-group')];
+
+  function filter() {
+   const words = input.value.trim().toLowerCase();
+   for (const row of rows) row.hidden = !row.dataset.filter!.includes(words);
+   for (const group of groups) group.hidden = !group.querySelector('.concept-row:not([hidden])');
+   const shown = rows.filter(row => !row.hidden).length;
+   document.querySelector('#concept-results')!.textContent = words ? `${shown} of ${rows.length} shown` : '';
+   document.querySelector<HTMLElement>('#concept-empty')!.hidden = shown > 0;
+  }
+  input.addEventListener('input', filter);
+  filter();
+ </script>
 </Base>

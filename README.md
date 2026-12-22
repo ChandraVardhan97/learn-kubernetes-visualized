@@ -1,8 +1,17 @@
 # Kubernetes, Visualized
 
-An interactive visual guide for building a practical, accurate mental model of Kubernetes, from containers through control-plane internals and platform operations.
+Learn Kubernetes by seeing it work: 60 visual lessons, from your first container to the control plane, and 27 labs you run on your own laptop.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.webp" />
+  <img src="docs/assets/home-light.webp" alt="The homepage: a Service sending traffic to three Pods on two nodes. Clicking a Pod deletes it." />
+</picture>
+
+| A lesson visual | A lab |
+| --- | --- |
+| <img src="docs/assets/lesson.webp" alt="A lesson visual with numbered steps, at the step where the scheduler looks up which node runs the cache Pod" /> | <img src="docs/assets/lab.webp" alt="A lab step with the command to run beside a picture of a Service that has lost its Pods" /> |
 
 ## Watch the demo
 
@@ -41,12 +50,13 @@ npm run preview
 
 - 20 connected modules and three focused lessons per module.
 - Foundations, intermediate operations, and advanced internals.
-- Narrated, replayable concept scenes with failure scenarios and reduced-motion support.
+- 121 visuals you step through, each with a text version. One shape per kind of object, used on every page.
+- Light and dark modes, keyboard controls and reduced-motion support.
 - Browser-local completion/bookmarks and validated progress import/export.
-- Downloadable local labs and three capstone investigations.
+- 27 labs, each with its own page: ten give you something broken to fix. Three capstones bring the parts together.
 - Static HTML, MDX, React islands, SVG, Motion, Shiki, and Pagefind.
 
-See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).
+See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [design notes](docs/DESIGN-REVIEW.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).
 
 ## Useful commands
 

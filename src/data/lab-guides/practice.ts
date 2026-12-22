@@ -1,0 +1,109 @@
+import {
+  blocked, component, diagnose, finish, linked, machine, object, picture, pod, service, setup, solve, works,
+  type LabGuides,
+} from './format';
+
+const port = (target: 80 | 81, client: string, focus = false) => picture([
+  pod('client', 'p01-client', client, target === 80 ? 'ready' : 'idle'),
+  service('service', 'Service p01', `Port 80, sends to ${target}`, target === 81 ? 'warning' : focus ? 'active' : 'idle'),
+  pod('web', 'web Pod', 'Listens on 80', target === 80 ? 'ready' : 'idle'),
+], works('client', 'service', 'http://p01'), (target === 80 ? works : blocked)('service', 'web', `port ${target}`));
+
+const reserved = (tolerates: boolean, focus = false) => picture([
+  pod('pod', 'Pod p02', tolerates ? 'Tolerates the taint' : 'Must run on kv-lab-worker', tolerates ? 'ready' : 'warning'),
+  machine('node', 'kv-lab-worker', 'Taint: p02=reserved', focus ? 'active' : tolerates ? 'ready' : 'idle'),
+], (tolerates ? works : blocked)('pod', 'node', tolerates ? 'placed' : 'taint not tolerated'));
+
+const claim = (bound: boolean, focus = false) => picture([
+  pod('pod', 'Pod p03', bound ? 'Running' : 'Pending', bound ? 'ready' : 'warning'),
+  object('claim', 'PVC p03', bound ? 'Bound' : 'Pending', bound ? 'ready' : 'warning'),
+  component('class', bound ? 'standard' : 'p03-missing', bound ? 'A StorageClass that exists' : 'No such StorageClass', bound ? 'ready' : 'failed'),
+  ...(focus ? [component('real', 'standard', 'The class this cluster has', 'active' as const)] : []),
+], linked('pod', 'claim', 'uses'), (bound ? works : blocked)('claim', 'class', 'asks for'));
+
+const access = (granted: boolean, focus = false) => picture([
+  object('account', 'p04-reader', 'Account in kv-lab', 'active'),
+  object('home', 'ConfigMaps in kv-lab', 'Allowed', 'ready'),
+  object('target', 'p04-status', 'In the second namespace', granted ? 'ready' : focus ? 'warning' : 'idle'),
+], works('account', 'home', 'read'), (granted ? works : blocked)('account', 'target', 'read'));
+
+export const practiceGuides: LabGuides = {
+  p01: {
+    icon: 'cut',
+    summary: 'The labels match, and the requests still fail.',
+    intro: 'This Service finds its Pod, but requests still fail. This time the selector is right. Look one step further.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Create the problem', steps: setup, look: 'pod/p01-client condition met', picture: port(81, 'Request fails'), caption: 'The Service has a ready Pod, and requests to it fail.' },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Compare the two ports', steps: diagnose(), look: 'port: 81, a working page on port 80, and HTTP_FAILED',
+        picture: port(81, 'HTTP_FAILED'), caption: 'nginx answers on port 80 inside the Pod. The Service sends traffic to port 81, where nothing listens.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(), look: 'service/p01 patched',
+        picture: port(81, 'Request fails'), caption: 'Clients should keep using port 80. Which number would you change?',
+        answer: { hint: 'Try it yourself first. A Service has two ports: the one clients use, and the one it sends traffic to.', picture: port(80, 'Ready to try again', true), caption: 'The Service now sends traffic to the port nginx listens on.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'HTTP_OK', picture: port(80, 'HTTP_OK'), caption: 'The same address works. The Pod and the selector never changed.' },
+    ],
+  },
+  p02: {
+    icon: 'node',
+    summary: 'A worker is reserved. Get one Pod onto it, and only that one.',
+    intro: 'One worker is reserved with a taint, and Pod p02 has to run there. Give the Pod permission without opening the worker to everyone.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Reserve the worker', steps: setup, look: 'node/kv-lab-worker tainted', picture: reserved(false), caption: 'The Pod asks for one worker, and that worker turns it away.' },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Read both sides', steps: diagnose(), look: 'labs.kv.example/p02=reserved:NoSchedule',
+        picture: reserved(false, true), caption: 'The node has a taint, and the Pod has nothing that tolerates it.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(), look: 'pod/p02 patched',
+        picture: reserved(false), caption: 'You could remove the taint, but then any Pod could use this worker. What else could you change?',
+        answer: { hint: 'Try it yourself first. Add a toleration to the Pod that matches this one taint.', picture: reserved(true), caption: 'The toleration gives permission, and the nodeSelector still picks the worker. The Pod needs both.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Check where it landed', steps: finish, look: 'pod/p02 condition met', picture: reserved(true), caption: 'The Pod runs on the reserved worker. Pods without the toleration still cannot be scheduled there.' },
+    ],
+  },
+  p03: {
+    icon: 'disk',
+    summary: 'A claim waits for storage that nobody can provide.',
+    intro: 'A Pod is stuck waiting for its storage. Find out what the claim is asking for, and why nothing answers.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Create the claim and its Pod', steps: setup, look: 'persistentvolumeclaim/p03 created', picture: claim(false), caption: 'The Pod waits for the claim, and the claim waits for a volume.' },
+      {
+        id: 'inspect', name: 'Inspect', title: 'What is the claim asking for?', steps: diagnose(), look: 'p03-missing in the claim, and standard in the list of classes',
+        picture: claim(false, true), caption: 'The claim names a StorageClass that this cluster does not have.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(), look: 'persistentvolumeclaim/p03 created',
+        picture: claim(false, true), caption: 'The class on an existing claim cannot simply be swapped. What would you do with an empty, unbound claim?',
+        answer: { hint: 'Try it yourself first. The claim holds no data yet, so it is safe to replace. The commands check that before they delete anything.', picture: claim(true), caption: 'The new claim asks for a class that exists, so a volume is created and bound.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Check the claim and the file', steps: finish, look: 'pod/p03 condition met', picture: claim(true), caption: 'The claim is bound, and the Pod can read back the file it wrote.' },
+    ],
+  },
+  p04: {
+    icon: 'lock',
+    summary: 'Let an account read one object in another namespace, and nothing else.',
+    intro: 'An account needs to read one ConfigMap in another namespace. Give it exactly that, and check that everything else is still refused.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Create the account and both namespaces', steps: setup, look: 'configmap/p04-status created', picture: access(false), caption: 'The account can read ConfigMaps at home, but not next door.' },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Ask the same question twice', steps: diagnose(), look: 'kind: RoleBinding',
+        picture: access(false, true), caption: 'A RoleBinding works only in its own namespace, and the second namespace has none for this account.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(), look: 'rolebinding.rbac.authorization.k8s.io/p04-status-reader created',
+        picture: access(false, true), caption: 'Where do the Role and the RoleBinding need to go?',
+        answer: { hint: 'Try it yourself first. Put the Role next to the object, name that one object, and allow only get.', picture: access(true), caption: 'The new Role and RoleBinding live beside the object. They name an account from the other namespace.' },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check what it can and cannot do', steps: finish, quiet: true,
+        picture: picture([
+          object('account', 'p04-reader', '', 'active'), object('read', 'Read p04-status', 'Yes', 'ready'), object('other', 'Everything else tested', 'No', 'failed'),
+        ], works('account', 'read'), blocked('account', 'other')),
+        caption: 'It can read that one ConfigMap. Changing it, reading others and reading Secrets are all refused.',
+      },
+    ],
+  },
+};

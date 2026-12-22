@@ -1,0 +1,143 @@
+---
+import Base from '../../layouts/Base.astro';
+import ClusterPicture from '../../components/ClusterPicture';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Icon from '../../components/Icon.astro';
+import { labRequirements } from '../../data/lab-format';
+import { labPages, readableCommand } from '../../data/lab-guides';
+import { setup } from '../../data/lab-guides/format';
+import '../../styles/cluster-picture.css';
+import '../../styles/lab-page.css';
+
+export function getStaticPaths() {
+  return labPages.map(page => ({ params: { id: page.id }, props: { page } }));
+}
+const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
+---
+<Base title={exercise.title} description={exercise.objective}>
+ <article class="page-pad lab-page" data-pagefind-body>
+  <a class="lab-back" href="/labs/">All labs</a>
+  <header class="lab-page-header">
+   <h1>{exercise.title}</h1>
+   <div>
+    <p>{guide.intro}</p>
+    <p class="lab-before">First time here? <a href="/labs/#setup">Set up your practice cluster</a>, then open the <code>{lab.id}</code> folder in your terminal.</p>
+   </div>
+  </header>
+
+  {siblings.length > 0 && <nav class="lab-siblings" aria-label="Labs in this set">{siblings.map((sibling, index) => <a href={`/labs/${sibling.id}/`} aria-current={sibling.id === id ? 'page' : undefined}>Part {index + 1}: {sibling.title}</a>)}</nav>}
+
+  <nav class="lab-steps-nav" aria-label="Lab steps">
+   <ol>{guide.steps.map((step, index) => <li><a href={`#${step.id}`} aria-current={index === 0 ? 'step' : undefined}>{step.name}</a></li>)}</ol>
+  </nav>
+
+  <div class="lab-steps">
+   {guide.steps.map((step, index) => {
+     const next = guide.steps[index + 1];
+     const previous = guide.steps[index - 1];
+     const commands = step.steps(exercise).map(item => ({ ...item, command: item.command && readableCommand(item.command) }));
+     const withCommand = commands.flatMap((item, position) => item.command ? [position] : []);
+     // Setup starts with a safety check, so its result comes from the last command.
+     const lookAfter = step.steps === setup ? withCommand.at(-1) : withCommand[0];
+     return (
+      <section class="lab-step" id={step.id} aria-labelledby={`${step.id}-title`}>
+       <div class="lab-step-work">
+        <h2 id={`${step.id}-title`} tabindex="-1">{step.title}</h2>
+        {(() => {
+          const work = commands.map((item, position) => (
+           <div class="lab-command">
+            <p>{item.text}</p>
+            {item.command && <CodeBlock><code>{item.command}</code></CodeBlock>}
+            {position === lookAfter && step.look && <div class="lab-look"><p>Look for this in the output</p><code>{step.look}</code></div>}
+            {position === lookAfter && step.quiet && <div class="lab-look"><p>If nothing is printed, every check passed.</p></div>}
+           </div>
+          ));
+          return step.answer
+            ? <details class="lab-answer"><summary><span class="lab-answer-hint">{step.answer.hint}</span><span class="lab-answer-button">Show me the fix</span></summary>{work}</details>
+            : work;
+        })()}
+        {step.note && <p class="lab-note">{step.note}</p>}
+       </div>
+       <figure class="lab-picture">
+        <div class="lab-picture-before"><ClusterPicture frames={[step.picture]} step={0} only="down" /><figcaption>{step.caption}</figcaption></div>
+        {step.answer && <div class="lab-picture-after"><ClusterPicture frames={[step.answer.picture]} step={0} only="down" /><figcaption>{step.answer.caption}</figcaption></div>}
+       </figure>
+       <div class="lab-step-move">
+        {previous && <a class="button" href={`#${previous.id}`}>Back</a>}
+        {next && <a class="button primary" href={`#${next.id}`}>Next: {next.title}</a>}
+        {!next && <><button type="button" class="button primary" data-lab-done={id} aria-pressed="false">Mark this lab as done</button><a class="button" href="/labs/">Choose another lab</a></>}
+       </div>
+      </section>
+     );
+   })}
+  </div>
+
+  <div class="lab-more">
+   <section>
+    <h2>What counts as done</h2>
+    <ul>{exercise.expected.map(item => <li>{item}</li>)}</ul>
+    <details><summary>What you need, and how the lab starts</summary>
+     <ul>{[...labRequirements, ...exercise.requirements].map(item => <li>{item}</li>)}</ul>
+     <p>{exercise.initial}</p>
+    </details>
+   </section>
+   <section>
+    <h2>Files</h2>
+    <p><a class="text-link" href="/labs/kv-labs.zip" download><Icon name="download"/>Download all the labs</a></p>
+    <details><summary>Only the {lab.id} files</summary>
+     <ul>{lab.files.map(file => <li><a href={`/labs/${lab.id}/${file}`} download>{file}</a></li>)}</ul>
+    </details>
+   </section>
+   <section>
+    <h2>Read more</h2>
+    <ul>
+     <li><a href={`/curriculum/#${module.id}`}>Lessons: {module.title}</a></li>
+     {exercise.sources.map(source => <li><a href={source.url}>Kubernetes docs: {source.title}</a></li>)}
+    </ul>
+   </section>
+  </div>
+ </article>
+ <script>
+  import { finishedLabs, markLab } from '../../lib/lab-progress';
+
+  const done = document.querySelector<HTMLButtonElement>('[data-lab-done]')!;
+  function showDone(finished: boolean) {
+   done.setAttribute('aria-pressed', String(finished));
+   done.textContent = finished ? 'Done' : 'Mark this lab as done';
+  }
+  done.addEventListener('click', () => {
+   const finished = done.getAttribute('aria-pressed') !== 'true';
+   if (markLab(done.dataset.labDone!, finished)) showDone(finished);
+   else done.textContent = 'Your browser could not save this';
+  });
+  showDone(finishedLabs().has(done.dataset.labDone!));
+
+  // Without this script every step is simply shown in order.
+  const steps = [...document.querySelectorAll<HTMLElement>('.lab-step')];
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.lab-steps-nav a')];
+  const nav = document.querySelector<HTMLElement>('.lab-steps-nav')!;
+
+  function show(move: boolean) {
+   const id = location.hash.slice(1);
+   const index = Math.max(0, steps.findIndex(step => step.id === id));
+   steps.forEach((step, position) => { step.hidden = position !== index; });
+   links.forEach((link, position) => {
+    if (position === index) link.setAttribute('aria-current', 'step');
+    else link.removeAttribute('aria-current');
+   });
+   if (!move) return;
+   steps[index].querySelector<HTMLElement>('h2')!.focus({ preventScroll: true });
+   if (nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  document.addEventListener('click', event => {
+   const link = (event.target as Element).closest<HTMLAnchorElement>('.lab-steps-nav a, .lab-step-move a[href^="#"]');
+   if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+   event.preventDefault();
+   history.pushState(null, '', link.hash);
+   show(true);
+  });
+  addEventListener('popstate', () => show(true));
+  show(false);
+ </script>
+</Base>

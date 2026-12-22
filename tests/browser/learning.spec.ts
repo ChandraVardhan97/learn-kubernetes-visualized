@@ -12,19 +12,26 @@ test.beforeEach(async({context})=>{
 });
 test.afterEach(async({context})=>{expect(browserErrors.get(context)??[],'No uncaught browser or hydration errors').toEqual([]);});
 
-test('replicas and readiness teach different observed behaviors',async({page})=>{
+test('deleting a Pod on the homepage brings back a new one',async({page})=>{
  await page.goto('/');
  const model=page.locator('.live-cluster');
- await model.getByRole('slider',{name:'Desired replicas'}).fill('4');
- await model.getByRole('button',{name:'Reconcile',exact:false}).click();
- await expect(model.locator('.live-state')).toContainText('Observed 4');
- await model.getByRole('button',{name:'Toggle readiness'}).click();
- await expect(model.locator('.live-state')).toContainText('Ready 3');
- await expect(model.locator('.live-state')).toContainText('Observed 4');
- await model.getByRole('button',{name:'Reconcile',exact:false}).click();
- await expect(model.locator('.live-state')).toContainText('Ready 3');
- await model.getByRole('button',{name:'Delete a Pod'}).click();
- await expect(model.locator('.live-state')).toContainText('Observed 3');
+ const pods=model.getByRole('button',{name:/^Delete Pod/});
+ await expect(pods).toHaveCount(3);
+ const old=model.getByRole('button',{name:'Delete Pod web-g6p',exact:true});
+ await expect(old).toBeEnabled();
+ await old.press('Enter');
+ await expect(model.getByRole('status')).toContainText('wants three Pods and counts two');
+ await expect(model.locator('.live-service')).toContainText('Sending traffic to 2 of 3 Pods');
+ // A second delete waits until the first replacement is ready.
+ await model.locator('[data-state=Ready] button').first().dispatchEvent('click');
+ await expect(model.locator('[data-state=Deleted]')).toHaveCount(1);
+ const replacement=model.getByRole('button',{name:'Delete Pod web-k2m',exact:true});
+ await expect(replacement).toBeFocused();
+ await expect(old).toHaveCount(0);
+ await expect(pods).toHaveCount(3);
+ await expect(model.locator('.live-service')).toContainText('Sending traffic to 3 of 3 Pods');
+ await page.getByRole('link',{name:'Watch the demo',exact:true}).click();
+ await expect(page.locator('#demo video')).toBeInViewport();
 });
 
 test('parallel lesson tabs preserve completion and bookmarks',async({page,context})=>{
@@ -37,6 +44,8 @@ test('parallel lesson tabs preserve completion and bookmarks',async({page,contex
  await second.getByRole('button',{name:'Bookmark lesson',exact:true}).click();
  await page.goto('/curriculum/');
  await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons completed');
+ await expect(page.locator('[data-lesson][data-done]')).toHaveCount(1);
+ await expect(page.locator('[data-lesson=m01-l01]')).toContainText('(completed)');
  await expect(page.locator('.bookmark-list li')).toHaveCount(1);
  await second.close();
 });
@@ -54,7 +63,7 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
   await caseLink.click();
   const caseHeading=scene.getByRole('heading',{name:caseLabel,exact:true});
   await expect(caseHeading).toBeVisible();
-  await expect(scene.getByRole('list',{name:'Visual explanation'})).toBeVisible();
+  await expect(scene.getByRole('list',{name:'Steps',exact:true})).toBeVisible();
   await scene.getByRole('link',{name:'Back to the main visual',exact:true}).click();
   await expect(caseHeading).toHaveCount(0);
   const complete=page.getByRole('button',{name:'Mark complete',exact:true});
@@ -97,49 +106,40 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
  await page.getByRole('button',{name:'Close search'}).click();await page.goto('/concepts/');
  await page.getByRole('searchbox',{name:'Filter concepts'}).fill('readiness');
  const link=page.locator('.concept-row:not([hidden]) a').first();await link.click();
+ await expect(page).toHaveURL(/#scene-/);
  const hash=new URL(page.url()).hash;expect(hash).toMatch(/^#scene-/);await expect(page.locator(hash)).toBeVisible();
  await page.goto('/labs/');
- await page.getByRole('button',{name:'Advanced 7',exact:true}).click();
- await expect(page.locator('.lab-section:visible')).toHaveCount(7);
- await page.getByRole('searchbox',{name:'Find an exercise'}).fill('snapshot');
- await expect(page.locator('.lab-section:visible')).toHaveCount(1);
+ await expect(page.locator('.lab-row:visible')).toHaveCount(27);
+ await page.getByRole('button',{name:'Something to fix 10',exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(10);
+ await page.getByRole('button',{name:'All labs 27',exact:true}).click();
+ await page.getByRole('searchbox',{name:'Find a lab'}).fill('snapshot');
+ await expect(page.locator('.lab-row:visible')).toHaveCount(2);
  await expect(page.locator('#m18')).toBeVisible();
- await page.getByRole('searchbox',{name:'Find an exercise'}).fill('unmatched-fixture-query');
+ await page.getByRole('searchbox',{name:'Find a lab'}).fill('unmatched-fixture-query');
  await expect(page.locator('#lab-empty')).toBeVisible();
- await page.goto('/labs/#m20');await expect(page.locator('#m20')).toBeVisible();
- await page.getByRole('link',{name:'Set up your cluster',exact:true}).click();
+ await page.getByRole('link',{name:'Read the full setup for macOS and Windows',exact:true}).click();
  await expect(page.locator('#setup')).toHaveAttribute('open','');
 });
 
-test('lab deep link keeps the solution closed until requested and copies the repair', async ({page, context}) => {
- await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('old lab links open the right page and the bundle still downloads', async ({page}) => {
  await page.setViewportSize({width: 390, height: 900});
- await page.goto('/labs/#m06');
- const lab = page.locator('#m06');
- await expect(lab.getByRole('heading', {name: 'Objective', exact: true})).toBeVisible();
- await lab.getByText('Requirements & expected results', {exact: true}).click();
- await expect(lab.getByRole('heading', {name: 'Initial state'})).toBeVisible();
- await lab.getByText('Run, inspect & clean up', {exact: true}).click();
- await expect(lab.getByRole('heading', {name: 'Diagnose'})).toBeVisible();
- await expect(lab.locator('pre code').filter({hasText:'kubernetes.io/service-name=m06'})).toBeVisible();
-
- const solution = lab.locator('details').filter({has:page.getByText('Solution', {exact: true})});
- const code = solution.locator('pre code');
- await expect(code).toBeHidden();
- await solution.locator('summary').press('Enter');
- await expect(code).toBeVisible();
- await solution.getByRole('button', {name:'Copy code', exact:true}).press('Enter');
- await expect(solution.getByRole('status')).toHaveText('Copied');
- const clipboard = await page.evaluate(() => navigator.clipboard.readText());
- expect(clipboard.replaceAll('\r\n', '\n')).toBe((await code.textContent())?.replaceAll('\r\n', '\n'));
- expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
+ for (const [old, current, title] of [
+  ['m06', 'm06', 'Restore HTTP to a Service with no backends'],
+  ['m18-offline-restore', 'm18-offline-restore', 'Restore the snapshot into a new cluster'],
+  ['m20', 'm20-stateless', 'Recover a stateless request path'],
+  ['m20-stateful', 'm20-stateful', 'Restore a deleted file and replace its Pod'],
+  ['p04', 'p04', 'Grant a ServiceAccount one cross-namespace read'],
+ ]) {
+  await page.goto('/labs/#' + old);
+  await expect(page).toHaveURL(new RegExp('/labs/' + current + '/$'));
+  await expect(page.getByRole('heading', {name: title, level: 1})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ }
+ await page.goto('/labs/');
  const download = page.waitForEvent('download');
  await page.getByRole('link', {name:'Download the labs', exact:true}).click();
  expect((await download).suggestedFilename()).toBe('kv-labs.zip');
- await page.goto('/labs/#m20-stateful');
- await expect(page.getByRole('heading', {name:'Restore a deleted file and replace its Pod'})).toBeVisible();
- await expect(page.locator('#m18')).toHaveCount(1);
 });
 
 test('copy preserves static commands and current interactive YAML', async ({page, context}) => {
@@ -180,26 +180,24 @@ test('production layout, reduced motion and accessibility',async({page})=>{
  }
  await page.reload();await page.keyboard.press('Tab');
  await expect(page.getByRole('link',{name:'Skip to content'})).toBeFocused();
- await page.keyboard.press('Tab');
- await expect(page.getByRole('button',{name:'Open learning navigation'})).toBeFocused();
- await page.keyboard.press('Enter');
- await expect(page.getByRole('link',{name:'Kubernetes Visualized home'})).toBeFocused();
+ const menu=page.getByRole('button',{name:'Open learning navigation'});
+ await menu.focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('navigation',{name:'Main'}).getByRole('link',{name:'Lessons',exact:true})).toBeFocused();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'Open learning navigation'})).toBeFocused();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/learn/foundations/m02-l03/#scene-m02-l03-request');
  const scene=page.locator('#scene-m02-l03-request');
- await scene.getByRole('button',{name:'Apply the Pod manifest',exact:true}).press('Enter');
- await expect(scene.getByRole('button',{name:'Replay',exact:true})).toBeVisible();
- await expect(scene.locator('.lesson-route-message')).toHaveCount(0);
- await expect(scene.getByRole('slider',{name:'Demonstration timeline'})).toHaveAttribute('aria-valuetext','Bind the Pod to a worker');
+ const last=scene.getByRole('button',{name:/^Step 3:/});
+ await expect(last).toBeEnabled();await last.press('Enter');
+ await expect(scene.getByRole('button',{name:'Start again',exact:true})).toBeVisible();
  const results=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
  expect(results.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
- await page.getByRole('button',{name:'Color theme',exact:true}).click();
- await page.getByRole('radio',{name:/^Dark/}).check();
+ const dark=page.getByRole('switch',{name:'Dark mode'});
+ await expect(dark).not.toBeChecked();
+ await dark.press('Space');
+ await expect(dark).toBeChecked();
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
- await page.keyboard.press('Escape');
- await expect(page.getByRole('button',{name:'Color theme',exact:true})).toBeFocused();
  await page.reload();
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.screenshot({path:'output/playwright/lesson-mobile-dark.png',fullPage:false});
 });

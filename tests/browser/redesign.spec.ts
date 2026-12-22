@@ -1,0 +1,157 @@
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const tags = ['wcag2a', 'wcag2aa', 'wcag21aa'];
+
+test('a lab page walks through each step and keeps the fix closed until asked', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/labs/m06/');
+  const steps = page.getByRole('navigation', { name: 'Lab steps' });
+  await expect(page.getByRole('heading', { name: 'Break it on purpose' })).toBeVisible();
+  await page.getByRole('link', { name: 'Next: Check the Pods first' }).click();
+  await expect(page).toHaveURL(/#pods$/);
+  await expect(page.getByRole('heading', { name: 'Check the Pods first' })).toBeFocused();
+  await expect(steps.locator('[aria-current=step]')).toHaveText('Pods');
+
+  await steps.getByRole('link', { name: 'Fix', exact: true }).click();
+  const fix = page.locator('#fix');
+  const command = fix.locator('pre code');
+  await expect(command).toBeHidden();
+  await expect(fix.getByText('What would you change?')).toBeVisible();
+  await fix.getByText('Show me the fix', { exact: true }).click();
+  await expect(command).toBeVisible();
+  await expect(fix.getByText('What would you change?')).toBeHidden();
+  await expect(fix.getByText('so the Service has its two Pods back')).toBeVisible();
+  await fix.getByRole('button', { name: 'Copy code' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll('\r\n', '\n')).toBe(await command.textContent());
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Check the Pods first' })).toBeVisible();
+  await page.goto('/labs/m06/#verify');
+  await expect(page.getByRole('heading', { name: 'Check that it worked' })).toBeVisible();
+});
+
+test('the lab introduction lines up with the picture below it', async ({ page }) => {
+  for (const width of [1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/labs/m06/');
+    const intro = await page.locator('.lab-page-header > div').boundingBox();
+    const picture = await page.locator('.lab-step:not([hidden]) .lab-picture').boundingBox();
+    expect(Math.abs(intro!.x - picture!.x), `at ${width}`).toBeLessThan(1);
+  }
+});
+
+test('the logo and page content share a left edge', async ({ page }) => {
+  for (const [path, content] of [['/', '.live-service'], ['/curriculum/', '.progress-panel'], ['/labs/m06/', '.lab-page-header h1'], ['/labs/', '.labs-top h1'], ['/learn/foundations/m02-l01/', '.lesson-side-inner > :first-child']]) {
+    for (const width of [390, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(path);
+      const logo = await page.locator('.brand').boundingBox();
+      const box = await page.locator(content).first().boundingBox();
+      expect(Math.abs(logo!.x - box!.x), `${path} at ${width}`).toBeLessThanOrEqual(3);
+    }
+  }
+});
+
+test('a drawn lesson visual steps forward, back, and opens at a shared step', async ({ page }) => {
+  const id = 'm07-l02-affinity';
+  await page.goto(`/learn/intermediate/m07-l02/#scene-${id}`);
+  const scene = page.locator(`#scene-${id}`);
+  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await expect(scene.getByRole('heading', { name: 'Resolve Pod affinity' })).toBeVisible();
+  await scene.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await scene.getByRole('button', { name: /^Step 4:/ }).press('Enter');
+  await expect(scene.getByRole('button', { name: 'Start again' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(scene.getByRole('button', { name: /^Step 3:/ })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(scene.getByRole('button', { name: /^Step 1:/ })).toHaveAttribute('aria-current', 'step');
+
+  await page.goto(`/learn/intermediate/m07-l02/?scene=${id}&variant=failure&step=1#scene-${id}`);
+  await expect(scene.getByRole('heading', { name: 'Second replica waits' })).toBeVisible();
+});
+
+test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
+  test.setTimeout(150000);
+  const pages = ['/', '/curriculum/', '/concepts/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    for (const path of pages) for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(path);
+      await page.locator('.cluster-picture, .pilot-graphic, .lab-row, .live-cluster, .page-header').first().scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
+      if (width === 768) continue;
+      // A visual's buttons are dimmed until it loads, so wait for the one in view.
+      if (await page.locator('.scene-next').count()) await expect(page.locator('.scene-next').first()).toBeEnabled();
+      const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+      expect(violations.map(item => ({ path, width, colorScheme, id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
+    }
+  }
+});
+
+test('a missing page offers ways back and concepts can be filtered', async ({ page }) => {
+  expect((await page.goto('/no-such-page/'))!.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'This path has no endpoint.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Find a concept', exact: true }).click();
+  await expect(page.locator('.concept-row:visible')).toHaveCount(195);
+  const filter = page.getByRole('searchbox', { name: 'Filter concepts' });
+  await filter.fill('quorum');
+  const shown = await page.locator('.concept-row:visible').count();
+  expect(shown).toBeGreaterThan(0);
+  await expect(page.locator('#concept-results')).toHaveText(`${shown} of 195 shown`);
+  await expect(page.locator('.concept-group:visible').first()).toBeVisible();
+  await filter.fill('unmatched-fixture-query');
+  await expect(page.locator('.concept-group:visible')).toHaveCount(0);
+  await expect(page.locator('#concept-empty')).toBeVisible();
+});
+
+test('the theme starts from the device and then remembers the switch', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const dark = page.getByRole('switch', { name: 'Dark mode' });
+  await expect(dark).toBeChecked();
+  await dark.click();
+  await expect(dark).not.toBeChecked();
+  await page.goto('/labs/m06/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  // People who picked the old System option go back to their device's setting.
+  await page.evaluate(() => localStorage.setItem('kv-theme', 'system'));
+  await page.reload();
+  await expect(dark).toBeChecked();
+});
+
+test('finished labs are remembered on the list', async ({ page }) => {
+  await page.goto('/labs/p02/#verify');
+  await page.getByRole('button', { name: 'Mark this lab as done' }).click();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Choose another lab' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Done: Place a Pod on a tainted worker' })).toBeChecked();
+  await expect(page.locator('#lab-results')).toHaveText('1 of 27 done');
+});
+
+test('every lab page works at phone width and has no broken steps', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/labs/');
+  const paths = await page.locator('.lab-row h3 a').evaluateAll(links => links.map(link => link.getAttribute('href')!));
+  expect(paths).toHaveLength(27);
+  for (const path of paths) {
+    await page.goto(path);
+    const names = await page.locator('.lab-steps-nav a').allTextContents();
+    expect(names.length, path).toBeGreaterThan(2);
+    for (const name of names) {
+      await page.getByRole('navigation', { name: 'Lab steps' }).getByRole('link', { name, exact: true }).click();
+      await expect(page.locator('.lab-step:visible')).toHaveCount(1);
+      await expect(page.locator('.lab-step:visible svg.cluster-picture-svg:visible')).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} ${name}`).toBeLessThanOrEqual(390);
+    }
+  }
+});

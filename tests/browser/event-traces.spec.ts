@@ -12,22 +12,22 @@ test('curriculum traces expose each decision and open the right practice exercis
     {
       lesson: '/learn/foundations/m05-l02/', scene: 'm05-l02-rollout', label: 'Inspect the rollout',
       event: 'count-replacement', title: 'Count the replacement as available',
-      field: 'Available Pods (old / new)', before: '3 / 0', after: '3 / 1', practice: '/labs/#m05',
+      field: 'Available Pods (old / new)', before: '3 / 0', after: '3 / 1', practice: '/labs/m05/',
     },
     {
       lesson: '/learn/intermediate/m07-l02/', scene: 'm07-l02-affinity', label: 'Inspect the placement',
       event: 'filter-workers', title: 'Filter out an ineligible worker',
-      field: 'Workers eligible for scoring', before: 'worker-a, worker-b, worker-c', after: 'worker-a, worker-c', practice: '/labs/#m07',
+      field: 'Workers eligible for scoring', before: 'worker-a, worker-b, worker-c', after: 'worker-a, worker-c', practice: '/labs/m07/',
     },
     {
       lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-watch-cursor', label: 'Inspect the watch',
       event: 'history-expired', title: 'The cursor is too old',
-      field: 'Watch response', before: 'Resume requested with cursor B', after: '410 Gone', practice: '/labs/#m15',
+      field: 'Watch response', before: 'Resume requested with cursor B', after: '410 Gone', practice: '/labs/m15/',
     },
     {
       lesson: '/learn/intermediate/m08-l02/', scene: 'm08-l02-directions', label: 'Inspect the policy decision',
       event: 'test-blocked-request', title: 'Test a new connection',
-      field: 'HTTP probe from m08-client', before: 'HTTP_OK', after: 'HTTP_FAILED', practice: '/labs/#m08',
+      field: 'HTTP probe from m08-client', before: 'HTTP_OK', after: 'HTTP_FAILED', practice: '/labs/m08/',
     },
     {
       lesson: '/learn/intermediate/m10-l01/', scene: 'm10-l01-claims', label: 'Inspect the storage handoff',
@@ -38,17 +38,17 @@ test('curriculum traces expose each decision and open the right practice exercis
     {
       lesson: '/learn/advanced/m16-l03/', scene: 'm16-l03-operator-repair-gc', label: 'Inspect the child repair',
       event: 'restore-owned-configmap', title: 'Recreate the owned ConfigMap',
-      field: 'ConfigMap m16', before: 'Absent', after: 'New UID, original WebApp owner UID', practice: '/labs/#m16',
+      field: 'ConfigMap m16', before: 'Absent', after: 'New UID, original WebApp owner UID', practice: '/labs/m16/',
     },
     {
       lesson: '/learn/foundations/m05-l03/', scene: 'm05-l03-probes', label: 'Inspect what each probe changes',
       event: 'restart-container', title: 'Restart the web container',
-      field: 'Pod UID / container restart count', before: 'Same Pod UID / 0', after: 'Same Pod UID / 1', practice: '/labs/#m05',
+      field: 'Pod UID / container restart count', before: 'Same Pod UID / 0', after: 'Same Pod UID / 1', practice: '/labs/m05/',
     },
     {
       lesson: '/learn/foundations/m06-l02/', scene: 'm06-l02-dns', label: 'Inspect the DNS lookup',
       event: 'resolve-without-backends', title: 'Resolve the name with zero backends',
-      field: 'DNS answer / eligible backends', before: '10.96.0.42 / 2', after: '10.96.0.42 / 0', practice: '/labs/#m06',
+      field: 'DNS answer / eligible backends', before: '10.96.0.42 / 2', after: '10.96.0.42 / 0', practice: '/labs/m06/',
     },
     {
       lesson: '/learn/intermediate/m10-l03/', scene: 'm10-l03-termination', label: 'Inspect the shutdown',
@@ -59,7 +59,7 @@ test('curriculum traces expose each decision and open the right practice exercis
     {
       lesson: '/learn/intermediate/m11-l01/', scene: 'm11-l01-authorization', label: 'Inspect the permission check',
       event: 'reject-delete', title: 'Reject the delete request',
-      field: 'HTTP result for the same identity', before: 'List Pods → 200 OK', after: 'Delete Pod → 403 Forbidden', practice: '/labs/#m11',
+      field: 'HTTP result for the same identity', before: 'List Pods → 200 OK', after: 'Delete Pod → 403 Forbidden', practice: '/labs/m11/',
     },
     {
       lesson: '/learn/intermediate/m13-l02/', scene: 'm13-l02-hpa-loop', label: 'Inspect the scale-down decision',
@@ -70,7 +70,7 @@ test('curriculum traces expose each decision and open the right practice exercis
     {
       lesson: '/learn/advanced/m14-l03/', scene: 'm14-l03-finalizer-hold', label: 'Inspect the pending deletion',
       event: 'read-pending-deletion', title: 'The ConfigMap is still visible',
-      field: 'ConfigMap state', before: 'No deletion timestamp, finalizer present', after: 'Deletion timestamp set, finalizer still present', practice: '/labs/#m14',
+      field: 'ConfigMap state', before: 'No deletion timestamp, finalizer present', after: 'Deletion timestamp set, finalizer still present', practice: '/labs/m14/',
     },
     {
       lesson: '/learn/foundations/m06-l03/', scene: 'm06-l03-startup', label: 'Inspect the crash loop',
@@ -82,7 +82,7 @@ test('curriculum traces expose each decision and open the right practice exercis
       lesson: '/learn/intermediate/m09-l02/', scene: 'm09-l02-binding', label: 'Inspect a Pending claim',
       event: 'compare-missing-class', title: 'Compare a claim with a missing class',
       field: 'Two claims with the same phase', before: 'standard: Pending, waiting for a consumer', after: 'p03-missing: Pending, class not found',
-      practice: '/labs/#p03',
+      practice: '/labs/p03/',
     },
     {
       lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-apply-owners', label: 'Inspect the apply conflict',
@@ -135,13 +135,13 @@ test('curriculum traces expose each decision and open the right practice exercis
       lesson: '/learn/advanced/m19-l01/', scene: 'm19-l01-gitops-loop', label: 'Inspect the drift repair',
       event: 'detect-live-drift', title: 'Compare the declaration with the live value',
       field: 'Declared / live release', before: 'git-declared / git-declared', after: 'git-declared / manual-drift',
-      practice: '/labs/#m19',
+      practice: '/labs/m19/',
     },
     {
       lesson: '/learn/advanced/m20-l01/', scene: 'm20-l01-stateless-recovery', label: 'Inspect the recovered request path',
       event: 'verify-client-recovery', title: 'Repeat the request from the same client',
       field: 'HTTP request from the same client', before: 'Fails with no eligible endpoints', after: '200 OK from m20-web',
-      practice: '/labs/#m20-stateless',
+      practice: '/labs/m20-stateless/',
     },
   ];
   for (const example of examples) {
@@ -248,7 +248,7 @@ test('site shortcuts have focus-safe help and GitHub links reach their destinati
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await guide.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Focused visual timeline');
+  await expect(dialog).toContainText('go to the previous or next step');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(guide).toBeFocused();

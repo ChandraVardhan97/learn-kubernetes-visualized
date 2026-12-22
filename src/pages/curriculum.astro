@@ -1,13 +1,52 @@
 ---
 import Base from '../layouts/Base.astro';
-import {modules,levels,levelNames} from '../data/modules';
-import {getLessons,lessonHref} from '../lib/content';
+import Icon from '../components/Icon.astro';
 import ProgressManager from '../components/ProgressManager';
-const lessons=await getLessons();
-const descriptions={foundations:'Start with the primitives. Build an application, trace its traffic, and learn how the cluster keeps its promises.',intermediate:'Turn a running application into a reliable system. Work through scheduling, networking, data, trust, diagnosis, and delivery.',advanced:'Study the machinery beneath the API, then use it to design resilient control planes and extensible platforms.'};
+import { levelNames, levels, modules } from '../data/modules';
+import { labHref } from '../data/lab-guides';
+import { getLessons, lessonHref } from '../lib/content';
+import '../styles/reference-pages.css';
+
+const lessons = await getLessons();
+const descriptions = {
+  foundations: 'Start with the basics. Build an application, trace its traffic, and learn how the cluster keeps its promises.',
+  intermediate: 'Turn a running application into a reliable system. Work through scheduling, networking, data, trust, diagnosis, and delivery.',
+  advanced: 'Study the machinery beneath the API, then use it to design resilient control planes and extensible platforms.',
+};
 ---
-<Base title="Learning path"><div class="page-pad"><header class="page-header"><h1>The whole system,<br/>one idea at a time.</h1><p>A connected path from foundations to production operations and internals. Follow the sequence, or go directly to the question you are working on.</p></header>
- <ProgressManager lessons={lessons.map(l=>({id:l.data.lessonId,title:l.data.title,href:lessonHref(l)}))} client:load />
- <nav class="level-tabs" aria-label="Curriculum levels">{levels.map(l=><a href={`#${l}`}>{levelNames[l]}</a>)}</nav>
- {levels.map(level=><section id={level} class="curriculum-level"><h2>{levelNames[level]}</h2><p>{descriptions[level]}</p>{modules.filter(m=>m.level===level).map(module=><article class="module" id={module.id}><div><span class="module-id">{module.id} · 3 lessons</span><h3>{module.title}</h3><p>{module.description}</p><a class="module-lab" href={`/labs/#${module.id}`}>Open local exercise →</a></div><ol class="module-lessons">{lessons.filter(l=>l.data.module===module.id).map(l=><li><a href={lessonHref(l)}><span>{l.data.title}</span><small>{l.data.minutes} min <span aria-hidden="true">↗</span></small></a></li>)}</ol></article>)}</section>)}
- </div></Base>
+<Base title="Learning path" description="60 visual Kubernetes lessons in order, from containers to operating the control plane."><div class="page-pad">
+ <header class="page-header"><h1>The whole system, one idea at a time</h1><p>{lessons.length} lessons in order, from foundations to running a control plane. Follow the sequence, or go straight to the question you are working on.</p></header>
+ <ProgressManager lessons={lessons.map(l => ({ id: l.data.lessonId, title: l.data.title, href: lessonHref(l) }))} client:load />
+ <nav class="level-tabs" aria-label="Curriculum levels">{levels.map(level => <a href={`#${level}`}>{levelNames[level]} <span>{lessons.filter(l => l.data.level === level).length}</span></a>)}</nav>
+
+ {levels.map(level => (
+  <section id={level} class="curriculum-level" aria-labelledby={`${level}-title`}>
+   <header><h2 id={`${level}-title`}>{levelNames[level]}</h2><p>{descriptions[level]}</p></header>
+   {modules.filter(module => module.level === level).map(module => (
+    <article class="module" id={module.id}>
+     <div><h3>{module.title}</h3><p>{module.description}</p><a class="text-link" href={labHref(module.id)}>Try the lab<span class="sr-only"> for {module.title}</span></a></div>
+     <ol class="module-lessons">
+      {lessons.filter(l => l.data.module === module.id).map(l => (
+       <li data-lesson={l.data.lessonId}><a href={lessonHref(l)}><span class="module-tick"><Icon name="check" size={18}/></span><span>{l.data.title}<span class="sr-only" data-done-text></span></span><small>{l.data.minutes} min</small></a></li>
+      ))}
+     </ol>
+    </article>
+   ))}
+  </section>
+ ))}
+ </div>
+ <script>
+  import { readProgress } from '../lib/progress';
+
+  function showCompleted() {
+   const completed = new Set(readProgress().completed);
+   for (const row of document.querySelectorAll<HTMLElement>('[data-lesson]')) {
+    const done = completed.has(row.dataset.lesson!);
+    row.toggleAttribute('data-done', done);
+    row.querySelector('[data-done-text]')!.textContent = done ? ' (completed)' : '';
+   }
+  }
+  for (const event of ['learning-progress', 'storage', 'pageshow']) addEventListener(event, showCompleted);
+  showCompleted();
+ </script>
+</Base>

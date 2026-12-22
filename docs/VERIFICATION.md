@@ -106,3 +106,15 @@ Reviewed the normal and alternate sequences across all 60 lessons, with particul
 The shared renderer assigns stable positions to object identities, routes connectors through the space between nodes, and marks blocked paths with a dashed line and a stop mark. Short fades on changed labels and relationships guide attention as scenes advance. Playback pauses when its diagram leaves the viewport. Reduced motion offers discrete steps. This treatment uses shared-element continuity as a motion principle. [Google Material motion choreography](https://m1.material.io/motion/choreography.html).
 
 Chrome sweeps stepped through all 121 scenes and 769 frames at desktop width and at 390px with reduced motion. Each sweep checked authored state against the rendered diagram and the 1,017 relationship instances. The desktop sweep sampled connector paths for node crossings and canvas bounds, and both checked stable object positions and visible text bounds in their respective layouts. The production build, 13 unit checks, five browser journeys including Axe, and 50 live experiment combinations passed. The content validator now also checks for overlapping nodes, out-of-bounds positions, and unroutable connections. Local screenshots cover 1440px, 768px, and 390px in light and dark examples.
+
+## 2026-12-23: blue and yellow redesign
+
+| Check | Result |
+| --- | --- |
+| `npm run check`, `npm test`, `npm run verify:labs`, `npm run build` | Pass, with 23 unit tests |
+| `tests/browser` against the production build | 25 of 25 pass |
+| Every page at 390 px light and 1440 px dark | No automated accessibility violations, sideways scrolling or broken internal links |
+| `npm run audit:performance` | 99 for speed and 100 for accessibility on all three audited pages; 88.9 KiB of JavaScript in total |
+| Lab bundle | Byte for byte the same as before the redesign |
+
+All 27 labs were then run on a real cluster, using the commands exactly as the new lab pages show them, and the lab bundle from the live site (SHA-256 `07b28a5e…d5d97`). The run used Apple Silicon macOS, Docker 29.9.3, kind 0.33.0 and Kubernetes 1.37.0. No command failed, every cleanup finished, and every "Look for this in the output" line matched what the commands printed. The labs were not run on Windows for this change.
