@@ -5,6 +5,9 @@ import CodeBlock from '../../../components/CodeBlock.astro';
 import '../../../styles/lesson.css';
 import CourseMenu from '../../../components/CourseMenu.astro';
 import {labHref} from '../../../data/lab-guides';
+import LessonQuiz from '../../../components/LessonQuiz';
+import {quizzes} from '../../../data/quizzes';
+import '../../../styles/quiz.css';
 import LessonProgress from '../../../components/LessonProgress';
 import {getLessons,lessonHref} from '../../../lib/content';
 import {puzzles} from '../../../data/puzzles';
@@ -22,6 +25,7 @@ const prereqs=all.filter(l=>data.prerequisites.includes(l.data.lessonId));
 <Base title={data.title} description={data.description} share={data.lessonId}><div class="lesson-layout" data-lesson-id={data.lessonId}><CourseMenu lesson={lesson} lessons={all} headings={headings}/><article data-pagefind-body data-pagefind-meta={`level:${levelNames[data.level]}`}>
  <header class="lesson-header"><div class="lesson-meta"><a href={`/curriculum/#${data.level}`}>{levelNames[data.level]}</a><span aria-hidden="true">/</span><a href={`/curriculum/#${data.module}`}>{module.title}</a><span>About {data.minutes} min</span></div><h1>{data.title}</h1><p class="lesson-lead">{data.description}</p><div class="lesson-objectives"><h2>What you will understand</h2><ul>{data.objectives.map(o=><li>{o}</li>)}</ul></div>{!!prereqs.length&&<p class="prerequisites">Builds on: {prereqs.map((p,i)=><>{i>0?', ':''}<a href={lessonHref(p)}>{p.data.title}</a></>)}</p>}{usesCluster&&<p class="lesson-setup"><strong>Want to run the commands?</strong> <a href="/labs/#setup">Set up the practice cluster</a> first. It takes one script. You can also just read along.</p>}</header>
  <div class="prose"><Content components={{pre: CodeBlock}} /></div>
+ <LessonQuiz lesson={data.lessonId} questions={quizzes[data.lessonId]} client:visible />
  <section class="lesson-sources" id="sources"><h2>Go to the source</h2><ul>{data.sources.map(s=><li><a href={s.url} target="_blank" rel="noreferrer">{s.title} <span aria-hidden="true">↗</span></a></li>)}</ul><p>Reviewed {data.reviewed} · Kubernetes {data.kubernetesVersion} · <a href={labHref(data.lab)}>Try the lab</a>{puzzles.filter(puzzle=>puzzle.lesson===data.lessonId).map(puzzle=><> · <a href={`/puzzles/${puzzle.id}/`}>Solve a puzzle: {puzzle.title}</a></>)} · <a href={report}>Report a problem</a></p></section>
  <LessonProgress id={data.lessonId} client:visible />
  <nav class="lesson-next" aria-label="Adjacent lessons">{previous&&<a href={lessonHref(previous)}><small>Previous lesson</small>{previous.data.title}</a>}{next&&<a href={lessonHref(next)} class="next"><small>Next lesson</small>{next.data.title}</a>}</nav>

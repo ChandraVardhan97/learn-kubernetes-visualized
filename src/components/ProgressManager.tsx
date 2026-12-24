@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { exportHistory, importHistory } from '../lib/history-file';
 import { finishedLabs, solvedPuzzles } from '../lib/saved-set';
+import { dueQuestions, readAnswers } from '../lib/quiz-progress';
 import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
 
 interface Lesson { id: string; title: string; href: string }
@@ -9,10 +10,12 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
   const [progress, setProgress] = useState<Progress>(emptyProgress());
   const [labsDone, setLabsDone] = useState(0);
   const [puzzlesDone, setPuzzlesDone] = useState(0);
+  const [due, setDue] = useState(0);
   const [message, setMessage] = useState('');
 
   function refresh() {
     setProgress(readProgress());
+    setDue(dueQuestions(readAnswers(), Date.now()).length);
     const finished = finishedLabs.read();
     setLabsDone(labs.filter(id => finished.has(id)).length);
     const solved = solvedPuzzles.read();
@@ -58,7 +61,7 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
         <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={lessons.length} aria-valuenow={progress.completed.length}>
           <span style={{ width: `${progress.completed.length / lessons.length * 100}%` }} />
         </div>
-        {next && <a className="text-link" href={next.href}>Continue: {next.title}</a>}
+        <p className="progress-links">{next && <a className="text-link" href={next.href}>Continue: {next.title}</a>}{due > 0 && <a className="text-link" href="/review/">Review {due} {due === 1 ? 'question' : 'questions'}</a>}</p>
       </div>
       <div className="progress-actions">
         <button onClick={download}>Export progress</button>

@@ -64,7 +64,7 @@ describe('progress imports protect existing learning history', () => {
  it('reads the combined file, the older lesson-only file, and nothing else', () => {
    const lessons={...emptyProgress(),completed:['m01-l01']};
    expect(parseHistory(JSON.stringify({version:2,lessons,labs:['m06']})).labs).toEqual(['m06']);
-   expect(parseHistory(JSON.stringify(lessons))).toEqual({version:2,lessons,labs:[],puzzles:[]});
+   expect(parseHistory(JSON.stringify(lessons))).toEqual({version:2,lessons,labs:[],puzzles:[],quiz:{}});
    for (const bad of ['null','{"version":2}','{"version":2,"lessons":{"version":1,"completed":[],"bookmarks":[]},"labs":"m06"}','{"version":3}']) expect(() => parseHistory(bad)).toThrow();
  });
 });
