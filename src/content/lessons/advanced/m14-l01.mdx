@@ -63,16 +63,27 @@ spec:
 
 ## <span id="practice-predict-the-boundary-before-inspecting-the-result" aria-hidden="true" />Test authorization and admission separately
 
-Save the manifest as `team-policy.yaml`. Use a disposable `kind-kv-lab` cluster and an authorized account before applying the cluster-scoped objects. Label only the target training namespace for the policy. Run `kubectl auth can-i` to check the verb. Then submit a Deployment with and without the label using server-side dry run. The dry run exercises admission without storing the Deployment, subject to admission support. When finished, remove the binding and policy using the cleanup commands.
+Save the manifest as `team-policy.yaml`. Use a disposable `kind-kv-lab` cluster and an authorized account before applying the cluster-scoped objects. Label only the `kv-lab` namespace for the policy. Run `kubectl auth can-i` to check the verb. Then submit a Deployment with and without the label using server-side dry run. The dry run exercises admission without storing the Deployment, subject to admission support. When finished, remove the binding and policy using the cleanup commands.
 
 ```bash
 kubectl --context kind-kv-lab apply -f team-policy.yaml
 # An authorization check does not execute this admission policy.
 kubectl --context kind-kv-lab auth can-i create deployments -n kv-lab
+kubectl --context kind-kv-lab label namespace kv-lab training-policy=enabled
+# Give the new binding a few seconds, then send a Deployment without the label.
+kubectl --context kind-kv-lab create deployment policy-test -n kv-lab \
+  --image=nginx:1.28.0-alpine --dry-run=server
+# The same Deployment with metadata.labels.team set.
+kubectl create deployment policy-test -n kv-lab --image=nginx:1.28.0-alpine --dry-run=client -o yaml |
+  kubectl label --local -f - team=web -o yaml |
+  kubectl --context kind-kv-lab apply --dry-run=server -f -
 # Clean up the optional cluster-scoped objects explicitly.
 kubectl --context kind-kv-lab delete validatingadmissionpolicybinding kv-team-label
 kubectl --context kind-kv-lab delete validatingadmissionpolicy kv-team-label
+kubectl --context kind-kv-lab label namespace kv-lab training-policy-
 ```
+
+The authorization check answers `yes`. The first Deployment is refused with `metadata.labels.team is required`. The second is accepted, and nothing is stored either time.
 
 The [API mechanics lab](/labs/m14/) provides a disposable baseline and exercises for distinguishing API decisions from controller progress.
 

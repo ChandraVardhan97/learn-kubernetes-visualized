@@ -78,15 +78,50 @@ A deployment dashboard shows an unavailable API. One Pod says `Pending`, another
 
 ## <span id="walkthrough-capture-the-evidence-before-changing-the-workload" aria-hidden="true" />Collect startup evidence before changing the workload
 
-Use your actual namespace and Pod name in the commands, and replace `app` with the container you want to inspect. Start with owner objects and Pod placement. In the Pod YAML, check `status.containerStatuses`, including the current and last state, restart count, and readiness. `--previous` asks for logs from the preceding terminated instance of that container. If it never started, there may be no logs to retrieve. Record the exact error before changing fields or deleting the Pod.
+To follow along, save this as `failing.yaml`. `config-check` exits with an error every time it starts. `quiet-app` keeps running, but its image contains no shell.
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: learning
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: config-check
+  namespace: learning
+spec:
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command: [sh, -c, "echo 'fatal: DATABASE_URL is not set'; exit 1"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: quiet-app
+  namespace: learning
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+```
 
 ```bash
+kubectl apply -f failing.yaml
+```
+
+In your own cluster, use your namespace, Pod and container names instead. Start with owner objects and Pod placement. In the Pod YAML, check `status.containerStatuses`, including the current and last state, restart count, and readiness. `--previous` asks for logs from the preceding terminated instance of that container, so it works once `config-check` has restarted. If a container never started, there may be no logs to retrieve. Record the exact error before changing fields or deleting the Pod.
+
+```bash
+# Give config-check about ten seconds, so that it has crashed at least once.
 kubectl get deployment,replicaset,pod -n learning -o wide
-kubectl describe pod FAILING_POD -n learning
+kubectl describe pod config-check -n learning
 kubectl get events -n learning --sort-by=.metadata.creationTimestamp
-kubectl logs FAILING_POD -n learning -c app --tail=100
-kubectl logs FAILING_POD -n learning -c app --previous --tail=100
-kubectl get pod FAILING_POD -n learning -o yaml
+kubectl logs config-check -n learning -c app --tail=100
+kubectl logs config-check -n learning -c app --previous --tail=100
+kubectl get pod config-check -n learning -o yaml
 ```
 
 ## <span id="practice-inspect-a-minimal-image-without-changing-its-production-contents" aria-hidden="true" />Debug a container that lacks a shell
@@ -95,15 +130,15 @@ When a running Pod uses a minimal image, `kubectl exec` can fail because there i
 
 ```bash
 # Use a throwaway Pod and an approved debug image in the local lab.
-kubectl debug -it FAILING_POD -n learning \
-  --image=busybox:1.36 --target=app
+kubectl debug -it quiet-app -n learning \
+  --image=busybox:1.37.0 --target=app
 # From the debug shell, inspect connectivity without printing credentials.
 # An exit returns to your local shell; it does not delete the application Pod.
 ```
 
 <Scene id="m12-l01-debug-container" />
 
-Use an approved image in a disposable Pod. Test a hostname and port from within that Pod’s network, then exit. The application Pod continues on its own and the ephemeral container is part of that Pod’s record for the rest of its lifetime. Try the [workload debugging lab](/labs/m12/) to repair an intentional failure and confirm recovery.
+Test a hostname and port from within that Pod’s network, then exit. The application Pod continues on its own and the ephemeral container is part of that Pod’s record for the rest of its lifetime. When you finish, `kubectl delete namespace learning` removes both Pods. Try the [workload debugging lab](/labs/m12/) to repair an intentional failure and confirm recovery.
 
 ## <span id="pitfalls-repeated-restarts-can-hide-the-first-useful-error" aria-hidden="true" />Capture evidence while it is available
 
@@ -118,10 +153,3 @@ Events can expire and `--previous` is limited to the previous instance, so save 
 Verify the image path and whether the kubelet has authorized pull credentials for that registry in this namespace. There is no process output to inspect until the image can be pulled and the container starts.
 
 </details>
-
-## Primary documentation
-
-- [Debug running Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
-- [Debug init containers](https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/)
-- [Ephemeral containers](https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/)
-- [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)

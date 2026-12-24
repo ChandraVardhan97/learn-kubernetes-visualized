@@ -40,7 +40,7 @@ function byTitle(title: string) {
    <div>
     <p>Learn Kubernetes by seeing it work, from your first Pod to the control plane. {lessons.length} free lessons, and labs you run on your own laptop.</p>
     <div class="home-actions">
-     <a class="button primary" href={lessonHref(lessons[0])}>Start the first lesson</a>
+     <a class="button primary" id="home-start" href={lessonHref(lessons[0])}>Start the first lesson</a>
      <a class="button home-second" href="/labs/">Browse the labs</a>
      <a class="text-link" href="#demo"><Icon name="play" size={16}/>Watch the demo</a>
     </div>
@@ -78,4 +78,19 @@ function byTitle(title: string) {
   </div>
   <pre tabindex="0" role="region" aria-label="Commands to start a lab"><code>$ bash setup.sh{'\n'}$ source ./lab-env.sh{'\n'}$ cd m06{'\n'}$ bash start.sh</code></pre>
  </div></section>
+ <script type="application/json" id="lesson-links" is:inline set:html={JSON.stringify(lessons.map(lesson => ({ id: lesson.data.lessonId, title: lesson.data.title, href: lessonHref(lesson) }))).replaceAll('<', '\\u003c')}></script>
+ <script>
+  import { nextLesson, readProgress } from '../lib/progress';
+
+  // Someone coming back goes on from where they were.
+  const start = document.querySelector<HTMLAnchorElement>('#home-start')!;
+  function showContinue() {
+   const next = nextLesson(readProgress(), JSON.parse(document.querySelector('#lesson-links')!.textContent!) as { id: string; title: string; href: string }[]);
+   if (!next) return;
+   start.href = next.href;
+   start.textContent = `Continue: ${next.title}`;
+  }
+  addEventListener('pageshow', showContinue);
+  showContinue();
+ </script>
 </Base>

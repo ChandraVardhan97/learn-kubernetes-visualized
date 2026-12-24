@@ -4,7 +4,7 @@ Each module has three focused MDX lessons. Files: src/content/lessons/<level>/<s
 
 Frontmatter fields: lessonId, title, description, level, module, order, minutes (integer), prerequisites (stable lesson IDs), objectives (3 strings), concepts (array of {id, title, scene}), sources (array of {title,url}, primary official https sources), lab, reviewed, kubernetesVersion.
 
-Each lesson must have substantive prose (roughly 600-1000 words or more where needed), clear ## headings (mental-model, walkthrough, practice, pitfalls, check-your-understanding), real annotated YAML and commands, expected outcomes, one or more prediction questions in <details><summary>Question</summary>...answer/rationale...</details>, next-step ideas, and a link to its lab page, such as /labs/m06/. Explain each named concept, not merely mention it. Split module concepts meaningfully across its three lessons. No lorem/TODO/coming soon. Do not invent measured results. Use stable APIs; flag optional add-ons and local limitations. Source links should be specific.
+Each lesson must have substantive prose (roughly 600-1000 words or more where needed), clear ## headings (mental-model, walkthrough, practice, pitfalls, check-your-understanding), real annotated YAML and commands, expected outcomes, one or more prediction questions in <details><summary>Question</summary>...answer/rationale...</details>, next-step ideas, and a link to its lab page, such as /labs/m06/. Explain each named concept, not merely mention it. Split module concepts meaningfully across its three lessons. No lorem/TODO/coming soon. Do not invent measured results. Use stable APIs; flag optional add-ons and local limitations. Source links should be specific. The page lists them from the frontmatter, so do not repeat them in the lesson.
 
 Scene JSON shape:
 ```ts
@@ -27,3 +27,7 @@ type Frame = {
 Positions are optional. Default renderer lays out up to 6 nodes in a 3-column 2-row layout; use at most 8. When specifying positions, coordinates are node top-left in a 760x340 viewBox, node size 170x72, x between 20 and 570 and y between 25 and 235. Arrows reference node IDs. Each diagram must make the narrated mechanism legible. Use actual component/resource names and a meaningful alternate branch. A scene's frames and code are the single source for visible diagram and narration. Can use subset of nodes each step.
 
 Root owns UI, types, modules, scene loader and validation. Content authors own only assigned level MDX and scene JSON. Root owns labs and cross-level prerequisites validation. Do not modify other files or commit without being asked. Do not spawn subagents.
+
+## Share pictures
+
+Every page has a picture for LinkedIn, X and Slack in `public/share`, made from its title and first drawing. After adding a lesson or lab, or changing its title, run `npm run build`, start `npm run preview -- --port 4322`, run `npm run build:share -- <lesson or lab-id>`, and build again. The build fails if a page has no picture.

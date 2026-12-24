@@ -14,3 +14,10 @@ export function importProgress(text:string,current:Progress,knownIds:string[]):P
 }
 export function readProgress(fallback:Progress=emptyProgress()):Progress {try{return parseProgress(localStorage.getItem(PROGRESS_KEY)||JSON.stringify(emptyProgress()));}catch{return fallback;}}
 export function saveProgress(value:Progress):boolean {try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(value));window.dispatchEvent(new CustomEvent('learning-progress',{detail:value}));return true;}catch{return false;}}
+
+/** Where "Continue" goes: the lesson you left unfinished, or the first unfinished one after it. */
+export function nextLesson<T extends {id:string}>(progress:Progress,lessons:readonly T[]):T|undefined {
+ const last=lessons.findIndex(lesson=>lesson.id===progress.lastLesson);
+ if(last<0) return undefined;
+ return [...lessons.slice(last),...lessons.slice(0,last)].find(lesson=>!progress.completed.includes(lesson.id));
+}

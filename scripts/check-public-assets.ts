@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { labPages } from '../src/data/lab-guides';
 import { labDownloadPaths, labs } from '../src/data/labs';
@@ -28,6 +28,12 @@ for (const root of roots) {
       failures.push(file + ': differs from the project license');
     } else if (root !== 'public' && !readFileSync(file).equals(readFileSync(join('public/labs', path)))) {
       failures.push(file + ': differs from its source asset');
+    }
+  }
+  if (root === 'dist') {
+    for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.html'))) {
+      const picture = readFileSync(join(root, path), 'utf8').match(/og:image" content="https:\/\/[^/]+(\/share\/[^"]+)"/)?.[1];
+      if (picture && !existsSync(join(root, picture))) failures.push(path + ': no share picture; run npm run build:share, then build again');
     }
   }
   for (const lab of labs) {

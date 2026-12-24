@@ -10,14 +10,18 @@ export function finishedLabs(): Set<string> {
 }
 
 /** Returns false when the browser will not keep the change. */
-export function markLab(id: string, done: boolean): boolean {
-  const finished = finishedLabs();
-  if (done) finished.add(id);
-  else finished.delete(id);
+export function saveFinishedLabs(ids: Iterable<string>): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify([...finished]));
+    localStorage.setItem(key, JSON.stringify([...new Set(ids)]));
     return true;
   } catch {
     return false;
   }
+}
+
+export function markLab(id: string, done: boolean): boolean {
+  const finished = finishedLabs();
+  if (done) finished.add(id);
+  else finished.delete(id);
+  return saveFinishedLabs(finished);
 }
