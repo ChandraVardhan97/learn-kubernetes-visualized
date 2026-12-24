@@ -22,6 +22,7 @@ test('a hand repair comes undone, and the lasting one is remembered', async ({ p
   await puzzle.getByRole('button', { name: 'Skip to the end' }).click();
   await expect(puzzle.getByRole('heading', { name: 'Fixed, and it lasts' })).toBeVisible();
   await expect(puzzle.getByRole('link', { name: 'Next: The right door' })).toHaveAttribute('href', '/puzzles/wrong-port/');
+  await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 
   await page.goto('/puzzles/');
