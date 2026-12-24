@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { exportHistory, importHistory } from '../lib/history-file';
-import { finishedLabs } from '../lib/lab-progress';
+import { finishedLabs, solvedPuzzles } from '../lib/saved-set';
 import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
 
 interface Lesson { id: string; title: string; href: string }
 
-export default function ProgressManager({ lessons, labs }: { lessons: Lesson[]; labs: string[] }) {
+export default function ProgressManager({ lessons, labs, puzzles }: { lessons: Lesson[]; labs: string[]; puzzles: string[] }) {
   const [progress, setProgress] = useState<Progress>(emptyProgress());
   const [labsDone, setLabsDone] = useState(0);
+  const [puzzlesDone, setPuzzlesDone] = useState(0);
   const [message, setMessage] = useState('');
 
   function refresh() {
     setProgress(readProgress());
-    const finished = finishedLabs();
+    const finished = finishedLabs.read();
     setLabsDone(labs.filter(id => finished.has(id)).length);
+    const solved = solvedPuzzles.read();
+    setPuzzlesDone(puzzles.filter(id => solved.has(id)).length);
   }
   useEffect(() => {
     refresh();
@@ -39,7 +42,7 @@ export default function ProgressManager({ lessons, labs }: { lessons: Lesson[]; 
     if (!file) return;
     if (file.size > 1_000_000) return setMessage('Choose a progress file smaller than 1 MB.');
     try {
-      const saved = importHistory(await file.text(), { lessons: lessons.map(lesson => lesson.id), labs });
+      const saved = importHistory(await file.text(), { lessons: lessons.map(lesson => lesson.id), labs, puzzles });
       refresh();
       setMessage(saved ? 'Progress imported and merged with your existing history.' : 'Your browser could not save this.');
     } catch (error) {
@@ -51,7 +54,7 @@ export default function ProgressManager({ lessons, labs }: { lessons: Lesson[]; 
     <section className="progress-panel" aria-labelledby="progress-title">
       <div>
         <h2 id="progress-title">Your progress</h2>
-        <p><strong>{progress.completed.length}</strong> of {lessons.length} lessons and <strong>{labsDone}</strong> of {labs.length} labs completed. Saved in this browser.</p>
+        <p><strong>{progress.completed.length}</strong> of {lessons.length} lessons, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles and <strong>{labsDone}</strong> of {labs.length} labs done. Saved in this browser.</p>
         <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={lessons.length} aria-valuenow={progress.completed.length}>
           <span style={{ width: `${progress.completed.length / lessons.length * 100}%` }} />
         </div>

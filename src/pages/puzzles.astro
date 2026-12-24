@@ -1,0 +1,33 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { puzzles } from '../data/puzzles';
+import '../styles/puzzle.css';
+---
+<Base title="Puzzles" description="Ten small broken clusters to repair in your browser. Find the fault, make one change, and see whether it lasts." share="puzzles">
+ <div class="puzzles-top"><div class="page-pad">
+  <h1>Fix it so it stays fixed</h1>
+  <div>
+   <p>Each puzzle is a small broken cluster. Look around, make one change, and watch the controllers react. Then the game deletes a Pod. You win if the app is still up.</p>
+   <p>Nothing to install, and nothing you can really break.</p>
+  </div>
+ </div></div>
+ <ol class="page-pad puzzle-list">
+  {puzzles.map(puzzle => (
+   <li data-puzzle={puzzle.id}><a href={`/puzzles/${puzzle.id}/`}><span class="puzzle-tick"><Icon name="check" size={26}/></span><h2>{puzzle.title}<span class="sr-only" data-done-text></span></h2><p>{puzzle.symptom}</p></a></li>
+  ))}
+ </ol>
+ <script>
+  import { solvedPuzzles } from '../lib/saved-set';
+  function showSolved() {
+   const solved = solvedPuzzles.read();
+   for (const item of document.querySelectorAll<HTMLElement>('[data-puzzle]')) {
+    const done = solved.has(item.dataset.puzzle!);
+    item.toggleAttribute('data-done', done);
+    item.querySelector('[data-done-text]')!.textContent = done ? ' (solved)' : '';
+   }
+  }
+  addEventListener('pageshow', showSolved);
+  showSolved();
+ </script>
+</Base>
