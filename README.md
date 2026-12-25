@@ -53,7 +53,7 @@ npm run preview
 - **Going further**: six more lessons on running models, and on securing and repairing a cluster.
 - Ten puzzles: broken clusters you repair in the browser, one kubectl command at a time.
 - Three questions after every lesson, and a [Review](https://learn-k8s.chandubodduluri.com/review/) page that brings them back after some days.
-- [Why is my Pod stuck?](https://learn-k8s.chandubodduluri.com/stuck-pod/): paste the output of `kubectl describe pod` and see the cause. The text never leaves the browser.
+- [Why is my Pod stuck?](https://learn-k8s.chandubodduluri.com/stuck-pod/): paste the output of `kubectl describe pod` and see the cause, out of 30 common ones. The text never leaves the browser.
 - 133 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Progress, quiz answers and solved puzzles stay in the browser, and can be exported to a file and imported again.
