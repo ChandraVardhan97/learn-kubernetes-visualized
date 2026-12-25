@@ -218,7 +218,7 @@ export const puzzles: Puzzle[] = [
     symptom: 'The orders app starts, stops and starts again. Its restart count keeps climbing.',
     goal: 'Get both Pods to stay up.',
     ready: 2, lesson: 'm12-l01', lab: 'm12',
-    start: () => build({ name: 'orders', replicas: 2, template: { needs: 'DATABASE_URL' } }),
+    start: () => build({ name: 'orders', replicas: 2, template: { needs: 'DATABASE_URL', probe: '/' } }),
     evidence: [pods, { label: 'Logs from the last crash', command: cluster => `kubectl logs ${first(cluster)} --previous`, show: () => 'fatal: DATABASE_URL is not set' }, { label: 'How it ended', command: cluster => `kubectl describe pod ${first(cluster)}`, show: () => 'Last State:  Terminated\n  Reason:    Error\n  Exit Code: 1' }],
     moves: [
       { id: 'memory', label: 'Give it more memory', command: 'kubectl set resources deployment/orders --limits=memory=512Mi', did: 'You set a memory limit of 512Mi.',

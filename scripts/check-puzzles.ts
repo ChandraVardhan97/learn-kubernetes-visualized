@@ -22,6 +22,14 @@ function must(args: string[], input?: string) {
   return result.out;
 }
 
+/** Reads go through one `kubectl proxy`. Starting kubectl for each of them overloads a small laptop. */
+const proxy = spawn('kubectl', [...context, 'proxy', '--port=8017'], { stdio: 'ignore' });
+async function list(path: string) {
+  const response = await fetch(`http://127.0.0.1:8017/${path}`);
+  assert(response.ok, `GET ${path}: ${response.status}`);
+  return (await response.json() as { items: any[] }).items;
+}
+
 function podSpec(name: string, template: Template) {
   return {
     terminationGracePeriodSeconds: 1,
@@ -46,16 +54,16 @@ function manifests(cluster: Cluster) {
 }
 
 interface RealPod { name: string; ready: boolean; owned: boolean; node?: string }
-function realPods(namespace: string): RealPod[] {
-  return JSON.parse(must(['-n', namespace, 'get', 'pods', '-o', 'json'])).items
+async function realPods(namespace: string): Promise<RealPod[]> {
+  return (await list(`api/v1/namespaces/${namespace}/pods`))
     .filter((pod: any) => pod.metadata.name !== 'client' && !pod.metadata.deletionTimestamp)
     .map((pod: any) => ({
       name: pod.metadata.name, node: pod.spec.nodeName, owned: Boolean(pod.metadata.ownerReferences?.length),
       ready: Boolean(pod.status.conditions?.some((item: any) => item.type === 'Ready' && item.status === 'True')),
     }));
 }
-function serving(namespace: string, service: string): string[] {
-  return JSON.parse(must(['-n', namespace, 'get', 'endpointslices', '-l', `kubernetes.io/service-name=${service}`, '-o', 'json'])).items
+async function serving(namespace: string, service: string): Promise<string[]> {
+  return (await list(`apis/discovery.k8s.io/v1/namespaces/${namespace}/endpointslices?labelSelector=kubernetes.io/service-name=${service}`))
     .flatMap((slice: any) => slice.endpoints ?? []).filter((end: any) => end.conditions.ready).map((end: any) => end.targetRef.name);
 }
 const requestWorks = (namespace: string, cluster: Cluster) =>
@@ -67,11 +75,11 @@ const modelFacts = (cluster: Cluster): Facts => ({
   endpoints: cluster.endpoints.length, works: traffic(cluster) === 'works',
   onWorker1: cluster.draining || cluster.nodes[0].pool ? cluster.pods.filter(pod => pod.node === 'worker-1').length : 0,
 });
-function realFacts(namespace: string, cluster: Cluster): Facts {
-  const pods = realPods(namespace);
+async function realFacts(namespace: string, cluster: Cluster): Promise<Facts> {
+  const pods = await realPods(namespace);
   return {
     pods: pods.length, ready: pods.filter(pod => pod.ready).length, unowned: pods.filter(pod => !pod.owned).length,
-    endpoints: serving(namespace, cluster.service.name).length, works: requestWorks(namespace, cluster),
+    endpoints: (await serving(namespace, cluster.service.name)).length, works: requestWorks(namespace, cluster),
     onWorker1: cluster.draining || cluster.nodes[0].pool ? pods.filter(pod => pod.node === 'kv-lab-worker').length : 0,
   };
 }
@@ -83,11 +91,13 @@ async function reach(namespace: string, expected: Cluster) {
   let lowest = Infinity;
   let got: Facts | undefined;
   for (let started = Date.now(), held = 0; Date.now() - started < 90_000;) {
-    for (let sample = 0; sample < 4; sample++) lowest = Math.min(lowest, serving(namespace, expected.service.name).length);
-    got = realFacts(namespace, expected);
+    for (let sample = 0; sample < 5; sample++) {
+      lowest = Math.min(lowest, (await serving(namespace, expected.service.name)).length);
+      await sleep(200);
+    }
+    got = await realFacts(namespace, expected);
     held = same(got, want) ? held + 1 : 0;
     if (held >= 3) return { lowest };
-    await sleep(700);
   }
   throw new Error(`expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
 }
@@ -99,6 +109,7 @@ async function check(puzzle: Puzzle, index: number, chosen: number) {
   const namespace = `kv-puzzle-${index}-${chosen}`;
   let drain: ChildProcess | undefined;
   must(['create', 'namespace', namespace]);
+  must(['-n', namespace, 'wait', '--for=create', 'serviceaccount/default', '--timeout=60s']);
   try {
     if (start.nodes[0].taint) {
       must(['label', 'node', 'kv-lab-worker', `pool=${start.nodes[0].pool}`, '--overwrite']);
@@ -121,7 +132,7 @@ async function check(puzzle: Puzzle, index: number, chosen: number) {
     if (process.env.SHOW) for (const command of process.env.SHOW.split(';')) console.log(kubectl(['-n', namespace, ...command.split(' ')]).out);
 
     // The game's Pod names stand for real Pods in the same situation.
-    const free = realPods(namespace);
+    const free = await realPods(namespace);
     let commands = typeof move.command === 'string' ? move.command : move.command(start);
     for (const pod of start.pods) {
       const place = free.findIndex(item => item.ready === pod.ready && (!start.draining || item.node === realNode(pod.node!)));
@@ -131,7 +142,7 @@ async function check(puzzle: Puzzle, index: number, chosen: number) {
       const real = JSON.parse(must(['-n', namespace, 'get', 'replicasets', '-o', 'json'])).items.find((item: any) => item.metadata.annotations['deployment.kubernetes.io/revision'] === String(set.revision));
       commands = commands.replaceAll(set.name, real?.metadata.name ?? set.name);
     }
-    if (puzzle.id === 'missing-pod') must(['-n', namespace, 'delete', 'pod', realPods(namespace).at(-1)!.name, '--wait=false']);
+    if (puzzle.id === 'missing-pod') must(['-n', namespace, 'delete', 'pod', (await realPods(namespace)).at(-1)!.name, '--wait=false']);
     for (const command of commands.split('\n').filter(line => !line.includes('--watch'))) {
       const run = spawnSync('bash', ['-c', realNode(command).replace(/^kubectl /, `kubectl --context kind-kv-lab -n ${namespace} `).replace('delete pod', 'delete --wait=false pod')], { encoding: 'utf8' });
       if (result.outcome === 'refused') {
@@ -147,8 +158,8 @@ async function check(puzzle: Puzzle, index: number, chosen: number) {
     const { lowest } = await reach(namespace, before);
     if (puzzle.floor && result.outcome === 'solved') assert(lowest >= puzzle.floor, `only ${lowest} Pods were serving, and the rule is ${puzzle.floor}`);
     if (chaos >= 0) {
-      const behind = serving(namespace, start.service.name);
-      const pods = realPods(namespace);
+      const behind = await serving(namespace, start.service.name);
+      const pods = await realPods(namespace);
       const target = pods.find(pod => !pod.owned && behind.includes(pod.name))?.name ?? behind[0];
       must(['-n', namespace, 'delete', 'pod', target, '--wait=false']);
       await sleep(500);
@@ -166,6 +177,7 @@ async function check(puzzle: Puzzle, index: number, chosen: number) {
   }
 }
 
+await sleep(2000);
 const only = process.argv.slice(2);
 const failures: string[] = [];
 for (const [index, puzzle] of puzzles.entries()) {
@@ -181,3 +193,4 @@ for (const [index, puzzle] of puzzles.entries()) {
 }
 console.log(failures.length ? `Different from the real cluster: ${failures.join(', ')}` : 'Every move ended the way the game says.');
 process.exitCode = failures.length ? 1 : 0;
+proxy.kill();
