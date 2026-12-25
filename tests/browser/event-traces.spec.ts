@@ -201,7 +201,7 @@ test('the Service diagram and sequence inspect the same shareable event', async 
   await trace.getByText('Reveal prediction answer', { exact: true }).click();
   await expect(trace.getByText('DNS can still return the Service IP.', { exact: false })).toBeVisible();
   await trace.getByRole('link', { name: 'Verify this in the Service lab' }).click();
-  await expect(page.getByRole('heading', { name: 'Restore HTTP to a Service with no backends' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find out why every request fails' })).toBeVisible();
 });
 
 test('the Pod trace distinguishes API acceptance, binding, and readiness', async ({ page, context }) => {

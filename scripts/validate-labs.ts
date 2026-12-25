@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { parseAllDocuments } from 'yaml';
 import { labDownloadPaths, labs, moduleLabs } from '../src/data/labs';
 import { modules } from '../src/data/modules';
+import { labCheckScript } from '../src/lib/lab-check-script';
 import { labReadme } from '../src/lib/lab-readme';
 
 const root = 'public/labs';
@@ -28,6 +29,7 @@ for (const lab of labs) {
   assert.equal(imports.status, 0, lab.id + ': standard Python imports fail from the lab directory: ' + (imports.error?.message ?? imports.stderr));
   assert(modules.some(module => module.id === lab.moduleId), lab.id + ': unknown module');
   assert.equal(readFileSync(join(root, lab.id, 'README.md'), 'utf8'), labReadme(lab), lab.id + ': generated README is stale');
+  if (lab.files.includes('check.sh')) assert.equal(readFileSync(join(root, lab.id, 'check.sh'), 'utf8'), labCheckScript(lab), lab.id + ': generated check.sh is stale');
   assert(lab.files.includes('_common.sh') && lab.files.includes('cleanup.sh'), lab.id + ': missing scoped helpers');
   const guard = readFileSync(join(root, lab.id, '_common.sh'), 'utf8');
   assert(guard.includes('CONTEXT=kind-kv-lab') && guard.includes('NAMESPACE=kv-lab') && guard.includes('kind get nodes --name kv-lab'));
@@ -44,6 +46,7 @@ for (const lab of labs) {
         if (step.command) run('bash', ['-n'], exercise.id + ' ' + phase, step.command);
       }
     }
+    if (exercise.kind === 'challenge') assert(exercise.checks?.length, exercise.id + ': a broken lab needs its own checks');
     const signature = exercise.diagnose.map(step => step.command ?? '').join('\n').replace(/\b[mp]\d{2}\b/g, 'ID');
     assert(!diagnosticSignatures.has(signature), exercise.id + ': duplicated diagnostics');
     diagnosticSignatures.add(signature);

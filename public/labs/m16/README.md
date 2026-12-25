@@ -99,6 +99,12 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

@@ -1,4 +1,5 @@
 import { labRequirements, type Lab, type LabStep } from '../data/lab-format';
+import { checkable, checkCommand } from '../data/labs';
 
 function steps(items: LabStep[]): string {
   return items.map(({ text, command }, index) => {
@@ -27,7 +28,7 @@ export function labReadme(lab: Lab): string {
       headingFor('Setup') + steps(exercise.setup),
       headingFor('Diagnose') + steps(exercise.diagnose),
       headingFor('Solution') + '<details>\n<summary>Reveal solution</summary>\n\n' + steps(exercise.solution) + '\n\n</details>',
-      headingFor('Verify') + steps(exercise.verify),
+      headingFor('Verify') + steps(exercise.verify) + (checkable(exercise) ? '\n\nOr let the lab check your work. It tells you what is still missing:\n\n```bash\n' + checkCommand(lab, exercise) + '\n```' : ''),
       headingFor('Clean up') + steps(exercise.cleanup),
       headingFor('Official references') + exercise.sources.map(({ title, url }) => '- [' + title + '](' + url + ')').join('\n'),
     ].join('\n\n');

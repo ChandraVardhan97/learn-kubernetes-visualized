@@ -1,6 +1,6 @@
 # M20 exercises
 
-## Recover a stateless request path
+## Bring a web app back from an outage
 
 Troubleshooting challenge
 
@@ -18,7 +18,7 @@ Prove that an outage is in Service routing and restore the original client path.
 
 **Initial state**
 
-Deployment m20-web has two available replicas, but Service m20-web selects app=broken-selector. A client is ready to probe the Service.
+Deployment m20-web has two available replicas, but requests to Service m20-web fail. A client is ready to probe the Service.
 
 **Expected results**
 
@@ -96,6 +96,12 @@ Deployment m20-web has two available replicas, but Service m20-web selects app=b
      test "$result" = HTTP_OK
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh m20-stateless
+```
 
 ### Clean up
 
@@ -184,6 +190,12 @@ The starter writes a fixed 19-byte CSV to the mounted PVC, checks the private co
    ```bash
    bash capstone-stateful.sh verify
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh m20-stateful
+```
 
 ### Clean up
 

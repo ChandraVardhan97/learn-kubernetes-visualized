@@ -6,6 +6,7 @@ out=${1:?Usage: bash scripts/pod-samples.sh <output directory>}
 mkdir -p "$out"
 k() { kubectl --context kind-kv-lab -n kv-stuck "$@"; }
 kubectl --context kind-kv-lab create namespace kv-stuck
+k wait --for=create serviceaccount/default --timeout=60s
 trap 'kubectl --context kind-kv-lab delete namespace kv-stuck --wait=false; kubectl --context kind-kv-lab taint node kv-lab-worker kv-lab-worker2 team=data:NoSchedule- >/dev/null' EXIT
 pod() { # name, then the rest of the spec as JSON
   k apply -f - <<EOF

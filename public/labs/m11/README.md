@@ -78,6 +78,12 @@ Setup makes a reader Role and a RoleBinding for m11-reader, then starts a restri
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

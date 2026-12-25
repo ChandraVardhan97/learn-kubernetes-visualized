@@ -1,4 +1,4 @@
-import { cleanup, docs, shell as s, start, step, waitForHttp, type Exercise } from './lab-format';
+import { answers, check, cleanup, docs, readyPods, shell as s, start, step, waitForHttp, type Exercise } from './lab-format';
 
 export const intermediateLabs: Exercise[] = [
   {
@@ -14,7 +14,7 @@ export const intermediateLabs: Exercise[] = [
     cleanup, sources: [docs('Assigning Pods to nodes', 'concepts/scheduling-eviction/assign-pod-node'), docs('Pod QoS', 'concepts/workloads/pods/pod-qos')],
   },
   {
-    id: 'm08', title: 'Restore one client path through a NetworkPolicy',
+    id: 'm08', title: 'Let one client back in',
     kind: 'challenge',
     objective: 'Use observed HTTP traffic and Pod labels to reason about a deny policy, then allow the intended client.',
     requirements: ['Use the pinned kind networking configuration. A functioning policy implementation is necessary for the deny test.'],
@@ -24,6 +24,10 @@ export const intermediateLabs: Exercise[] = [
     diagnose: [s('Inspect the two workloads, the deny policy, and the ready Service backends. Then confirm a fresh request now fails.', '@k get pods -l lab=m08 --show-labels\n@k get networkpolicy -l lab=m08 -o yaml\n@k get endpointslices -l kubernetes.io/service-name=m08\n' + waitForHttp('m08-client','http://m08','HTTP_FAILED'))],
     solution: [s('Apply the allow policy. Policies are additive, so this grants the selected client access without deleting the deny policy.', '@k apply -f allow.yaml')],
     verify: [s('Check both policies and make a new HTTP request from the same client.', '@k get -f deny.yaml -f allow.yaml\n' + waitForHttp('m08-client','http://m08','HTTP_OK'))],
+    checks: [
+      check('The deny policy is still there', '@k get -f deny.yaml', 'Keep the deny policy. Policies add up, so a second one can let the client in.'),
+      answers('m08-client', 'http://m08'),
+    ],
     cleanup, sources: [docs('NetworkPolicies', 'concepts/services-networking/network-policies')],
   },
   {
@@ -68,7 +72,7 @@ export const intermediateLabs: Exercise[] = [
     kind: 'challenge',
     objective: 'Use logs and Service evidence to identify two independent failures, then restore routing to healthy Pods.',
     requirements: ['Keep m12-crash in its deliberate failed state. Fix only the Service.'],
-    initial: 'm12-crash exits because required config is missing. Deployment m12 is healthy, but Service m12 uses a selector that matches none of its Pods.',
+    initial: 'Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service m12 fail.',
     expected: ['You can identify the configuration fault from the crash logs.', 'Service m12 routes traffic to the healthy Deployment while the separate crash fixture is untouched.'],
     setup: [start, s('Create the independent crash and routing fixtures.', '@k apply -f resources.yaml\n@k rollout status deployment/m12 --timeout=180s\n@k wait --for=condition=Ready pod/m12-client --timeout=180s')],
     diagnose: [
@@ -77,6 +81,11 @@ export const intermediateLabs: Exercise[] = [
     ],
     solution: [s('Match the Service selector to the web Pods. The unrelated crash does not explain why the Service selected no backends.', "@k patch service m12 --type merge -p '{\"spec\":{\"selector\":{\"app\":\"m12\"}}}'")],
     verify: [s('Require success from the original client and confirm that a separate crash fixture still exists.', waitForHttp('m12-client','http://m12','HTTP_OK') + '\n@k get pod m12-crash')],
+    checks: [
+      check('The crashing Pod is untouched', '@k get pod m12-crash', 'This lab asks you to leave m12-crash alone. Start again and fix only the requests.'),
+      readyPods('m12', 2),
+      answers('m12-client', 'http://m12'),
+    ],
     cleanup, sources: [docs('Debug Pods', 'tasks/debug/debug-application/debug-pods'), docs('Debug Services', 'tasks/debug/debug-application/debug-service')],
   },
   {

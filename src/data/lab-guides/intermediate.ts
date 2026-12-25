@@ -27,8 +27,8 @@ const account = (reading = false) => picture([
 ], works('binding', 'account', 'gives'), works('binding', 'role', 'the rights in'));
 
 const crash = pod('crash', 'm12-crash', 'Missing config, keeps failing', 'failed');
-const twoFaults = (working: boolean, client: string, focus?: 'service') => {
-  const path = servicePath('m12', working, client, focus, 'wrong-label');
+const twoFaults = (working: boolean, client: string, focus?: 'service', wrong = 'wrong-label') => {
+  const path = servicePath('m12', working, client, focus, wrong);
   return { ...path, nodes: [...path.nodes, crash] };
 };
 
@@ -153,7 +153,7 @@ export const intermediateGuides: LabGuides = {
     steps: [
       {
         id: 'start', name: 'Start', title: 'Create both problems', steps: setup, look: 'pod/m12-client condition met',
-        picture: twoFaults(false, 'Request fails'), caption: 'A crashing Pod and a failing request. Are they connected?',
+        picture: twoFaults(false, 'Request fails', undefined, ''), caption: 'A crashing Pod and a failing request. Are they connected?',
       },
       {
         id: 'crash', name: 'Crash', title: 'Read the crash', steps: diagnose(0), look: 'fatal: missing required config',

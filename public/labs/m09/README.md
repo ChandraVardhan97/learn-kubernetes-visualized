@@ -91,6 +91,12 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the Pod and claim. The lab provisioner will reclaim the volume and delete the teaching file.

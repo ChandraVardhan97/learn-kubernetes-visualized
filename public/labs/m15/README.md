@@ -96,6 +96,12 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

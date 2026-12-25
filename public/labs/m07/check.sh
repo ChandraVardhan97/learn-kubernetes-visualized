@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Checks your work in this lab. Nothing is changed and nothing is sent anywhere.
+source "$(dirname "$0")/_common.sh"
+lab=${1:-m07}
+failed=0
+check() {
+  if bash -c "$(cat)" >/dev/null 2>&1; then
+    printf '  ok       %s\n' "$1"
+  else
+    printf '  not yet  %s\n           %s\n' "$1" "$2"
+    failed=1
+  fi
+}
+echo "Checking $lab ..."
+case "$lab" in
+  m07)
+    check 'Everything this lab asks for is in place' 'Go through the steps again and compare what you see with "Look for this in the output".' <<'CHECK'
+(
+  set -euo pipefail
+  test "$(kubectl --context kind-kv-lab -n kv-lab get pod m07-pending -o 'jsonpath={.status.conditions[?(@.type=="PodScheduled")].reason}')" = Unschedulable
+  test "$(kubectl --context kind-kv-lab -n kv-lab get pod m07-allowed -o jsonpath='{.status.qosClass}')" = Burstable
+  kubectl --context kind-kv-lab -n kv-lab wait --for=condition=Ready pod/m07-allowed --timeout=60s
+)
+CHECK
+    ;;
+  *)
+    echo 'Choose one of: m07' >&2
+    exit 2
+    ;;
+esac
+if [ "$failed" = 1 ]; then
+  echo 'Not finished yet. Fix it and run this again.'
+  exit 1
+fi
+echo "Done. To tick this lab off on the site, open:"
+echo "https://learn-k8s.chandubodduluri.com/labs/$lab/#checked"

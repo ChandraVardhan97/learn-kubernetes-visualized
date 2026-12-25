@@ -1,4 +1,4 @@
-# Bind a PVC with the intended StorageClass
+# Find out why a claim never gets storage
 
 Troubleshooting challenge
 
@@ -16,7 +16,7 @@ Trace why a claim cannot be provisioned, then bind a clean teaching claim withou
 
 **Initial state**
 
-PVC p03 explicitly names p03-missing, which the cluster does not provide. Its consumer waits for storage.
+PVC p03 stays Pending, and the Pod that uses it waits for storage.
 
 **Expected results**
 
@@ -89,6 +89,12 @@ PVC p03 explicitly names p03-missing, which the cluster does not provide. Its co
      test "$(kubectl --context kind-kv-lab -n kv-lab exec p03 -- cat /data/marker)" = storage-ready
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

@@ -79,6 +79,12 @@ There is no m01 Pod. The Docker command starts a short-lived BusyBox process, wh
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

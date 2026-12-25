@@ -1,7 +1,10 @@
 import {test,expect,type Locator} from '@playwright/test';
+import { labPages } from '../../src/data/lab-guides';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import {parse} from 'yaml';
+
+const toFix = labPages.filter(page => page.exercise.kind === 'challenge').length;
 
 // Hydration recovery can hide errors while later clicks still appear to work.
 const browserErrors=new WeakMap<object,string[]>();
@@ -109,12 +112,12 @@ test('an opened lesson is remembered, continues, and exports with finished labs'
  await page.goto('/labs/m06/#verify');await page.locator('[data-lab-done]').evaluate((button:HTMLElement)=>button.click());
  await page.goto('/curriculum/');
  await expect(page.getByRole('link',{name:'Continue: From kubectl to a running Pod'})).toBeVisible();
- await expect(page.locator('.progress-panel')).toContainText('1 of 27 labs');
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
  const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export progress'}).click();const file=await (await exported).path();
  await page.evaluate(()=>localStorage.clear());await page.reload();
- await expect(page.locator('.progress-panel')).toContainText('0 of 27 labs');
+ await expect(page.locator('.progress-panel')).toContainText(`0 of ${labPages.length} labs`);
  await page.locator('input[type=file]').setInputFiles(file!);
- await expect(page.locator('.progress-panel')).toContainText('1 of 27 labs');
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
  await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons');
 });
 
@@ -128,10 +131,10 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
  await expect(page).toHaveURL(/#scene-/);
  const hash=new URL(page.url()).hash;expect(hash).toMatch(/^#scene-/);await expect(page.locator(hash)).toBeVisible();
  await page.goto('/labs/');
- await expect(page.locator('.lab-row:visible')).toHaveCount(27);
- await page.getByRole('button',{name:'Something to fix 10',exact:true}).click();
- await expect(page.locator('.lab-row:visible')).toHaveCount(10);
- await page.getByRole('button',{name:'All labs 27',exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(labPages.length);
+ await page.getByRole('button',{name:`Something to fix ${toFix}`,exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(toFix);
+ await page.getByRole('button',{name:`All labs ${labPages.length}`,exact:true}).click();
  await page.getByRole('searchbox',{name:'Find a lab'}).fill('snapshot');
  await expect(page.locator('.lab-row:visible')).toHaveCount(2);
  await expect(page.locator('#m18')).toBeVisible();
@@ -144,9 +147,9 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
 test('old lab links open the right page and the bundle still downloads', async ({page}) => {
  await page.setViewportSize({width: 390, height: 900});
  for (const [old, current, title] of [
-  ['m06', 'm06', 'Restore HTTP to a Service with no backends'],
+  ['m06', 'm06', 'Find out why every request fails'],
   ['m18-offline-restore', 'm18-offline-restore', 'Restore the snapshot into a new cluster'],
-  ['m20', 'm20-stateless', 'Recover a stateless request path'],
+  ['m20', 'm20-stateless', 'Bring a web app back from an outage'],
   ['m20-stateful', 'm20-stateful', 'Restore a deleted file and replace its Pod'],
   ['p04', 'p04', 'Grant a ServiceAccount one cross-namespace read'],
  ]) {

@@ -77,6 +77,12 @@ ServiceAccount p04-reader has a ConfigMap read RoleBinding in kv-lab. The target
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the home binding and the lab-owned target namespace.

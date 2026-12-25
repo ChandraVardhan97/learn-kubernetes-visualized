@@ -84,6 +84,12 @@ ConfigMap m03 has the lab=m03 label and data.message=hello. No application Pods 
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

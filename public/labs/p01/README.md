@@ -1,4 +1,4 @@
-# Fix a Service that targets the wrong port
+# Find out why healthy Pods refuse requests
 
 Troubleshooting challenge
 
@@ -16,7 +16,7 @@ Distinguish a backend port mismatch from a selector or readiness problem.
 
 **Initial state**
 
-The Service selects a ready backend but sends connections to port 81. nginx listens on port 80.
+The Service has a ready Pod behind it, and requests to the Service still fail.
 
 **Expected results**
 
@@ -95,6 +95,12 @@ The Service selects a ready backend but sends connections to port 81. nginx list
      test "$result" = HTTP_OK
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-Learn Kubernetes by seeing it work: 60 visual lessons, from your first container to the control plane, and 27 labs you run on your own laptop.
+Learn Kubernetes by seeing it work: 60 visual lessons, from your first container to the control plane, and 28 labs you run on your own laptop.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
@@ -53,7 +53,7 @@ npm run preview
 - 121 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Browser-local completion/bookmarks and validated progress import/export.
-- 27 labs, each with its own page: ten give you something broken to fix. Three capstones bring the parts together.
+- 28 labs, each with its own page: eleven give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
 - Static HTML, MDX, React islands, SVG, Motion, Shiki, and Pagefind.
 
 See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [design notes](docs/DESIGN-REVIEW.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).

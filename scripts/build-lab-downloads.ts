@@ -2,11 +2,15 @@ import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { labDownloadPaths, labs } from '../src/data/labs';
+import { labCheckScript } from '../src/lib/lab-check-script';
 import { labReadme } from '../src/lib/lab-readme';
 
 const root = 'public/labs';
 copyFileSync('LICENSE', join(root, 'LICENSE.txt'));
-for (const lab of labs) writeFileSync(join(root, lab.id, 'README.md'), labReadme(lab));
+for (const lab of labs) {
+  writeFileSync(join(root, lab.id, 'README.md'), labReadme(lab));
+  if (lab.files.includes('check.sh')) writeFileSync(join(root, lab.id, 'check.sh'), labCheckScript(lab));
+}
 
 const zipSource = [
   'from pathlib import Path',

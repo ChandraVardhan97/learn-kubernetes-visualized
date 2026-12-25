@@ -1,0 +1,26 @@
+# Runs the published lab commands on a real three-node kind cluster, exactly as the lab pages show them.
+name: Run the labs on a real cluster
+on:
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: A lab id such as m06, or all
+        default: all
+  pull_request:
+    paths: [public/labs/**, scripts/run-lab*, src/data/*labs.ts]
+permissions:
+  contents: read
+jobs:
+  labs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: bash scripts/run-labs.sh "${LAB:-all}"
+        env:
+          LAB: ${{ inputs.lab }}

@@ -1,5 +1,8 @@
 export type LabStep = { text: string; command?: string };
 
+/** One thing that must be true when the lab is done. check.sh runs the command and shows the hint when it fails. */
+export type LabCheck = { text: string; command: string; hint: string };
+
 export type Exercise = {
   id: string;
   title: string;
@@ -12,6 +15,8 @@ export type Exercise = {
   diagnose: LabStep[];
   solution: LabStep[];
   verify: LabStep[];
+  /** Broken labs list what to check. Guided ones are checked with their own verify steps. */
+  checks?: LabCheck[];
   cleanup: LabStep[];
   sources: { title: string; url: string }[];
 };
@@ -43,6 +48,12 @@ export const labRequirements = [
 export function shell(text: string, command: string): LabStep {
   return step(text, command.replaceAll('@k ', kubectl + ' ').replaceAll('@cluster ', cluster + ' '));
 }
+
+export function check(text: string, command: string, hint: string): LabCheck {
+  return { text, hint, command: command.replaceAll('@k ', kubectl + ' ').replaceAll('@cluster ', cluster + ' ') };
+}
+export const answers = (client: string, url: string) => check('Requests get an answer', waitForHttp(client, url, 'HTTP_OK').replace('seq 1 30', 'seq 1 8'), 'Follow the request: the name, the Service, its endpoints, then the port on the Pod.');
+export const readyPods = (deployment: string, count: number) => check('The web Pods are ready', `test "$(@k get deployment ${deployment} -o jsonpath='{.status.readyReplicas}')" = ${count}`, 'The Pods were healthy at the start. Clean up, start again, and leave them alone.');
 
 export function waitForHttp(client: string, url: string, expected: 'HTTP_OK' | 'HTTP_FAILED'): string {
   return [

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { labs } from '../src/data/labs';
-import type { Exercise, LabStep } from '../src/data/lab-format';
+import { checkable, checkCommand, labs } from '../src/data/labs';
+import type { Exercise, Lab, LabStep } from '../src/data/lab-format';
 
 const mode = process.argv[2] ?? 'smoke';
 const root = process.env.KV_TEST_BUNDLE;
@@ -35,6 +35,13 @@ function runSteps(steps: LabStep[], cwd: string, env: NodeJS.ProcessEnv, timeout
     const result = spawnSync('bash', ['-c', step.command], { cwd, env, stdio: 'inherit', timeout });
     assert.equal(result.status, 0, (result.error?.message ?? ('Command exited ' + result.status)) + ': ' + step.command);
   }
+}
+
+/** The lab's own check must fail while it is broken and pass once it is repaired. */
+function runCheck(lab: Lab, exercise: Exercise, cwd: string, env: NodeJS.ProcessEnv, expected: 0 | 1): void {
+  const result = spawnSync('bash', ['-c', checkCommand(lab, exercise)], { cwd, env, encoding: 'utf8', timeout: 360_000 });
+  console.log(result.stdout + result.stderr);
+  assert.equal(result.status, expected, 'check.sh should exit ' + expected + ' here');
 }
 
 function verifyCleanup(id: string, exercise: Exercise, before: string): void {
@@ -77,7 +84,9 @@ for (const { lab, exercise } of selected) {
     for (const phase of ['setup', 'diagnose', 'solution', 'verify'] as const) {
       console.log('--- ' + phase + ' ---');
       const timeout = exercise.id === 'm18-offline-restore' && phase === 'solution' ? 30 * 60_000 : undefined;
+      if (phase === 'solution' && exercise.kind === 'challenge') runCheck(lab, exercise, cwd, env, 1);
       runSteps(exercise[phase], cwd, env, timeout);
+      if (phase === 'verify' && checkable(exercise)) runCheck(lab, exercise, cwd, env, 0);
     }
     if (exercise.id === 'm18-offline-restore') {
       const unowned: NodeJS.ProcessEnv = { ...env, KV_LAB_BACKUP_DIR: join(scratch, 'backups', 'recovery-guard-check') };
