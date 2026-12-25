@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { labs } from '../src/data/labs';
-import type { Exercise, LabStep } from '../src/data/lab-format';
+import { checkable, checkCommand, labs } from '../src/data/labs';
+import type { Exercise, Lab, LabStep } from '../src/data/lab-format';
 
 const mode = process.argv[2] ?? 'smoke';
 const root = process.env.KV_TEST_BUNDLE;
@@ -37,8 +37,15 @@ function runSteps(steps: LabStep[], cwd: string, env: NodeJS.ProcessEnv, timeout
   }
 }
 
+/** The lab's own check must fail while it is broken and pass once it is repaired. */
+function runCheck(lab: Lab, exercise: Exercise, cwd: string, env: NodeJS.ProcessEnv, expected: 0 | 1): void {
+  const result = spawnSync('bash', ['-c', checkCommand(lab, exercise)], { cwd, env, encoding: 'utf8', timeout: 360_000 });
+  console.log(result.stdout + result.stderr);
+  assert.equal(result.status, expected, 'check.sh should exit ' + expected + ' here');
+}
+
 function verifyCleanup(id: string, exercise: Exercise, before: string): void {
-  const resources = 'deployment,replicaset,pod,service,configmap,secret,pvc,statefulset,daemonset,job,cronjob,role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange,hpa,pdb,lease,endpointslice';
+  const resources = 'deployment,replicaset,pod,service,configmap,secret,pvc,statefulset,daemonset,job,cronjob,role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange,hpa,pdb,lease,endpointslice,ingress';
   function remaining(): string[] {
     const labeled = output(['-n', 'kv-lab', 'get', resources, '-l', 'lab=' + id, '-o', 'name']);
     const volumes = JSON.parse(output(['get', 'pv', '-o', 'json'])).items as { spec: { claimRef?: { namespace: string } }; metadata: { name: string } }[];
@@ -60,6 +67,10 @@ function verifyCleanup(id: string, exercise: Exercise, before: string): void {
   }
   if (id === 'p02') assert.equal(nodeFixture(), before, 'Worker taints or ownership marker changed');
   if (id === 'p04') assert.equal(output(['get', 'namespace', 'kv-lab-p04-target', '--ignore-not-found', '-o', 'name']), '');
+  if (id === 'p06') {
+    const result = spawnSync('docker', ['ps', '-aq', '--filter', 'name=kv-lab-gateway', '--filter', 'name=kindccm-'], { encoding: 'utf8' });
+    assert.equal(result.stdout.trim(), '', 'Gateway containers still exist');
+  }
   if (exercise.id === 'm18-offline-restore') {
     const result = spawnSync('kind', ['get', 'clusters'], { encoding: 'utf8' });
     assert.equal(result.status, 0);
@@ -77,7 +88,9 @@ for (const { lab, exercise } of selected) {
     for (const phase of ['setup', 'diagnose', 'solution', 'verify'] as const) {
       console.log('--- ' + phase + ' ---');
       const timeout = exercise.id === 'm18-offline-restore' && phase === 'solution' ? 30 * 60_000 : undefined;
+      if (phase === 'solution' && exercise.kind === 'challenge') runCheck(lab, exercise, cwd, env, 1);
       runSteps(exercise[phase], cwd, env, timeout);
+      if (phase === 'verify' && checkable(exercise)) runCheck(lab, exercise, cwd, env, 0);
     }
     if (exercise.id === 'm18-offline-restore') {
       const unowned: NodeJS.ProcessEnv = { ...env, KV_LAB_BACKUP_DIR: join(scratch, 'backups', 'recovery-guard-check') };

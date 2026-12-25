@@ -1,0 +1,161 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: m22-payroll
+  namespace: kv-lab
+  labels:
+    lab: m22
+stringData:
+  note: teaching-value-only
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: m22-secret-reader
+  namespace: kv-lab
+  labels:
+    lab: m22
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: m22-web
+  namespace: kv-lab
+  labels:
+    lab: m22
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m22-web
+  namespace: kv-lab
+  labels:
+    lab: m22
+spec:
+  serviceAccountName: m22-web
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command:
+        - sh
+        - -c
+        - |
+          token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          while true; do
+            wget -qO /dev/null --no-check-certificate --header "Authorization: Bearer $token" \
+              "https://kubernetes.default.svc/api/v1/namespaces/kv-lab/configmaps/kube-root-ca.crt" 2>/dev/null
+            sleep 15
+          done
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: m22-backup
+  namespace: kv-lab
+  labels:
+    lab: m22
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: m22-nightly
+  namespace: kv-lab
+  labels:
+    lab: m22
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: m22-secret-reader
+subjects:
+  - kind: ServiceAccount
+    name: m22-backup
+    namespace: kv-lab
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m22-backup
+  namespace: kv-lab
+  labels:
+    lab: m22
+spec:
+  serviceAccountName: m22-backup
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command:
+        - sh
+        - -c
+        - |
+          token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          while true; do
+            wget -qO /dev/null --no-check-certificate --header "Authorization: Bearer $token" \
+              "https://kubernetes.default.svc/api/v1/namespaces/kv-lab/secrets/m22-payroll" 2>/dev/null
+            sleep 3600
+          done
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: m22-report
+  namespace: kv-lab
+  labels:
+    lab: m22
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: m22-shared-access
+  namespace: kv-lab
+  labels:
+    lab: m22
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: m22-secret-reader
+subjects:
+  - kind: ServiceAccount
+    name: m22-report
+    namespace: kv-lab
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m22-report
+  namespace: kv-lab
+  labels:
+    lab: m22
+spec:
+  serviceAccountName: m22-report
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command:
+        - sh
+        - -c
+        - |
+          token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          while true; do
+            wget -qO /dev/null --no-check-certificate --header "Authorization: Bearer $token" \
+              "https://kubernetes.default.svc/api/v1/namespaces/kv-lab/secrets/m22-payroll" 2>/dev/null
+            sleep 5
+          done
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi

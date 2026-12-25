@@ -1,0 +1,26 @@
+---
+import Base from '../../layouts/Base.astro';
+import Puzzle from '../../components/Puzzle';
+import { labHref, labPages } from '../../data/lab-guides';
+import { puzzles } from '../../data/puzzles';
+import { getLessons, lessonHref } from '../../lib/content';
+import '../../styles/puzzle.css';
+
+export function getStaticPaths() {
+  return puzzles.map((puzzle, index) => ({ params: { id: puzzle.id }, props: { puzzle, next: puzzles[index + 1] } }));
+}
+const { puzzle, next } = Astro.props;
+const lesson = (await getLessons()).find(item => item.data.lessonId === puzzle.lesson)!;
+const lab = puzzle.lab ? labPages.find(page => labHref(puzzle.lab!) === `/labs/${page.id}/`) : undefined;
+---
+<Base title={puzzle.title} description={`${puzzle.symptom} Find the fault and make one change that lasts.`} share={`puzzle-${puzzle.id}`}>
+ <article class="page-pad puzzle-page" data-pagefind-body>
+  <a class="lab-back" href="/puzzles/">All puzzles</a>
+  <header>
+   <h1>{puzzle.title}</h1>
+   <div><p class="puzzle-symptom">{puzzle.symptom}</p><p><strong>Your job:</strong> {puzzle.goal}</p></div>
+  </header>
+  <Puzzle id={puzzle.id} lesson={{ href: lessonHref(lesson), title: lesson.data.title }} lab={lab && { href: `/labs/${lab.id}/`, title: lab.exercise.title }} next={next && { href: `/puzzles/${next.id}/`, title: next.title }} client:load />
+  <p class="puzzle-note">A simplified model, checked against a real Kubernetes 1.37 cluster. Real controllers work at the same time, and their timing and output differ a little.</p>
+ </article>
+</Base>

@@ -9,10 +9,10 @@ minutes: 16
 prerequisites: ["m17-l01"]
 objectives: ["Estimate an HPA replica recommendation from measured and target utilization.", "Explain how missing metrics, readiness, stabilization, and scaling policies affect the result.", "Diagnose one slow stage between increased demand and ready Pods."]
 concepts: [{"id": "m17-l02-hpa-formula", "title": "Utilization divides usage by requests", "scene": "m17-l02-hpa-formula"}, {"id": "m17-l02-hpa-feedback", "title": "Demand becomes useful capacity after delays", "scene": "m17-l02-hpa-feedback"}]
-sources: [{"title": "Horizontal Pod Autoscaler algorithm", "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"}, {"title": "HPA walkthrough", "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/"}, {"title": "Resource metrics pipeline", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"}]
+sources: [{"title": "Horizontal Pod Autoscaler algorithm", "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"}, {"title": "HPA walkthrough", "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/"}, {"title": "Resource metrics pipeline", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"}, {"title": "HPA scale to zero in Kubernetes 1.37", "url": "https://kubernetes.io/blog/2026/09/02/kubernetes-v1-37-hpa-scale-to-zero-beta/"}]
 lab: "m17"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
 ---
 
 import Scene from '../../../components/Scene.astro';
@@ -57,6 +57,28 @@ spec:
     scaleDown:
       stabilizationWindowSeconds: 300
 ```
+
+## Scale a queue worker to zero and back
+
+A worker that reads from a queue has nothing to do when the queue is empty. Since Kubernetes 1.37 an HPA may set `minReplicas: 0` by default, in beta. At least one of its metrics has to be an object or external metric, because the queue can still be measured when no worker is running. CPU and memory can not.
+
+```yaml
+spec:
+  minReplicas: 0
+  maxReplicas: 10
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: queue_consumer_lag   # Comes from a metrics adapter you install.
+        target:
+          type: Value
+          value: "30"
+```
+
+Zero has always been the way to pause a workload by hand, so the HPA has to tell the two apart. When it scales to zero itself, it sets the condition `ScaledToZero` to `True` and keeps watching the metric. A Deployment that you scaled to zero has no such condition, and the HPA leaves it alone.
+
+The price is the first request after a quiet time. The HPA has to see the metric, and a Pod has to be placed and started. A queue keeps the work safe meanwhile. A Service does not hold requests while it has no ready Pods, so web traffic needs something in front that can wait.
 
 ## <span id="practice-predict-a-recommendation-before-changing-configuration" aria-hidden="true" />Follow scale-up from demand to readiness
 

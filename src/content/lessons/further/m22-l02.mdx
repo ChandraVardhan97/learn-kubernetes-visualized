@@ -1,0 +1,102 @@
+---
+lessonId: "m22-l02"
+title: "Audit logs and spotting unusual activity"
+description: "Let the API server write down who did what, without filling the log with noise or with secrets."
+level: "further"
+module: "m22"
+order: 2
+minutes: 15
+prerequisites: ["m11-l01", "m14-l01"]
+objectives: ["Explain what an audit log records and what it does not.", "Write a small audit policy with rules in the right order.", "Find out who read an object, and act on it."]
+concepts: [{"id": "m22-l02-audit-event", "title": "What an audit event holds", "scene": "m22-l02-record"}, {"id": "m22-l02-audit-policy", "title": "Audit levels and rule order", "scene": "m22-l02-levels"}]
+sources: [{"title": "Auditing", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/"}, {"title": "Audit event reference", "url": "https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/"}, {"title": "Good practices for Secrets", "url": "https://kubernetes.io/docs/concepts/security/secrets-good-practices/"}, {"title": "RBAC good practices", "url": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"}]
+lab: "m22-audit"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Understand what the record can tell you
+
+Every change in a cluster, and every look at an object, goes through the API server. That makes it a good place to keep a record. With an **audit policy**, the API server writes a line for the requests you care about: who asked, what for, when, from which address, and how it answered.
+
+It does not record what happens inside your containers. If a program in a Pod opens a file or calls another server, no request goes to the API server, so there is no line. Other tools watch for that.
+
+Without a policy file, nothing is recorded. If something happened last week and auditing was off, you cannot find out afterwards. Turn it on before you need it.
+
+<Scene id="m22-l02-record" />
+
+## Write a policy
+
+A policy is a list of rules. For each request, the first rule that matches decides the **level**, which is how much is written down.
+
+```yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]      # One line per request is enough.
+rules:
+  # Who touched a Secret or ConfigMap. Never what is in it.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps]
+  # Changes to permissions, with their content.
+  - level: RequestResponse
+    resources:
+      - group: rbac.authorization.k8s.io
+    verbs: [create, update, patch, delete]
+  # Somebody opened a shell in a Pod, or connected to one.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers]
+  # Reading and watching everything else is mostly noise.
+  - level: None
+    verbs: [get, list, watch]
+  - level: Metadata
+```
+
+The order matters. If the rule with `None` were at the top, reads of Secrets would match it first and leave no trace.
+
+<Scene id="m22-l02-levels" />
+
+The API server takes the file with two flags, `--audit-policy-file` and `--audit-log-path`. On a kubeadm cluster you add them to its static Pod manifest and mount both paths. Managed clusters have a switch for audit logs instead, and send them to the logging service of the provider.
+
+## Ask the log a question
+
+Each line is one JSON object, so `jq` can answer questions about it. This one lists who read a certain Secret, and what they got.
+
+```bash
+jq -r 'select(.objectRef.resource == "secrets" and .objectRef.name == "payroll")
+  | [.requestReceivedTimestamp, .verb, .user.username, .responseStatus.code] | @tsv' \
+  /var/log/kubernetes/audit/audit.log
+```
+
+A `list` of Secrets returns the content of all of them, but names no single one. So also look for `list` and `watch` on Secrets.
+
+Some things are worth an alert when you see them for the first time:
+
+- A ServiceAccount that suddenly gets many answers with the code 403. Perhaps someone is trying out what it may do.
+- A person or an app that reads Secrets in a namespace where it has no work.
+- `pods/exec` in production, outside of a known incident.
+- A new ClusterRoleBinding to `cluster-admin`.
+- Requests from `system:anonymous` that were answered with 200, apart from the health checks.
+
+None of these proves an attack. They are good questions to ask, and the line tells you whom.
+
+In the [audit lab](/labs/m22-audit/) you turn on the log, find the app that reads a Secret too often, and take away its access.
+
+## Look after the log itself
+
+An audit log says a lot about your cluster. Copy it away from the node to a place where cluster administrators cannot change it. Set a size limit with `--audit-log-maxsize` and `--audit-log-maxbackup`, or the disk of the control plane fills up. And keep the level `RequestResponse` away from Secrets, or the log will contain your passwords.
+
+## Check your understanding
+
+<details>
+
+<summary>The audit log shows that an app without permission has read a Secret for weeks. You remove its RoleBinding. Is the problem solved?</summary>
+
+Only in part. The app can no longer read the Secret, but whoever controls it may still know the value. Replace the password or key that was in the Secret, and look in the log for what else the same identity did.
+
+</details>

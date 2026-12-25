@@ -5,13 +5,13 @@ import { ShapeSample } from '../components/ClusterPicture';
 import LevelArt from '../components/LevelArt.astro';
 import DemoPlayer from '../components/DemoPlayer.astro';
 import Icon from '../components/Icon.astro';
-import { getLessons, lessonHref } from '../lib/content';
+import { getLessons, isCoreLesson, lessonHref } from '../lib/content';
 import { levelNames } from '../data/modules';
 import { labPages } from '../data/lab-guides';
 import '../styles/cluster-picture.css';
 import '../styles/home.css';
 
-const lessons = await getLessons();
+const lessons = (await getLessons()).filter(isCoreLesson);
 const shapes = [
   { kind: 'pod', name: 'Pod', text: 'Holds your running containers. Easily replaced.' },
   { kind: 'node', name: 'Node', text: 'A machine that Pods run on.' },
@@ -40,8 +40,8 @@ function byTitle(title: string) {
    <div>
     <p>Learn Kubernetes by seeing it work, from your first Pod to the control plane. {lessons.length} free lessons, and labs you run on your own laptop.</p>
     <div class="home-actions">
-     <a class="button primary" href={lessonHref(lessons[0])}>Start the first lesson</a>
-     <a class="button home-second" href="/labs/">Browse the labs</a>
+     <a class="button primary" id="home-start" href={lessonHref(lessons[0])}>Start the first lesson</a>
+     <a class="button home-second" href="/puzzles/">Fix a broken cluster</a>
      <a class="text-link" href="#demo"><Icon name="play" size={16}/>Watch the demo</a>
     </div>
    </div>
@@ -66,6 +66,7 @@ function byTitle(title: string) {
     <LevelArt level={level}/>
    </article>
   ))}
+  <p class="home-further">Done with the path? <a href="/curriculum/#further">Going further</a> covers running models, and securing and repairing a cluster.</p>
  </section>
 
  <div class="page-pad home-video"><DemoPlayer /></div>
@@ -75,7 +76,23 @@ function byTitle(title: string) {
    <h2 id="home-labs-title">Then break a real cluster</h2>
    <p>One script starts a three-node cluster on your laptop. {labPages.length} labs give you something to run, break and fix.</p>
    <a class="button" href="/labs/">See all {labPages.length} labs</a>
+   <p class="home-stuck">Something already broken? <a href="/stuck-pod/">Find out why your Pod is stuck</a>.</p>
   </div>
   <pre tabindex="0" role="region" aria-label="Commands to start a lab"><code>$ bash setup.sh{'\n'}$ source ./lab-env.sh{'\n'}$ cd m06{'\n'}$ bash start.sh</code></pre>
  </div></section>
+ <script type="application/json" id="lesson-links" is:inline set:html={JSON.stringify(lessons.map(lesson => ({ id: lesson.data.lessonId, title: lesson.data.title, href: lessonHref(lesson) }))).replaceAll('<', '\\u003c')}></script>
+ <script>
+  import { nextLesson, readProgress } from '../lib/progress';
+
+  // Someone coming back goes on from where they were.
+  const start = document.querySelector<HTMLAnchorElement>('#home-start')!;
+  function showContinue() {
+   const next = nextLesson(readProgress(), JSON.parse(document.querySelector('#lesson-links')!.textContent!) as { id: string; title: string; href: string }[]);
+   if (!next) return;
+   start.href = next.href;
+   start.textContent = `Continue: ${next.title}`;
+  }
+  addEventListener('pageshow', showContinue);
+  showContinue();
+ </script>
 </Base>

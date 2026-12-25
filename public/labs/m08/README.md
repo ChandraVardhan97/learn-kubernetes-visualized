@@ -1,4 +1,4 @@
-# Restore one client path through a NetworkPolicy
+# Let one client back in
 
 Troubleshooting challenge
 
@@ -111,6 +111,12 @@ Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, an
      test "$result" = HTTP_OK
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

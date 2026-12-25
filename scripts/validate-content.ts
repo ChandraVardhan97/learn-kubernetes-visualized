@@ -30,13 +30,13 @@ for(const {data:d,text,file} of lessons){
  if(lessonIds.has(d.lessonId))errors.push(`Duplicate lesson ID: ${d.lessonId}`);lessonIds.add(d.lessonId);
  if(!modules.some(m=>m.id===d.module&&m.level===d.level))errors.push(`${file}: invalid module/level`);
  if(d.lessonId!==`${d.module}-l0${d.order}`)errors.push(`${file}: stable lesson ID does not match module/order`);
- if(d.lab!==d.module)errors.push(`${file}: incorrect module lab reference`);
+ if(d.lab!==d.module&&!labPages.some(page=>page.id===d.lab&&page.module.id===d.module))errors.push(`${file}: incorrect module lab reference`);
  if(!d.objectives?.length||!d.sources?.length||!d.concepts?.length||!d.reviewed||!d.kubernetesVersion)errors.push(`${file}: lesson contract incomplete`);
  for(const c of d.concepts??[]){if(conceptIds.has(c.id))errors.push(`Duplicate concept ID: ${c.id}`);conceptIds.add(c.id);if(!sceneIds.has(c.scene))errors.push(`${file}: missing scene ${c.scene}`);if(!text.includes(`id="${c.scene}"`))errors.push(`${file}: scene ${c.scene} is not embedded`);}
  if(/\b(lorem ipsum|TODO|coming soon|TBD)\b/i.test(text))errors.push(`${file}: placeholder content`);
  if(!/## .*?(mental|model|understand)/i.test(text))errors.push(`${file}: mental-model section missing`);
  if(!text.includes('<details>')||!text.includes('```'))errors.push(`${file}: prediction question or code example missing`);
- if(!labPages.some(page=>page.lab.id===d.lab&&text.includes(`/labs/${page.id}/`)))errors.push(`${file}: lab reference missing`);
+ if(!labPages.some(page=>page.module.id===d.module&&text.includes(`/labs/${page.id}/`)))errors.push(`${file}: lab reference missing`);
 }
 for(const {data:d} of lessons)for(const prereq of d.prerequisites??[])if(!lessonIds.has(prereq))errors.push(`${d.lessonId}: unknown prerequisite ${prereq}`);
 const visiting=new Set<string>(),visited=new Set<string>();

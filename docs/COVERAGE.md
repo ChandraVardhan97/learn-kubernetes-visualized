@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 60 lessons, 195 concepts, 121 scenes.
+Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 
 ## m01: Before the cluster
 
@@ -296,3 +296,25 @@ Generated from the validated curriculum: 60 lessons, 195 concepts, 121 scenes.
 | m20-l02: Capstone: recover stateful data | Restore bytes, then prove a new Pod sees them | m20-l02-stateful-restore |
 | m20-l03: Capstone: GitOps and an operator | GitOps owns intention; operator owns implementation | m20-l03-platform-ownership |
 | m20-l03: Capstone: GitOps and an operator | Repeat, repair, then collect owned children | m20-l03-platform-recovery |
+
+## m21: Running models on Kubernetes
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m21-l01: How a Pod gets a GPU | Allocating a device to a Pod | m21-l01-claim |
+| m21-l01: How a Pod gets a GPU | Device plugins and device claims | m21-l01-ways |
+| m21-l02: Why model requests break ordinary load balancing | Uneven requests and queues | m21-l02-queue |
+| m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
+| m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
+| m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
+
+## m22: Secure and repair the cluster
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m22-l01: Join a node and repair a stopped kubelet | Joining a node | m22-l01-join |
+| m22-l01: Join a node and repair a stopped kubelet | A node that stops reporting | m22-l01-notready |
+| m22-l02: Audit logs and spotting unusual activity | What an audit event holds | m22-l02-record |
+| m22-l02: Audit logs and spotting unusual activity | Audit levels and rule order | m22-l02-levels |
+| m22-l03: Build, scan, and sign a small image | Multi-stage builds and scanning | m22-l03-build |
+| m22-l03: Build, scan, and sign a small image | Signing and verifying an image | m22-l03-sign |

@@ -3,20 +3,23 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ProgressManager from '../components/ProgressManager';
 import { levelNames, levels, modules } from '../data/modules';
-import { labHref } from '../data/lab-guides';
-import { getLessons, lessonHref } from '../lib/content';
+import { labHref, labPages } from '../data/lab-guides';
+import { puzzles } from '../data/puzzles';
+import { getLessons, isCoreLesson, lessonHref } from '../lib/content';
 import '../styles/reference-pages.css';
 
 const lessons = await getLessons();
+const core = lessons.filter(isCoreLesson);
 const descriptions = {
   foundations: 'Start with the basics. Build an application, trace its traffic, and learn how the cluster keeps its promises.',
   intermediate: 'Turn a running application into a reliable system. Work through scheduling, networking, data, trust, diagnosis, and delivery.',
   advanced: 'Study the machinery beneath the API, then use it to design resilient control planes and extensible platforms.',
+  further: 'Extra topics for after the course, or whenever you need them. They do not count towards your progress.',
 };
 ---
-<Base title="Learning path" description="60 visual Kubernetes lessons in order, from containers to operating the control plane."><div class="page-pad">
- <header class="page-header"><h1>The whole system, one idea at a time</h1><p>{lessons.length} lessons in order, from foundations to running a control plane. Follow the sequence, or go straight to the question you are working on.</p></header>
- <ProgressManager lessons={lessons.map(l => ({ id: l.data.lessonId, title: l.data.title, href: lessonHref(l) }))} client:load />
+<Base title="Learning path" description={`${core.length} visual Kubernetes lessons in order, from containers to operating the control plane.`} share="lessons"><div class="page-pad">
+ <header class="page-header"><h1>The whole system, one idea at a time</h1><p>{core.length} lessons in order, from foundations to running a control plane. Follow the sequence, or go straight to the question you are working on. Each lesson ends with three questions, and the <a href="/review/">Review page</a> brings them back later.</p></header>
+ <ProgressManager lessons={lessons.map(l => ({ id: l.data.lessonId, title: l.data.title, href: lessonHref(l), core: isCoreLesson(l) }))} labs={labPages.map(page => page.id)} puzzles={puzzles.map(puzzle => puzzle.id)} client:load />
  <nav class="level-tabs" aria-label="Curriculum levels">{levels.map(level => <a href={`#${level}`}>{levelNames[level]} <span>{lessons.filter(l => l.data.level === level).length}</span></a>)}</nav>
 
  {levels.map(level => (

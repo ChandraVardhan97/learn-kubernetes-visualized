@@ -1,7 +1,10 @@
 import {test,expect,type Locator} from '@playwright/test';
+import { labPages } from '../../src/data/lab-guides';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import {parse} from 'yaml';
+
+const toFix = labPages.filter(page => page.exercise.kind === 'challenge').length;
 
 // Hydration recovery can hide errors while later clicks still appear to work.
 const browserErrors=new WeakMap<object,string[]>();
@@ -43,7 +46,7 @@ test('parallel lesson tabs preserve completion and bookmarks',async({page,contex
  await page.getByRole('button',{name:'Mark complete',exact:true}).click();
  await second.getByRole('button',{name:'Bookmark lesson',exact:true}).click();
  await page.goto('/curriculum/');
- await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons completed');
+ await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons');
  await expect(page.locator('[data-lesson][data-done]')).toHaveCount(1);
  await expect(page.locator('[data-lesson=m01-l01]')).toContainText('(completed)');
  await expect(page.locator('.bookmark-list li')).toHaveCount(1);
@@ -85,18 +88,37 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
  expect(parse(await experiment.locator('pre code').innerText()).spec.containers[0].resources.requests.cpu).toBe('2');
  await expect(experiment.locator('.scene-narration')).toContainText('Keep the Pod Pending');
  await page.goto('/curriculum/');
- await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons completed');
+ await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons');
  await expect(page.locator('.bookmark-list li')).toHaveCount(3);
- await page.reload();await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons completed');
+ await page.reload();await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons');
  const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export progress'}).click();
  const download=await exported;const exportPath=await download.path();expect(exportPath).toBeTruthy();
  await page.locator('input[type=file]').setInputFiles(exportPath!);
  await expect(page.getByRole('status')).toContainText('Progress imported and merged');
- await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons completed');
+ await expect(page.locator('.progress-panel')).toContainText('3 of 60 lessons');
  const before=await page.evaluate(()=>localStorage.getItem('kubernetes-visualized:progress:v1'));
  await page.locator('input[type=file]').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{not valid')});
  await expect(page.getByRole('status')).toContainText(/JSON|valid|Unexpected|property/i);
  expect(await page.evaluate(()=>localStorage.getItem('kubernetes-visualized:progress:v1'))).toBe(before);
+});
+
+test('an opened lesson is remembered, continues, and exports with finished labs',async({page})=>{
+ await page.goto('/learn/foundations/m02-l02/');
+ await expect(page.locator('.lesson-setup a')).toHaveAttribute('href','/labs/#setup');
+ await page.goto('/');
+ await expect(page.getByRole('link',{name:'Continue: Desired state and reconciliation'})).toHaveAttribute('href','/learn/foundations/m02-l02/');
+ await page.goto('/learn/foundations/m02-l02/');
+ const complete=page.getByRole('button',{name:'Mark complete',exact:true});await complete.scrollIntoViewIfNeeded();await complete.click();
+ await page.goto('/labs/m06/#verify');await page.locator('[data-lab-done]').evaluate((button:HTMLElement)=>button.click());
+ await page.goto('/curriculum/');
+ await expect(page.getByRole('link',{name:'Continue: From kubectl to a running Pod'})).toBeVisible();
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
+ const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export progress'}).click();const file=await (await exported).path();
+ await page.evaluate(()=>localStorage.clear());await page.reload();
+ await expect(page.locator('.progress-panel')).toContainText(`0 of ${labPages.length} labs`);
+ await page.locator('input[type=file]').setInputFiles(file!);
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
+ await expect(page.locator('.progress-panel')).toContainText('1 of 60 lessons');
 });
 
 test('search finds rendered lesson text and direct anchors resolve',async({page})=>{
@@ -109,10 +131,10 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
  await expect(page).toHaveURL(/#scene-/);
  const hash=new URL(page.url()).hash;expect(hash).toMatch(/^#scene-/);await expect(page.locator(hash)).toBeVisible();
  await page.goto('/labs/');
- await expect(page.locator('.lab-row:visible')).toHaveCount(27);
- await page.getByRole('button',{name:'Something to fix 10',exact:true}).click();
- await expect(page.locator('.lab-row:visible')).toHaveCount(10);
- await page.getByRole('button',{name:'All labs 27',exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(labPages.length);
+ await page.getByRole('button',{name:`Something to fix ${toFix}`,exact:true}).click();
+ await expect(page.locator('.lab-row:visible')).toHaveCount(toFix);
+ await page.getByRole('button',{name:`All labs ${labPages.length}`,exact:true}).click();
  await page.getByRole('searchbox',{name:'Find a lab'}).fill('snapshot');
  await expect(page.locator('.lab-row:visible')).toHaveCount(2);
  await expect(page.locator('#m18')).toBeVisible();
@@ -125,9 +147,9 @@ test('search finds rendered lesson text and direct anchors resolve',async({page}
 test('old lab links open the right page and the bundle still downloads', async ({page}) => {
  await page.setViewportSize({width: 390, height: 900});
  for (const [old, current, title] of [
-  ['m06', 'm06', 'Restore HTTP to a Service with no backends'],
+  ['m06', 'm06', 'Find out why every request fails'],
   ['m18-offline-restore', 'm18-offline-restore', 'Restore the snapshot into a new cluster'],
-  ['m20', 'm20-stateless', 'Recover a stateless request path'],
+  ['m20', 'm20-stateless', 'Bring a web app back from an outage'],
   ['m20-stateful', 'm20-stateful', 'Restore a deleted file and replace its Pod'],
   ['p04', 'p04', 'Grant a ServiceAccount one cross-namespace read'],
  ]) {

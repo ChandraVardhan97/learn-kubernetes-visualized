@@ -1,6 +1,6 @@
 # Kubernetes, Visualized — local lab bundle
 
-This bundle contains 20 module labs, three capstones in m20, a separate offline restore exercise in m18, four optional practice challenges, and kind.yaml. All resources target the disposable kind-kv-lab context and kv-lab namespace. Use Docker, kind v0.33.0, kubectl v1.37.x and Python 3. Scripts fail closed if the named cluster/context identity does not match. Open each exercise README for the objective, starting state, commands, solution, verification and cleanup.
+This bundle contains 20 module labs, three capstones in m20, a separate offline restore exercise in m18, six optional practice challenges, four labs for Going further (m21 and m22), and kind.yaml. All resources target the disposable kind-kv-lab context and kv-lab namespace. Use Docker, kind v0.33.0, kubectl v1.37.x and Python 3. Scripts fail closed if the named cluster/context identity does not match. Open each exercise README for the objective, starting state, commands, solution, verification and cleanup.
 
 ## Prepare your machine
 

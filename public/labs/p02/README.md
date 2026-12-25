@@ -1,4 +1,4 @@
-# Place a Pod on a tainted worker
+# Get a waiting Pod onto its reserved worker
 
 Troubleshooting challenge
 
@@ -67,6 +67,12 @@ The starter taints kv-lab-worker with labs.kv.example/p02=reserved:NoSchedule. P
      test "$(kubectl --context kind-kv-lab -n kv-lab get pod p02 -o jsonpath='{.spec.nodeName}')" = kv-lab-worker
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

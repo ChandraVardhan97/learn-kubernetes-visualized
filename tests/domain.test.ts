@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reconcile, schedule, endpoints, authorize, bindVolume, operatorPlan } from '../src/lib/simulations';
-import { importProgress, emptyProgress } from '../src/lib/progress';
+import { importProgress, emptyProgress, nextLesson } from '../src/lib/progress';
+import { parseHistory } from '../src/lib/history-file';
 
 describe('Kubernetes teaching invariants', () => {
  it('replaces a deleted Pod with a new identity owned by its ReplicaSet', () => {
@@ -50,5 +51,20 @@ describe('progress imports protect existing learning history', () => {
  it('merges known IDs and discards unknown IDs', () => {
    const text=JSON.stringify({...emptyProgress(),completed:['m01-l02','unknown'],bookmarks:['m01-l01']});
    expect(importProgress(text,{...emptyProgress(),completed:['m01-l01']},['m01-l01','m01-l02']).completed).toEqual(['m01-l01','m01-l02']);
+ });
+ it('continues the open lesson first, then the next unfinished one, and stops at the end', () => {
+   const lessons=['a','b','c'].map(id=>({id}));
+   const at=(lastLesson:string|undefined,...completed:string[])=>nextLesson({...emptyProgress(),completed,lastLesson},lessons)?.id;
+   expect(at(undefined)).toBeUndefined();
+   expect(at('b')).toBe('b');
+   expect(at('b','b')).toBe('c');
+   expect(at('c','c','b')).toBe('a');
+   expect(at('c','a','b','c')).toBeUndefined();
+ });
+ it('reads the combined file, the older lesson-only file, and nothing else', () => {
+   const lessons={...emptyProgress(),completed:['m01-l01']};
+   expect(parseHistory(JSON.stringify({version:2,lessons,labs:['m06']})).labs).toEqual(['m06']);
+   expect(parseHistory(JSON.stringify(lessons))).toEqual({version:2,lessons,labs:[],puzzles:[],quiz:{}});
+   for (const bad of ['null','{"version":2}','{"version":2,"lessons":{"version":1,"completed":[],"bookmarks":[]},"labs":"m06"}','{"version":3}']) expect(() => parseHistory(bad)).toThrow();
  });
 });

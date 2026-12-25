@@ -87,6 +87,12 @@ Pod m04 uses a ConfigMap and a Secret. Its init container prepares a file, then 
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

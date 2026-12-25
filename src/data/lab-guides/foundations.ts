@@ -5,14 +5,15 @@ import {
 
 type Focus = 'client' | 'service' | 'pods';
 /** Shared by the labs where a Service has lost its Pods. */
-export function servicePath(name: string, working: boolean, client: string, focus?: Focus, wrong = 'no-match') {
+export function servicePath(name: string, working: boolean, client: string, focus?: Focus, wrong = '') {
+  // An empty label keeps the drawing from giving the answer away.
   const state = (part: Focus) => focus === part ? 'active' as const : 'idle' as const;
   const route = working ? works : blocked;
   return picture([
     pod('client', 'Client Pod', client, state('client')),
-    service('service', `Service ${name}`, `Looks for app=${working ? name : wrong}`, working ? state('service') : 'warning'),
-    pod('web-1', 'web Pod', `Ready, app=${name}`, state('pods')),
-    pod('web-2', 'web Pod', `Ready, app=${name}`, state('pods')),
+    service('service', `Service ${name}`, working || wrong ? `Looks for app=${working ? name : wrong}` : 'Port 80', working ? state('service') : wrong ? 'warning' : 'idle'),
+    pod('web-1', 'web Pod', working || wrong ? `Ready, app=${name}` : 'Ready', state('pods')),
+    pod('web-2', 'web Pod', working || wrong ? `Ready, app=${name}` : 'Ready', state('pods')),
   ], works('client', 'service', `http://${name}`), route('service', 'web-1'), route('service', 'web-2'));
 }
 
@@ -199,7 +200,7 @@ export const foundationGuides: LabGuides = {
       {
         id: 'start', name: 'Start', title: 'Break it on purpose', steps: setup,
         look: 'Starting state verified: the selector matches no ready endpoints and new HTTP fails.',
-        picture: servicePath('m06', false, 'Request fails'), caption: 'Everything is running, but the Service has lost its Pods.',
+        picture: servicePath('m06', false, 'Request fails'), caption: 'Everything is running, and still no request gets through.',
       },
       {
         id: 'pods', name: 'Pods', title: 'Check the Pods first', steps: diagnose(0), look: 'READY 1/1 and app=m06 on both Pods',
@@ -208,17 +209,17 @@ export const foundationGuides: LabGuides = {
       },
       {
         id: 'service', name: 'Service', title: 'What is the Service looking for?', steps: diagnose(1), look: '{"app":"no-match"}',
-        picture: servicePath('m06', false, 'Request fails', 'service'),
+        picture: servicePath('m06', false, 'Request fails', 'service', 'no-match'),
         caption: 'The Service wants app=no-match. No Pod has that label, so there is nowhere to send traffic.',
       },
       {
         id: 'request', name: 'Request', title: 'Send a request', steps: diagnose(2), look: 'HTTP_FAILED',
-        picture: servicePath('m06', false, 'HTTP_FAILED', 'client'),
+        picture: servicePath('m06', false, 'HTTP_FAILED', 'client', 'no-match'),
         caption: 'DNS finds the Service. The request gets that far and stops.',
       },
       {
         id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(0), look: 'service/m06 patched',
-        picture: servicePath('m06', false, 'Request fails'),
+        picture: servicePath('m06', false, 'Request fails', undefined, 'no-match'),
         caption: 'The Service wants app=no-match. The Pods say app=m06. What would you change?',
         answer: {
           hint: 'Try it yourself first. Compare what the Service is looking for with the label on the Pods.',

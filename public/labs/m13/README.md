@@ -65,6 +65,12 @@ The local Kustomization declares two replicas and generates a ConfigMap. Applyin
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

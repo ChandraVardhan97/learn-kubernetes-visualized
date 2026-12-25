@@ -1,4 +1,4 @@
-import { cleanup, docs, shell as s, start, step, type Exercise } from './lab-format';
+import { check, cleanup, docs, shell as s, start, step, type Exercise } from './lab-format';
 
 export const advancedLabs: Exercise[] = [
   {
@@ -80,6 +80,10 @@ export const advancedLabs: Exercise[] = [
     diagnose: [s('Read the field managers and compare declared versus live state. The kubectl diff exit code 1 means there is a difference.', '@k get configmap m19 -o yaml --show-managed-fields\nstatus=0\n@k diff -f resources.yaml || status=$?\ntest "$status" -eq 1')],
     solution: [s('After confirming the declaration is authoritative for this lab, apply it as kv-gitops with an explicit ownership takeover. This local exercise models one reconciliation step.', '@k apply --server-side --field-manager=kv-gitops --force-conflicts -f resources.yaml')],
     verify: [s('Check the restored field and inspect the resulting owner.', "test \"$(@k get configmap m19 -o jsonpath='{.data.release}')\" = git-declared\n@k get configmap m19 -o yaml --show-managed-fields")],
+    checks: [
+      check('The value matches the file again', `test "$(@k get configmap m19 -o jsonpath='{.data.release}')" = git-declared`, 'Compare the live object with resources.yaml: kubectl diff shows the difference.'),
+      check('kv-gitops owns the value', `@k get configmap m19 -o yaml --show-managed-fields | grep -q 'manager: kv-gitops'`, 'Apply the file as the field manager kv-gitops, not with a plain patch.'),
+    ],
     cleanup, sources: [docs('Server-Side Apply and conflicts', 'reference/using-api/server-side-apply')],
   },
 ];

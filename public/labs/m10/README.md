@@ -70,6 +70,12 @@ The runner creates one StatefulSet replica, a DaemonSet, a short-lived Job, a su
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

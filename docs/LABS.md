@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog includes 20 module labs, three cumulative capstones within m20, offline restore within m18, and four optional practice challenges. The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog includes 20 module labs, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -47,7 +47,7 @@ Before deploying a changed lab bundle, use an Apple Silicon Mac and a fresh Wind
 
 1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m02 commands on the page, then clean up its resources and cluster.
 2. From the candidate's source checkout with its locked Node dependencies installed, run `bash scripts/run-labs.sh all /absolute/path/to/downloaded/kv-labs.zip`. Use Bash inside Ubuntu on Windows and keep the ZIP on the Ubuntu filesystem.
-3. Require all 27 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
+3. Require all 33 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
 
 Use smoke for a representative subset, all for the complete catalog, or pass an exercise ID such as m20-stateful or p02. Running m18 selects snapshot capture. Selecting m18-offline-restore also captures its prerequisite snapshot. The static validator checks the instructions, ZIP parity, namespaces, and Bash, Python and YAML syntax. With kubeconform on PATH, it checks compatible standard manifests against Kubernetes 1.37 schemas.
 
@@ -119,3 +119,7 @@ bash m18/cleanup-recovery.sh
 Do not substitute a production cluster name into these destructive commands. The scripts' fixed names are an intentional scope boundary.
 
 All common lab runners, the standalone WebApp operator and offline recovery now fail before cluster actions unless the invoked client is kubectl v1.37.x, matching the pinned server minor version. In this checkout, place the checksum-verified runtime first with `export PATH="$PWD/.runtime/bin:$PATH"` from the repository root. Downloaded bundles require the documented client installation on PATH.
+
+## Run them on GitHub
+
+The workflow **Run the labs on a real cluster** does the same on a GitHub runner, for one lab or for all of them. It starts by itself when a pull request changes a lab. For broken labs it also proves that `check.sh` fails before the repair and passes after it.

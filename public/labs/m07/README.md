@@ -66,6 +66,12 @@ m07-allowed can schedule, while m07-pending requests a node label absent from th
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

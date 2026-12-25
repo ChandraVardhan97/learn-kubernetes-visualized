@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { labPages } from '../../src/data/lab-guides';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
 import AxeBuilder from '@axe-core/playwright';
+
+const lessons = 'src/content/lessons';
+const concepts = readdirSync(lessons, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.mdx'))
+  .reduce((sum, file) => sum + parse(readFileSync(join(lessons, file), 'utf8').split('---\n')[1]).concepts.length, 0);
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21aa'];
 
@@ -17,6 +25,8 @@ test('a lab page walks through each step and keeps the fix closed until asked', 
   const fix = page.locator('#fix');
   const command = fix.locator('pre code');
   await expect(command).toBeHidden();
+  await expect(fix.getByText('What would you change?')).toBeHidden();
+  await fix.getByText('Show the problem again', { exact: true }).click();
   await expect(fix.getByText('What would you change?')).toBeVisible();
   await fix.getByText('Show me the fix', { exact: true }).click();
   await expect(command).toBeVisible();
@@ -100,12 +110,12 @@ test('a missing page offers ways back and concepts can be filtered', async ({ pa
   expect((await page.goto('/no-such-page/'))!.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'This path has no endpoint.' })).toBeVisible();
   await page.getByRole('link', { name: 'Find a concept', exact: true }).click();
-  await expect(page.locator('.concept-row:visible')).toHaveCount(195);
+  await expect(page.locator('.concept-row:visible')).toHaveCount(concepts);
   const filter = page.getByRole('searchbox', { name: 'Filter concepts' });
   await filter.fill('quorum');
   const shown = await page.locator('.concept-row:visible').count();
   expect(shown).toBeGreaterThan(0);
-  await expect(page.locator('#concept-results')).toHaveText(`${shown} of 195 shown`);
+  await expect(page.locator('#concept-results')).toHaveText(`${shown} of ${concepts} shown`);
   await expect(page.locator('.concept-group:visible').first()).toBeVisible();
   await filter.fill('unmatched-fixture-query');
   await expect(page.locator('.concept-group:visible')).toHaveCount(0);
@@ -133,8 +143,8 @@ test('finished labs are remembered on the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Mark this lab as done' }).click();
   await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Choose another lab' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Done: Place a Pod on a tainted worker' })).toBeChecked();
-  await expect(page.locator('#lab-results')).toHaveText('1 of 27 done');
+  await expect(page.getByRole('checkbox', { name: 'Done: Get a waiting Pod onto its reserved worker' })).toBeChecked();
+  await expect(page.locator('#lab-results')).toHaveText(`1 of ${labPages.length} done`);
 });
 
 test('every lab page works at phone width and has no broken steps', async ({ page }) => {
@@ -142,7 +152,7 @@ test('every lab page works at phone width and has no broken steps', async ({ pag
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/labs/');
   const paths = await page.locator('.lab-row h3 a').evaluateAll(links => links.map(link => link.getAttribute('href')!));
-  expect(paths).toHaveLength(27);
+  expect(paths).toHaveLength(labPages.length);
   for (const path of paths) {
     await page.goto(path);
     const names = await page.locator('.lab-steps-nav a').allTextContents();
@@ -150,6 +160,8 @@ test('every lab page works at phone width and has no broken steps', async ({ pag
     for (const name of names) {
       await page.getByRole('navigation', { name: 'Lab steps' }).getByRole('link', { name, exact: true }).click();
       await expect(page.locator('.lab-step:visible')).toHaveCount(1);
+      const finding = page.locator('.lab-step:visible .lab-finding > summary');
+      if (await finding.count()) await finding.click();
       await expect(page.locator('.lab-step:visible svg.cluster-picture-svg:visible')).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} ${name}`).toBeLessThanOrEqual(390);
     }

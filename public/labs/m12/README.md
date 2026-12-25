@@ -16,7 +16,7 @@ Use logs and Service evidence to identify two independent failures, then restore
 
 **Initial state**
 
-m12-crash exits because required config is missing. Deployment m12 is healthy, but Service m12 uses a selector that matches none of its Pods.
+Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service m12 fail.
 
 **Expected results**
 
@@ -111,6 +111,12 @@ m12-crash exits because required config is missing. Deployment m12 is healthy, b
      kubectl --context kind-kv-lab -n kv-lab get pod m12-crash
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

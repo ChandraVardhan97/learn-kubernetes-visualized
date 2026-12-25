@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import ClusterPicture from '../../components/ClusterPicture';
 import CodeBlock from '../../components/CodeBlock.astro';
 import Icon from '../../components/Icon.astro';
+import { checkable, checkCommand } from '../../data/labs';
 import { labRequirements } from '../../data/lab-format';
 import { labPages, readableCommand } from '../../data/lab-guides';
 import { setup } from '../../data/lab-guides/format';
@@ -13,8 +14,10 @@ export function getStaticPaths() {
   return labPages.map(page => ({ params: { id: page.id }, props: { page } }));
 }
 const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
+/** Pictures after the fix show the repaired lab, so they give nothing away. */
+const solved = (index: number) => guide.steps.slice(0, index).some(step => step.answer);
 ---
-<Base title={exercise.title} description={exercise.objective}>
+<Base title={exercise.title} description={exercise.objective} share={`lab-${id}`}>
  <article class="page-pad lab-page" data-pagefind-body>
   <a class="lab-back" href="/labs/">All labs</a>
   <header class="lab-page-header">
@@ -24,6 +27,8 @@ const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
     <p class="lab-before">First time here? <a href="/labs/#setup">Set up your practice cluster</a>, then open the <code>{lab.id}</code> folder in your terminal.</p>
    </div>
   </header>
+
+  <p class="lab-checked" role="status" hidden><strong>Checked on your machine.</strong> This lab is marked as done. Remember to clean up.</p>
 
   {siblings.length > 0 && <nav class="lab-siblings" aria-label="Labs in this set">{siblings.map((sibling, index) => <a href={`/labs/${sibling.id}/`} aria-current={sibling.id === id ? 'page' : undefined}>Part {index + 1}: {sibling.title}</a>)}</nav>}
 
@@ -57,9 +62,18 @@ const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
             : work;
         })()}
         {step.note && <p class="lab-note">{step.note}</p>}
+        {!next && checkable(exercise) && (
+         <div class="lab-check">
+          <h3>Let the lab check your work</h3>
+          <p>Run this before you clean up. It says what is still missing, and prints a link that ticks the lab off here.</p>
+          <CodeBlock><code>{checkCommand(lab, exercise)}</code></CodeBlock>
+         </div>
+        )}
        </div>
        <figure class="lab-picture">
-        <div class="lab-picture-before"><ClusterPicture frames={[step.picture]} step={0} only="down" /><figcaption>{step.caption}</figcaption></div>
+        {exercise.kind === 'challenge' && index > 0 && (step.answer || !solved(index))
+          ? <details class="lab-picture-before lab-finding"><summary>{step.answer ? 'Show the problem again' : 'Show what this tells you'}</summary><ClusterPicture frames={[step.picture]} step={0} only="down" /><figcaption>{step.caption}</figcaption></details>
+          : <div class="lab-picture-before"><ClusterPicture frames={[step.picture]} step={0} only="down" /><figcaption>{step.caption}</figcaption></div>}
         {step.answer && <div class="lab-picture-after"><ClusterPicture frames={[step.answer.picture]} step={0} only="down" /><figcaption>{step.answer.caption}</figcaption></div>}
        </figure>
        <div class="lab-step-move">
@@ -92,13 +106,13 @@ const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
     <h2>Read more</h2>
     <ul>
      <li><a href={`/curriculum/#${module.id}`}>Lessons: {module.title}</a></li>
-     {exercise.sources.map(source => <li><a href={source.url}>Kubernetes docs: {source.title}</a></li>)}
+     {exercise.sources.map(source => <li><a href={source.url}>{source.url.startsWith('https://kubernetes.io/') && 'Kubernetes docs: '}{source.title}</a></li>)}
     </ul>
    </section>
   </div>
  </article>
  <script>
-  import { finishedLabs, markLab } from '../../lib/lab-progress';
+  import { finishedLabs } from '../../lib/saved-set';
 
   const done = document.querySelector<HTMLButtonElement>('[data-lab-done]')!;
   function showDone(finished: boolean) {
@@ -107,10 +121,16 @@ const { id, lab, exercise, guide, module, siblings } = Astro.props.page;
   }
   done.addEventListener('click', () => {
    const finished = done.getAttribute('aria-pressed') !== 'true';
-   if (markLab(done.dataset.labDone!, finished)) showDone(finished);
+   if (finishedLabs.mark(done.dataset.labDone!, finished)) showDone(finished);
    else done.textContent = 'Your browser could not save this';
   });
-  showDone(finishedLabs().has(done.dataset.labDone!));
+  // check.sh prints a link that ends in #checked once everything in the lab works.
+  if (location.hash === '#checked') {
+   finishedLabs.mark(done.dataset.labDone!, true);
+   history.replaceState(null, '', `#${[...document.querySelectorAll('.lab-step')].at(-1)!.id}`);
+   document.querySelector<HTMLElement>('.lab-checked')!.hidden = false;
+  }
+  showDone(finishedLabs.read().has(done.dataset.labDone!));
 
   // Without this script every step is simply shown in order.
   const steps = [...document.querySelectorAll<HTMLElement>('.lab-step')];

@@ -82,6 +82,12 @@ The source kind cluster is running and the starter directory contains resources.
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh m18
+```
+
 ### Clean up
 
 1. Remove the marker when done with capture. The private snapshot remains available for the restore exercise.
@@ -173,6 +179,12 @@ The source API is healthy and kv-lab.db is present. No recovery cluster exists.
      kubectl --context kind-kv-lab get --raw=/readyz
    )
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh m18-offline-restore
+```
 
 ### Clean up
 

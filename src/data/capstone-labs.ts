@@ -1,17 +1,18 @@
-import { cleanup, docs, shell as s, start, step, waitForHttp, type Exercise } from './lab-format';
+import { answers, check, cleanup, docs, readyPods, shell as s, start, step, waitForHttp, type Exercise } from './lab-format';
 
 export const capstoneLabs: Exercise[] = [
   {
-    id: 'm20-stateless', title: 'Recover a stateless request path',
+    id: 'm20-stateless', title: 'Bring a web app back from an outage',
     kind: 'challenge',
     objective: 'Prove that an outage is in Service routing and restore the original client path.',
     requirements: ['Work in m20. Preserve the Deployment and client as you repair Service m20-web.'],
-    initial: 'Deployment m20-web has two available replicas, but Service m20-web selects app=broken-selector. A client is ready to probe the Service.',
+    initial: 'Deployment m20-web has two available replicas, but requests to Service m20-web fail. A client is ready to probe the Service.',
     expected: ['The Service selector matches the existing workloads and has usable backends.', 'm20-client can download the nginx response from the original Service name.'],
     setup: [start, s('Create the broken request path and wait for the healthy workload and its client.', '@k apply -f stateless.yaml\n@k rollout status deployment/m20-web --timeout=180s\n@k wait --for=condition=Ready pod/m20-client --timeout=180s')],
     diagnose: [s('Compare Pod labels and Service configuration, then prove a failed request from the original client.', '@k get pods -l app=m20-web --show-labels\n@k get service m20-web -o yaml\n@k get endpointslices -l kubernetes.io/service-name=m20-web\n' + waitForHttp('m20-client', 'http://m20-web', 'HTTP_FAILED'))],
     solution: [s('Keep the Deployment in place and repair the Service selector.', "@k patch service m20-web --type merge -p '{\"spec\":{\"selector\":{\"app\":\"m20-web\"}}}'")],
     verify: [s('Confirm the Deployment remains available and require a successful client request.', '@k rollout status deployment/m20-web --timeout=90s\n' + waitForHttp('m20-client', 'http://m20-web', 'HTTP_OK'))],
+    checks: [readyPods('m20-web', 2), answers('m20-client', 'http://m20-web')],
     cleanup, sources: [docs('Debug Services', 'tasks/debug/debug-application/debug-service')],
   },
   {
@@ -28,6 +29,7 @@ export const capstoneLabs: Exercise[] = [
       step('Replace only the consuming Pod. It mounts the original PVC when it becomes Ready.', 'bash capstone-stateful.sh replace'),
     ],
     verify: [step('Read the replacement Pod and compare byte counts and SHA-256 against the private backup.', 'bash capstone-stateful.sh verify')],
+    checks: [check('The restored file is on the volume, in the new Pod', 'bash capstone-stateful.sh verify', 'Copy the backup into /data/orders.csv, then replace the Pod and look again.')],
     cleanup: [step('Remove lab workloads and the teaching PVC. Retain the private backup only if you need it.', 'bash cleanup.sh')],
     sources: [docs('Persistent Volumes', 'concepts/storage/persistent-volumes'), docs('kubectl cp', 'reference/kubectl/generated/kubectl_cp')],
   },

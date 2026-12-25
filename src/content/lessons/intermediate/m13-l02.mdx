@@ -54,11 +54,15 @@
     {
       "title": "Node autoscaling",
       "url": "https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/"
+    },
+    {
+      "title": "Scaling to and from zero",
+      "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#scaling-to-and-from-zero"
     }
   ],
   "lab": "m13",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-25",
+  "kubernetesVersion": "1.38"
 }
 ---
 
@@ -102,6 +106,8 @@ spec:
 
 <Scene id="m13-l02-hpa-loop" />
 
+With `minReplicas: 0` an HPA can also remove the last Pod when there is nothing to do. That needs a metric that exists without any Pods, such as the length of a queue. CPU will not do, because no Pods means no CPU to measure. The API server refuses a minimum of zero if CPU and memory are the only metrics. This is on by default since Kubernetes 1.37 and still beta. [Autoscaling mechanics](/learn/advanced/m17-l02/) looks at how it wakes up again.
+
 Open **Inspect the scale-down decision** to see why the HPA can keep six replicas after CPU usage falls. The current sample produces a lower recommendation, but the controller considers the highest recommendation still inside the scale-down stabilization window.
 
 ## <span id="practice-watch-all-checkpoints-not-just-the-desired-count" aria-hidden="true" />Follow a scale-up through readiness
@@ -135,9 +141,3 @@ An HPA reading CPU as a percentage of requests can react to VPA changes even whe
 The HPA calculated a higher desired count. The scheduler has not found eligible nodes for the remaining copies. Read the scheduling events to see whether providing capacity with the right labels and limits can unblock them.
 
 </details>
-
-## Primary documentation
-
-- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
-- [Vertical Pod Autoscaler project](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
-- [Node autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/)

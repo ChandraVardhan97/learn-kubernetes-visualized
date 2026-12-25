@@ -1,4 +1,4 @@
-# Restore HTTP to a Service with no backends
+# Find out why every request fails
 
 Troubleshooting challenge
 
@@ -16,7 +16,7 @@ Trace an HTTP failure from a client Pod to a Service selector and repair routing
 
 **Initial state**
 
-The starter creates Deployment m06, Service m06, and Pod m06-client. It first confirms HTTP works, then changes the selector to app=no-match. The web Pods stay Ready and DNS still resolves.
+The starter creates Deployment m06, Service m06, and Pod m06-client. It first confirms HTTP works, then breaks one thing. The web Pods stay Ready and DNS still resolves.
 
 **Expected results**
 
@@ -85,6 +85,12 @@ The starter creates Deployment m06, Service m06, and Pod m06-client. It first co
    ```bash
    bash verify.sh
    ```
+
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
 
 ## Clean up
 

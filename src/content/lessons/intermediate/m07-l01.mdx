@@ -40,11 +40,19 @@
     {
       "title": "Configure Quality of Service for Pods",
       "url": "https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/"
+    },
+    {
+      "title": "Resize container resources in place",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/"
+    },
+    {
+      "title": "Pod-level CPU and memory resources",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/assign-pod-level-resources/"
     }
   ],
   "lab": "m07",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-25",
+  "kubernetesVersion": "1.38"
 }
 ---
 
@@ -80,7 +88,7 @@ spec:
           memory: 128Mi   # Exceeding available limit can trigger OOM.
 ```
 
-Kubernetes assigns a **Quality of Service (QoS) class**. In the container-level model shown here, `Guaranteed` requires all containers to have positive CPU and memory requests equal to their limits for each resource. `BestEffort` applies when containers have neither CPU nor memory requests or limits, and `Burstable` covers this example because the values differ. Change the fields in the second scene and compare the class.
+Kubernetes assigns a **Quality of Service (QoS) class**. When only containers have values, as here, `Guaranteed` requires all containers to have positive CPU and memory requests equal to their limits for each resource. `BestEffort` applies when containers have neither CPU nor memory requests or limits, and `Burstable` covers this example because the values differ. Change the fields in the second scene and compare the class.
 
 <Scene id="m07-l01-qos" />
 
@@ -99,6 +107,32 @@ kubectl top pod resource-demo
 
 Follow the [resource and scheduling lab](/labs/m07/) to see how a Pod can stay pending when its request exceeds available capacity.
 
+## Change CPU and memory without replacing the Pod
+
+You used to have to replace a Pod to give it more CPU or memory. Since Kubernetes 1.35, **in-place resize** is stable. You change the requests and limits of a running Pod through its `resize` subresource, and the kubelet adjusts the container.
+
+```bash
+kubectl patch pod resource-demo --subresource resize --patch \
+  '{"spec":{"containers":[{"name":"web","resources":{"requests":{"cpu":"200m"},"limits":{"cpu":"800m"}}}]}}'
+# What the running container has now, and how often it has restarted.
+kubectl get pod resource-demo -o jsonpath='{.status.containerStatuses[0].resources}{"\n"}{.status.containerStatuses[0].restartCount}{"\n"}'
+```
+
+The new values show up in the status and the restart count stays at zero. If the node has no room at the moment, the Pod gets a `PodResizePending` condition with the reason `Deferred`, and the kubelet tries again later. A change to one Pod does not reach the Deployment that made it, so its next Pod starts with the old values.
+
+You can also give a whole Pod one budget in `spec.resources`, which its containers share. This helps when a sidecar is busy only while the app is quiet. Where both are set, the values for the Pod decide its placement and its QoS class. These **Pod-level resources** are stable since Kubernetes 1.38 and were on by default from 1.34.
+
+```yaml
+spec:
+  resources:
+    requests:
+      cpu: 200m       # One budget for all containers in the Pod.
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+```
+
 ## <span id="pitfalls-qos-is-part-of-a-larger-pressure-story" aria-hidden="true" />Distinguish a memory limit from node pressure
 
 QoS is one signal for understanding how Pods behave under pressure. Under node memory pressure, the kubelet considers whether usage exceeds requests, Pod Priority, and the amount by which usage exceeds requests. A container can also hit its own memory limit while the node has ample free memory. Use Pod events and the last container state to tell those failures apart.
@@ -112,8 +146,3 @@ QoS is one signal for understanding how Pods behave under pressure. Under node m
 The node fails the resource fit check. The scheduler accounts for requests against allocatable capacity. Moving the workload, reducing a justified request, or adding capacity can change the result.
 
 </details>
-
-## Primary documentation
-
-- [Resource management for Pods and containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
-- [Configure Quality of Service for Pods](https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/)

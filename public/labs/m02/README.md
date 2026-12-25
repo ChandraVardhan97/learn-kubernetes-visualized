@@ -88,6 +88,12 @@ The setup applies Deployment m02 with two replicas and waits for both to become 
    )
    ```
 
+Or let the lab check your work. It tells you what is still missing:
+
+```bash
+bash check.sh
+```
+
 ## Clean up
 
 1. Remove the resources created by this exercise.

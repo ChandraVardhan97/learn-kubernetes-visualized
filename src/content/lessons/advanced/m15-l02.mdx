@@ -9,10 +9,10 @@ minutes: 16
 prerequisites: ["m15-l01", "m07-l03"]
 objectives: ["Trace a Pod through scheduling queue, filters, scores, and binding.", "Distinguish an unsatisfied hard requirement from losing to a higher scoring node.", "Identify the events or status that show progress past scheduling."]
 concepts: [{"id": "m15-l02-filter-score", "title": "Feasibility precedes preference", "scene": "m15-l02-filter-score"}, {"id": "m15-l02-bind-cycle", "title": "A chosen node still needs binding", "scene": "m15-l02-bind-cycle"}]
-sources: [{"title": "Scheduling framework", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/"}, {"title": "Pod priority and preemption", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/"}, {"title": "Node assignment", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}]
+sources: [{"title": "Scheduling framework", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/"}, {"title": "Pod priority and preemption", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/"}, {"title": "Node assignment", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}, {"title": "Dynamic Resource Allocation", "url": "https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/"}]
 lab: "m15"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
 ---
 
 import Scene from '../../../components/Scene.astro';
@@ -67,6 +67,8 @@ kubectl --context kind-kv-lab -n kv-lab delete pod m15-placement
 ## <span id="pitfalls-configuration-can-encode-impossible-combinations" aria-hidden="true" />Check labels and requested devices separately
 
 A node label is useful for choosing a class of machines. It does not tell the scheduler how many devices are free. If a real Pod needs a GPU, it generally requests an advertised resource from the device integration as well as any desired node selection. More nodes without a required label, storage topology, or device can leave the same Pod pending.
+
+There are two ways to ask for a device. A **device plugin** reports a plain count to the node, and a container asks for a number, such as `nvidia.com/gpu: 1`. With **Dynamic Resource Allocation (DRA)**, stable since Kubernetes 1.34, the driver publishes each device with its details in a `ResourceSlice`. The Pod refers to a `ResourceClaim` that says what it needs, for example a GPU with at least 40 GB of memory. The scheduler then picks a node and a device that fit together, and writes the choice into the claim. If a Pod with a claim stays pending, look at the claim and the slices as well as the events.
 
 ## Check your understanding
 

@@ -1,0 +1,96 @@
+---
+lessonId: "m22-l03"
+title: "Build, scan, and sign a small image"
+description: "Leave out what your app does not need, find known problems in the rest, and make sure the cluster runs exactly what you built."
+level: "further"
+module: "m22"
+order: 3
+minutes: 15
+prerequisites: ["m01-l02", "m11-l02", "m14-l01"]
+objectives: ["Build an image that holds little more than the app.", "Decide what to do with the findings of a scan.", "Explain what a signature on an image proves, and what it does not."]
+concepts: [{"id": "m22-l03-minimal-image", "title": "Multi-stage builds and scanning", "scene": "m22-l03-build"}, {"id": "m22-l03-image-signature", "title": "Signing and verifying an image", "scene": "m22-l03-sign"}]
+sources: [{"title": "Images", "url": "https://kubernetes.io/docs/concepts/containers/images/"}, {"title": "Multi-stage builds", "url": "https://docs.docker.com/build/building/multi-stage/"}, {"title": "Distroless images", "url": "https://github.com/GoogleContainerTools/distroless"}, {"title": "Signing with cosign", "url": "https://docs.sigstore.dev/cosign/signing/overview/"}, {"title": "Verifying signatures", "url": "https://docs.sigstore.dev/cosign/verifying/verify/"}, {"title": "Verify signed Kubernetes artifacts", "url": "https://kubernetes.io/docs/tasks/administer-cluster/verify-signed-artifacts/"}]
+lab: "m22-audit"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Understand what you ship along with your app
+
+An image usually holds much more than your app. There is an operating system in it, a shell, a package manager, and sometimes the compiler. Every one of these parts can have security problems that you then have to follow and repair. An attacker who gets into the container also finds the tools ready to use.
+
+The answer is to build in one stage and ship another. The first stage has all the tools. The second starts from almost nothing and copies only the finished program.
+
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /app .
+
+# No shell and no package manager. It runs as a normal user, not as root.
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+
+This works best for programs that compile into one file. For Python, Java or Node.js, choose a small base image with just the runtime, and install your packages in the build stage.
+
+<Scene id="m22-l03-build" />
+
+There is a price: without a shell, `kubectl exec` cannot open one. Use `kubectl debug` instead, which adds a temporary container with tools to the running Pod.
+
+```bash
+kubectl debug -it <pod> --image=busybox:1.37.0 --target=<container>
+```
+
+## Scan it, and decide what the findings mean
+
+A scanner such as Trivy or Grype lists the packages in an image and compares them with databases of known problems.
+
+```bash
+trivy image --severity HIGH,CRITICAL --ignore-unfixed registry.example.com/shop/api:1.4
+```
+
+Do not try to reach zero findings at any price. Ask three questions about each one. Is there a fixed version? Does your app use the part that has the problem? Can someone from outside reach it? If there is a fix, rebuild the image with it. That is usually less work than arguing about the finding.
+
+An image that was clean last month may have findings today, because new problems become known all the time. So scan what is running, not only what you build. And rebuild regularly, even if your own code has not changed.
+
+The scanner is a program you run in your build system, often with access to your registry. Pin its version, and update it on purpose.
+
+## Sign what you built
+
+A tag such as `1.4` is a name that can be moved to another image. The **digest** is calculated from the content and always means the same image. A **signature** connects a digest with the identity that signed it. With cosign, a build system can sign with the identity it already has, without a key that someone has to keep safe.
+
+```bash
+# In the build system, right after the push. Sign the digest, not the tag.
+cosign sign registry.example.com/shop/api@sha256:<digest>
+
+# Anywhere. Name the identity you expect, or any signature would do.
+cosign verify registry.example.com/shop/api@sha256:<digest> \
+  --certificate-identity=https://github.com/example/shop/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer=https://token.actions.githubusercontent.com
+```
+
+By default, cosign writes each of these signatures into a public log. The name of your repository and workflow can be read there, so think about this before you sign private images.
+
+<Scene id="m22-l03-sign" />
+
+Kubernetes does not check signatures by itself. An admission controller such as the Sigstore policy controller or Kyverno can do it, and refuse Pods whose image is not signed by an identity you trust. Start in a mode that only warns. Images from other vendors, and those of your cluster's own components, may not be signed the way you expect.
+
+## Know what a signature says
+
+It says who signed the image, and that nobody has changed it since. It does not say that the content is good. A build system that was broken into signs the wrong image just as gladly as the right one. So scan and sign, and keep a close eye on who can change the workflow that does it.
+
+This lesson has no lab of its own, because signing needs a registry and an identity of yours. If you want to practice with a cluster, the [audit lab](/labs/m22-audit/) shows the other side: finding out what an identity did.
+
+## Check your understanding
+
+<details>
+
+<summary>A Deployment uses shop/api:1.4. Yesterday it passed every check. Today a new Pod starts from the same tag and behaves differently. How can that be, and what would have prevented it?</summary>
+
+Someone has pushed another image under the same tag. New nodes pull what the tag points to now. Name the digest in the Deployment, and check the signature at admission. Then a changed image has a different digest, and without a signature it is refused.
+
+</details>

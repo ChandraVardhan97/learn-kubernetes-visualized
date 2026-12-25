@@ -232,7 +232,7 @@ export const advancedGuides: LabGuides = {
     steps: [
       {
         id: 'start', name: 'Start', title: 'Create the outage', steps: setup, look: 'pod/m20-client condition met',
-        picture: servicePath('m20-web', false, 'Request fails', undefined, 'broken-selector'), caption: 'Two Pods are ready, and still no request gets through.',
+        picture: servicePath('m20-web', false, 'Request fails'), caption: 'Two Pods are ready, and still no request gets through.',
       },
       {
         id: 'inspect', name: 'Inspect', title: 'Find the break', steps: diagnose(), look: 'HTTP_FAILED',

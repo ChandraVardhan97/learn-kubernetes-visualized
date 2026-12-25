@@ -18,7 +18,7 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
   [page.id, page.id],
 ]));
 ---
-<Base title="Labs" description="Hands-on Kubernetes labs for your own laptop. Break a workload, trace a request, and recover data in a small local cluster.">
+<Base title="Labs" description="Hands-on Kubernetes labs for your own laptop. Break a workload, trace a request, and recover data in a small local cluster." share="labs">
  <script is:inline define:vars={{ pages }}>
   // Labs used to be sections of this page. Old links still end in names like #m06.
   function openLab() { const page = pages[location.hash.slice(1)]; if (page) location.replace('/labs/' + page + '/'); }
@@ -117,7 +117,7 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
  </details>
  </div>
  <script>
-  import { finishedLabs, markLab } from '../lib/lab-progress';
+  import { finishedLabs } from '../lib/saved-set';
 
   const setup = document.querySelector<HTMLDetailsElement>('#setup')!;
   const openSetup = () => { if (location.hash === '#setup') { setup.open = true; setup.scrollIntoView(); } };
@@ -148,8 +148,8 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
   for (const button of filters) button.addEventListener('click', () => { kind = button.dataset.kind!; filter(); });
 
   const boxes = [...document.querySelectorAll<HTMLInputElement>('.lab-done input')];
-  function readDone() { const done = finishedLabs(); for (const box of boxes) box.checked = done.has(box.value); count(); }
-  for (const box of boxes) box.addEventListener('change', () => { markLab(box.value, box.checked); count(); });
+  function readDone() { const done = finishedLabs.read(); for (const box of boxes) box.checked = done.has(box.value); count(); }
+  for (const box of boxes) box.addEventListener('change', () => { finishedLabs.mark(box.value, box.checked); count(); });
   addEventListener('storage', readDone);
   addEventListener('pageshow', readDone);
   readDone();

@@ -1,11 +1,83 @@
-import {useEffect,useState} from 'react';
-import {emptyProgress,importProgress,readProgress,saveProgress,type Progress} from '../lib/progress';
-interface LearningLink {id:string;title:string;href:string}
-export default function ProgressManager({lessons}:{lessons:LearningLink[]}){
- const [progress,setProgress]=useState<Progress>(emptyProgress()),[message,setMessage]=useState('');
- useEffect(()=>{setProgress(readProgress());const refresh=()=>setProgress(previous=>readProgress(previous));window.addEventListener('learning-progress',refresh);window.addEventListener('storage',refresh);return()=>{window.removeEventListener('learning-progress',refresh);window.removeEventListener('storage',refresh);};},[]);
- const last=lessons.find(l=>l.id===progress.lastLesson);
- function download(){const current=readProgress(progress);const blob=new Blob([JSON.stringify(current,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='kubernetes-visualized-progress.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage('Progress exported. Keep this file to move your learning history to another browser.');}
- async function upload(file?:File){if(!file)return;if(file.size>1000000){setMessage('Choose a progress file smaller than 1 MB.');return;}try{const text=await file.text();const next=importProgress(text,readProgress(progress),lessons.map(l=>l.id));if(!saveProgress(next)){setMessage('Browser storage is unavailable; existing saved progress was not changed.');return;}setProgress(next);setMessage('Progress imported and merged with your existing history.');}catch(e){setMessage(e instanceof Error?e.message:'Could not read the progress file. Existing progress is unchanged.');}}
- return <section className="progress-panel" aria-labelledby="progress-title"><div><h2 id="progress-title">Your progress</h2><p><strong>{progress.completed.length}</strong> of {lessons.length} lessons completed. Saved in this browser.</p><div className="learning-meter" role="progressbar" aria-label="Learning path completion" aria-valuemin={0} aria-valuemax={lessons.length} aria-valuenow={progress.completed.length}><span style={{width:`${progress.completed.length/lessons.length*100}%`}}/></div>{last&&<a className="text-link" href={last.href}>Continue: {last.title}</a>}</div><div className="progress-actions"><button onClick={download}>Export progress</button><label className="file-button">Import progress<input type="file" accept=".json,application/json" onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}}/></label></div>{message&&<p className="progress-message" role="status">{message}</p>}{!!progress.bookmarks.length&&<div className="bookmark-list"><h3>Bookmarked lessons</h3><ul>{lessons.filter(l=>progress.bookmarks.includes(l.id)).map(l=><li key={l.id}><a href={l.href}>{l.title}</a></li>)}</ul></div>}</section>;
+import { useEffect, useState } from 'react';
+import { exportHistory, importHistory } from '../lib/history-file';
+import { finishedLabs, solvedPuzzles } from '../lib/saved-set';
+import { dueQuestions, readAnswers } from '../lib/quiz-progress';
+import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
+
+interface Lesson { id: string; title: string; href: string; core: boolean }
+
+export default function ProgressManager({ lessons, labs, puzzles }: { lessons: Lesson[]; labs: string[]; puzzles: string[] }) {
+  const [progress, setProgress] = useState<Progress>(emptyProgress());
+  const [labsDone, setLabsDone] = useState(0);
+  const [puzzlesDone, setPuzzlesDone] = useState(0);
+  const [due, setDue] = useState(0);
+  const [message, setMessage] = useState('');
+
+  function refresh() {
+    setProgress(readProgress());
+    setDue(dueQuestions(readAnswers(), Date.now()).length);
+    const finished = finishedLabs.read();
+    setLabsDone(labs.filter(id => finished.has(id)).length);
+    const solved = solvedPuzzles.read();
+    setPuzzlesDone(puzzles.filter(id => solved.has(id)).length);
+  }
+  useEffect(() => {
+    refresh();
+    const events = ['learning-progress', 'storage', 'pageshow'];
+    events.forEach(event => window.addEventListener(event, refresh));
+    return () => events.forEach(event => window.removeEventListener(event, refresh));
+  }, []);
+
+  const next = nextLesson(progress, lessons);
+  const core = lessons.filter(lesson => lesson.core);
+  const completed = core.filter(lesson => progress.completed.includes(lesson.id)).length;
+  const bookmarks = lessons.filter(lesson => progress.bookmarks.includes(lesson.id));
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(exportHistory(), null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'kubernetes-visualized-progress.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage('Progress exported. Import this file in another browser to carry on there.');
+  }
+
+  async function upload(file?: File) {
+    if (!file) return;
+    if (file.size > 1_000_000) return setMessage('Choose a progress file smaller than 1 MB.');
+    try {
+      const saved = importHistory(await file.text(), { lessons: lessons.map(lesson => lesson.id), labs, puzzles });
+      refresh();
+      setMessage(saved ? 'Progress imported and merged with your existing history.' : 'Your browser could not save this.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not read the progress file. Existing progress is unchanged.');
+    }
+  }
+
+  return (
+    <section className="progress-panel" aria-labelledby="progress-title">
+      <div>
+        <h2 id="progress-title">Your progress</h2>
+        <p><strong>{completed}</strong> of {core.length} lessons, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles and <strong>{labsDone}</strong> of {labs.length} labs done. Saved in this browser.</p>
+        <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={core.length} aria-valuenow={completed}>
+          <span style={{ width: `${completed / core.length * 100}%` }} />
+        </div>
+        <p className="progress-links">{next && <a className="text-link" href={next.href}>Continue: {next.title}</a>}{due > 0 && <a className="text-link" href="/review/">Review {due} {due === 1 ? 'question' : 'questions'}</a>}</p>
+      </div>
+      <div className="progress-actions">
+        <button onClick={download}>Export progress</button>
+        <label className="file-button">Import progress
+          <input type="file" accept=".json,application/json" onChange={event => { void upload(event.target.files?.[0]); event.target.value = ''; }} />
+        </label>
+      </div>
+      {message && <p className="progress-message" role="status">{message}</p>}
+      {bookmarks.length > 0 && (
+        <div className="bookmark-list">
+          <h3>Bookmarked lessons</h3>
+          <ul>{bookmarks.map(lesson => <li key={lesson.id}><a href={lesson.href}>{lesson.title}</a></li>)}</ul>
+        </div>
+      )}
+    </section>
+  );
 }
