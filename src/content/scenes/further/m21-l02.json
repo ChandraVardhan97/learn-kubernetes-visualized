@@ -1,0 +1,478 @@
+[
+  {
+    "id": "m21-l02-queue",
+    "title": "One request is not like the next",
+    "kind": "queue",
+    "description": "See why taking turns leaves short questions waiting.",
+    "assumption": "Two copies of the same model. Each one works on a limited number of requests at a time.",
+    "frames": [
+      {
+        "title": "Requests differ in size",
+        "narration": "One asks for a single word. Another asks for ten pages. The second one keeps a server busy a thousand times longer.",
+        "nodes": [
+          {
+            "id": "short",
+            "label": "Short question",
+            "detail": "A few tokens",
+            "type": "actor",
+            "state": "active"
+          },
+          {
+            "id": "long",
+            "label": "Long story",
+            "detail": "Thousands of tokens",
+            "type": "actor",
+            "state": "warning"
+          },
+          {
+            "id": "one",
+            "label": "Model server 1",
+            "detail": "",
+            "type": "pod",
+            "state": "ready"
+          },
+          {
+            "id": "two",
+            "label": "Model server 2",
+            "detail": "",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "long",
+            "to": "one",
+            "state": "active"
+          },
+          {
+            "from": "short",
+            "to": "two",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A Service does not know that",
+        "narration": "A Service picks a Pod for each connection. It cannot see how much work a Pod still has in front of it.",
+        "nodes": [
+          {
+            "id": "service",
+            "label": "Service",
+            "detail": "Picks any ready Pod",
+            "type": "service",
+            "state": "warning"
+          },
+          {
+            "id": "one",
+            "label": "Model server 1",
+            "detail": "5 waiting",
+            "type": "pod",
+            "state": "warning"
+          },
+          {
+            "id": "two",
+            "label": "Model server 2",
+            "detail": "Nothing to do",
+            "type": "pod",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "service",
+            "to": "one",
+            "label": "next request",
+            "state": "active"
+          },
+          {
+            "from": "service",
+            "to": "two",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Ask before you choose",
+        "narration": "Model servers report how many requests wait and how full their memory is. Something that reads this can pick the free server.",
+        "nodes": [
+          {
+            "id": "picker",
+            "label": "Endpoint picker",
+            "detail": "Reads the metrics",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "one",
+            "label": "Model server 1",
+            "detail": "5 waiting",
+            "type": "pod",
+            "state": "warning"
+          },
+          {
+            "id": "two",
+            "label": "Model server 2",
+            "detail": "0 waiting",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "picker",
+            "to": "one",
+            "label": "too busy",
+            "state": "blocked"
+          },
+          {
+            "from": "picker",
+            "to": "two",
+            "label": "next request",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Adding a server does not empty the queue",
+        "description": "A new copy helps only the requests that come after it.",
+        "frames": [
+          {
+            "title": "A queue builds up",
+            "narration": "Five long requests wait at one server.",
+            "nodes": [
+              {
+                "id": "one",
+                "label": "Model server 1",
+                "detail": "5 waiting",
+                "type": "pod",
+                "state": "warning"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Add a second server",
+            "narration": "The new server is ready. The five requests stay where they are, because each belongs to an open connection.",
+            "nodes": [
+              {
+                "id": "one",
+                "label": "Model server 1",
+                "detail": "5 waiting",
+                "type": "pod",
+                "state": "warning"
+              },
+              {
+                "id": "two",
+                "label": "Model server 2",
+                "detail": "0 waiting",
+                "type": "pod",
+                "state": "ready"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Send new work to the free server",
+            "narration": "From now on, choose by queue length. The old queue shrinks, and new requests do not join it.",
+            "nodes": [
+              {
+                "id": "picker",
+                "label": "Endpoint picker",
+                "detail": "Reads the metrics",
+                "type": "control",
+                "state": "active"
+              },
+              {
+                "id": "one",
+                "label": "Model server 1",
+                "detail": "3 waiting",
+                "type": "pod",
+                "state": "idle"
+              },
+              {
+                "id": "two",
+                "label": "Model server 2",
+                "detail": "1 running",
+                "type": "pod",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "picker",
+                "to": "two",
+                "label": "new requests",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m21-l02-picker",
+    "title": "Pick a server for each request",
+    "kind": "flow",
+    "description": "Follow one request through a gateway that knows about model servers.",
+    "assumption": "A gateway that supports the Gateway API Inference Extension, with an endpoint picker installed.",
+    "frames": [
+      {
+        "title": "Send the request",
+        "narration": "The client sends its prompt to the gateway.",
+        "nodes": [
+          {
+            "id": "client",
+            "label": "Client",
+            "detail": "Sends a prompt",
+            "type": "actor",
+            "state": "active"
+          },
+          {
+            "id": "gateway",
+            "label": "Gateway",
+            "detail": "Matches a route",
+            "type": "service",
+            "state": "active"
+          },
+          {
+            "id": "picker",
+            "label": "Endpoint picker",
+            "detail": "Knows the servers",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "server",
+            "label": "Model server",
+            "detail": "In the pool",
+            "type": "pod",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "client",
+            "to": "gateway",
+            "label": "prompt",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Ask the picker",
+        "narration": "The route points to an InferencePool. The gateway asks its endpoint picker which server to use.",
+        "nodes": [
+          {
+            "id": "client",
+            "label": "Client",
+            "detail": "Waits",
+            "type": "actor",
+            "state": "idle"
+          },
+          {
+            "id": "gateway",
+            "label": "Gateway",
+            "detail": "Asks first",
+            "type": "service",
+            "state": "active"
+          },
+          {
+            "id": "picker",
+            "label": "Endpoint picker",
+            "detail": "Compares servers",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "server",
+            "label": "Model server",
+            "detail": "In the pool",
+            "type": "pod",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "gateway",
+            "to": "picker",
+            "label": "which one?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Compare the servers",
+        "narration": "It looks at queues, at free memory, and at which server has already read the same start of the prompt.",
+        "nodes": [
+          {
+            "id": "gateway",
+            "label": "Gateway",
+            "detail": "Waits for a name",
+            "type": "service",
+            "state": "idle"
+          },
+          {
+            "id": "picker",
+            "label": "Endpoint picker",
+            "detail": "Chooses",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "server",
+            "label": "Model server",
+            "detail": "Short queue",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "picker",
+            "to": "server",
+            "label": "best fit",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Send it on",
+        "narration": "The gateway sends the request to that server. The answer goes back the same way.",
+        "nodes": [
+          {
+            "id": "client",
+            "label": "Client",
+            "detail": "Reads the answer",
+            "type": "actor",
+            "state": "ready"
+          },
+          {
+            "id": "gateway",
+            "label": "Gateway",
+            "detail": "Forwards",
+            "type": "service",
+            "state": "active"
+          },
+          {
+            "id": "server",
+            "label": "Model server",
+            "detail": "Writes tokens",
+            "type": "pod",
+            "state": "active"
+          }
+        ],
+        "edges": [
+          {
+            "from": "gateway",
+            "to": "server",
+            "label": "prompt",
+            "state": "active"
+          },
+          {
+            "from": "client",
+            "to": "gateway",
+            "state": "idle"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The picker does not answer",
+        "description": "The pool says what happens when the endpoint picker fails.",
+        "frames": [
+          {
+            "title": "The picker is down",
+            "narration": "The gateway asks and gets no answer.",
+            "nodes": [
+              {
+                "id": "gateway",
+                "label": "Gateway",
+                "detail": "Asks",
+                "type": "service",
+                "state": "warning"
+              },
+              {
+                "id": "picker",
+                "label": "Endpoint picker",
+                "detail": "Down",
+                "type": "control",
+                "state": "failed"
+              }
+            ],
+            "edges": [
+              {
+                "from": "gateway",
+                "to": "picker",
+                "label": "no answer",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Fail open",
+            "narration": "With FailOpen, the gateway picks any server from the pool. Answers get slower, but they keep coming.",
+            "nodes": [
+              {
+                "id": "gateway",
+                "label": "Gateway",
+                "detail": "Picks by itself",
+                "type": "service",
+                "state": "active"
+              },
+              {
+                "id": "server",
+                "label": "Model server",
+                "detail": "Any from the pool",
+                "type": "pod",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "gateway",
+                "to": "server",
+                "label": "prompt",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Fail closed",
+            "narration": "With FailClose, requests get an error until the picker is back. Choose this when a wrong server is worse than none.",
+            "nodes": [
+              {
+                "id": "gateway",
+                "label": "Gateway",
+                "detail": "Returns an error",
+                "type": "service",
+                "state": "failed"
+              },
+              {
+                "id": "server",
+                "label": "Model server",
+                "detail": "Gets nothing",
+                "type": "pod",
+                "state": "idle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "gateway",
+                "to": "server",
+                "label": "stopped",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

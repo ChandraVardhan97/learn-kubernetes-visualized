@@ -1,0 +1,552 @@
+[
+  {
+    "id": "m21-l03-gang",
+    "title": "Start together, or wait",
+    "kind": "queue",
+    "description": "See what happens to a training job that needs four GPUs when only some are free.",
+    "assumption": "One GPU per Pod. The training can only begin when all four Pods run.",
+    "frames": [
+      {
+        "title": "Half a job is no job",
+        "narration": "Pods are placed one by one. Two found a GPU and wait for the others. They hold their GPUs and do nothing.",
+        "nodes": [
+          {
+            "id": "job",
+            "label": "Training job",
+            "detail": "Needs 4 Pods",
+            "type": "object",
+            "state": "warning"
+          },
+          {
+            "id": "a",
+            "label": "Pod 1",
+            "detail": "Waits for the rest",
+            "type": "pod",
+            "state": "warning"
+          },
+          {
+            "id": "b",
+            "label": "Pod 2",
+            "detail": "Waits for the rest",
+            "type": "pod",
+            "state": "warning"
+          },
+          {
+            "id": "c",
+            "label": "Pods 3 and 4",
+            "detail": "No GPU free",
+            "type": "pod",
+            "state": "failed"
+          }
+        ],
+        "edges": [
+          {
+            "from": "job",
+            "to": "a",
+            "state": "active"
+          },
+          {
+            "from": "job",
+            "to": "b",
+            "state": "active"
+          },
+          {
+            "from": "job",
+            "to": "c",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Hold the whole job back",
+        "narration": "A queue such as Kueue keeps the job suspended until its quota has room for all of it. Others can use the GPUs meanwhile.",
+        "nodes": [
+          {
+            "id": "queue",
+            "label": "Queue",
+            "detail": "2 of 4 GPUs free",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "job",
+            "label": "Training job",
+            "detail": "Suspended",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "other",
+            "label": "Small job",
+            "detail": "Uses 2 GPUs",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "queue",
+            "to": "job",
+            "label": "not yet",
+            "state": "blocked"
+          },
+          {
+            "from": "queue",
+            "to": "other",
+            "label": "go ahead",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Start all of them at once",
+        "narration": "Four GPUs are free. The queue lets the job go, and the training starts without idle Pods.",
+        "nodes": [
+          {
+            "id": "queue",
+            "label": "Queue",
+            "detail": "4 of 4 GPUs free",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "job",
+            "label": "Training job",
+            "detail": "Running",
+            "type": "object",
+            "state": "ready"
+          },
+          {
+            "id": "a",
+            "label": "Pods 1 and 2",
+            "detail": "Training",
+            "type": "pod",
+            "state": "ready"
+          },
+          {
+            "id": "c",
+            "label": "Pods 3 and 4",
+            "detail": "Training",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "queue",
+            "to": "job",
+            "label": "go ahead",
+            "state": "active"
+          },
+          {
+            "from": "job",
+            "to": "a",
+            "state": "active"
+          },
+          {
+            "from": "job",
+            "to": "c",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Two jobs block each other",
+        "description": "Without all-or-nothing placement, two jobs can each hold what the other needs.",
+        "frames": [
+          {
+            "title": "Both jobs start",
+            "narration": "Each needs four GPUs. The cluster has four in total.",
+            "nodes": [
+              {
+                "id": "one",
+                "label": "Job 1",
+                "detail": "Needs 4",
+                "type": "object",
+                "state": "warning"
+              },
+              {
+                "id": "two",
+                "label": "Job 2",
+                "detail": "Needs 4",
+                "type": "object",
+                "state": "warning"
+              },
+              {
+                "id": "gpus",
+                "label": "4 GPUs",
+                "detail": "",
+                "type": "node",
+                "state": "idle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "one",
+                "to": "gpus",
+                "state": "idle"
+              },
+              {
+                "from": "two",
+                "to": "gpus",
+                "state": "idle"
+              }
+            ]
+          },
+          {
+            "title": "Each gets half",
+            "narration": "Two Pods of each job are placed. Neither job can begin, and neither lets go.",
+            "nodes": [
+              {
+                "id": "one",
+                "label": "Job 1",
+                "detail": "Holds 2",
+                "type": "object",
+                "state": "failed"
+              },
+              {
+                "id": "two",
+                "label": "Job 2",
+                "detail": "Holds 2",
+                "type": "object",
+                "state": "failed"
+              },
+              {
+                "id": "gpus",
+                "label": "4 GPUs",
+                "detail": "All taken, none working",
+                "type": "node",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "one",
+                "to": "gpus",
+                "label": "holds 2",
+                "state": "blocked"
+              },
+              {
+                "from": "two",
+                "to": "gpus",
+                "label": "holds 2",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Let one go first",
+            "narration": "A queue or gang scheduling places all of job 1 or none of it. Job 2 follows when job 1 is done.",
+            "nodes": [
+              {
+                "id": "one",
+                "label": "Job 1",
+                "detail": "Holds 4, running",
+                "type": "object",
+                "state": "ready"
+              },
+              {
+                "id": "two",
+                "label": "Job 2",
+                "detail": "Waits its turn",
+                "type": "object",
+                "state": "idle"
+              },
+              {
+                "id": "gpus",
+                "label": "4 GPUs",
+                "detail": "All working",
+                "type": "node",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "one",
+                "to": "gpus",
+                "label": "uses 4",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m21-l03-scale",
+    "title": "From nothing to an answer",
+    "kind": "flow",
+    "description": "Follow the first request after a quiet night, when no model server is running.",
+    "assumption": "A worker that reads from a queue, scaled by an HPA with an external metric. Times depend on the model and the cluster.",
+    "frames": [
+      {
+        "title": "Work arrives",
+        "narration": "A request lands in a queue that lasts. No server is running, and nothing is lost.",
+        "nodes": [
+          {
+            "id": "queue",
+            "label": "Work queue",
+            "detail": "1 waiting",
+            "type": "storage",
+            "state": "active"
+          },
+          {
+            "id": "hpa",
+            "label": "HPA",
+            "detail": "Watches the queue",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "deployment",
+            "label": "Model Deployment",
+            "detail": "0 replicas",
+            "type": "object",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "hpa",
+            "to": "queue",
+            "label": "reads",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Scale from zero to one",
+        "narration": "The HPA sees the queue and asks for one replica.",
+        "nodes": [
+          {
+            "id": "queue",
+            "label": "Work queue",
+            "detail": "1 waiting",
+            "type": "storage",
+            "state": "warning"
+          },
+          {
+            "id": "hpa",
+            "label": "HPA",
+            "detail": "0 to 1",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "deployment",
+            "label": "Model Deployment",
+            "detail": "1 replica",
+            "type": "object",
+            "state": "active"
+          }
+        ],
+        "edges": [
+          {
+            "from": "hpa",
+            "to": "deployment",
+            "label": "scale to 1",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Find a GPU node",
+        "narration": "If no GPU is free, a node autoscaler has to add a machine first. That takes minutes.",
+        "nodes": [
+          {
+            "id": "deployment",
+            "label": "Model Deployment",
+            "detail": "1 replica",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Pending",
+            "type": "pod",
+            "state": "warning"
+          },
+          {
+            "id": "node",
+            "label": "New GPU node",
+            "detail": "Starting",
+            "type": "node",
+            "state": "active"
+          }
+        ],
+        "edges": [
+          {
+            "from": "deployment",
+            "to": "pod",
+            "state": "active"
+          },
+          {
+            "from": "pod",
+            "to": "node",
+            "label": "waits for",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Load the model",
+        "narration": "The image and the model weights are large. The Pod is ready once the weights are in GPU memory.",
+        "nodes": [
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Ready",
+            "type": "pod",
+            "state": "ready"
+          },
+          {
+            "id": "weights",
+            "label": "Model weights",
+            "detail": "Tens of GB",
+            "type": "storage",
+            "state": "active"
+          },
+          {
+            "id": "queue",
+            "label": "Work queue",
+            "detail": "0 waiting",
+            "type": "storage",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "weights",
+            "to": "pod",
+            "label": "loads",
+            "state": "active"
+          },
+          {
+            "from": "queue",
+            "to": "pod",
+            "label": "takes the work",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Web traffic has no queue",
+        "description": "A Service does not keep requests while it has no ready Pods.",
+        "frames": [
+          {
+            "title": "Nobody is home",
+            "narration": "The Deployment is at zero. A browser sends a request.",
+            "nodes": [
+              {
+                "id": "client",
+                "label": "Browser",
+                "detail": "Sends a request",
+                "type": "actor",
+                "state": "active"
+              },
+              {
+                "id": "service",
+                "label": "Service",
+                "detail": "No ready Pods",
+                "type": "service",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "client",
+                "to": "service",
+                "label": "request",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The request fails at once",
+            "narration": "There is nothing that could hold it. The HPA does not even see it.",
+            "nodes": [
+              {
+                "id": "client",
+                "label": "Browser",
+                "detail": "Gets an error",
+                "type": "actor",
+                "state": "failed"
+              },
+              {
+                "id": "service",
+                "label": "Service",
+                "detail": "No ready Pods",
+                "type": "service",
+                "state": "failed"
+              },
+              {
+                "id": "hpa",
+                "label": "HPA",
+                "detail": "Sees nothing",
+                "type": "control",
+                "state": "idle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "client",
+                "to": "service",
+                "label": "fails",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Keep one, or add a buffer",
+            "narration": "Leave one replica running, or put a component in front that holds requests and reports how many wait.",
+            "nodes": [
+              {
+                "id": "client",
+                "label": "Browser",
+                "detail": "Waits a little",
+                "type": "actor",
+                "state": "idle"
+              },
+              {
+                "id": "buffer",
+                "label": "Buffer",
+                "detail": "Holds the request",
+                "type": "service",
+                "state": "active"
+              },
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "Starting",
+                "type": "pod",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "client",
+                "to": "buffer",
+                "label": "request",
+                "state": "active"
+              },
+              {
+                "from": "buffer",
+                "to": "pod",
+                "label": "when ready",
+                "state": "idle"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

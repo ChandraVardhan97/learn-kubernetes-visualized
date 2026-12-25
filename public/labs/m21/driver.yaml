@@ -1,0 +1,126 @@
+# The Kubernetes project's example driver. It pretends that every worker has two GPUs with 80Gi each.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: m21-driver
+  namespace: kv-lab
+  labels:
+    lab: m21
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kv-lab-m21-driver
+rules:
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims/status]
+    verbs: [update]
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims/driver]
+    verbs: ["associated-node:update", "associated-node:patch"]
+    resourceNames: [gpu.example.com]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceslices]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kv-lab-m21-driver
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kv-lab-m21-driver
+subjects:
+  - kind: ServiceAccount
+    name: m21-driver
+    namespace: kv-lab
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: gpu.example.com
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == 'gpu.example.com'
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: m21-driver
+  namespace: kv-lab
+  labels:
+    lab: m21
+spec:
+  selector:
+    matchLabels:
+      app: m21-driver
+  template:
+    metadata:
+      labels:
+        app: m21-driver
+        lab: m21
+    spec:
+      serviceAccountName: m21-driver
+      containers:
+        - name: plugin
+          image: registry.k8s.io/dra-example-driver/dra-example-driver:v0.5.0@sha256:c1488eb51e086bd6b885a667c7d059382844e54e5917a71bcf734c04edfbb62f
+          command: [dra-example-kubeletplugin]
+          # Drivers talk to the kubelet through sockets on the node.
+          securityContext:
+            privileged: true
+          env:
+            - name: DRIVER_NAME
+              value: gpu.example.com
+            - name: DEVICE_PROFILE
+              value: gpu
+            - name: NUM_DEVICES
+              value: "2"
+            - name: DEVICE_HEALTH
+              value: "false"
+            - name: CDI_ROOT
+              value: /var/run/cdi
+            - name: KUBELET_REGISTRAR_DIRECTORY_PATH
+              value: /var/lib/kubelet/plugins_registry
+            - name: KUBELET_PLUGINS_DIRECTORY_PATH
+              value: /var/lib/kubelet/plugins
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+          volumeMounts:
+            - name: registry
+              mountPath: /var/lib/kubelet/plugins_registry
+            - name: plugins
+              mountPath: /var/lib/kubelet/plugins
+            - name: cdi
+              mountPath: /var/run/cdi
+      volumes:
+        - name: registry
+          hostPath:
+            path: /var/lib/kubelet/plugins_registry
+        - name: plugins
+          hostPath:
+            path: /var/lib/kubelet/plugins
+        - name: cdi
+          hostPath:
+            path: /var/run/cdi

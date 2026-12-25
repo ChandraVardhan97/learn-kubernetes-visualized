@@ -19,7 +19,7 @@ describe('Why is my Pod stuck?', () => {
   it('names the cause of every broken Pod from a real cluster', () => {
     const causes = names.filter(name => name !== 'healthy').map(name => [name, found(sample(name)).id]);
     expect(Object.fromEntries(causes)).toEqual({
-      command: 'command', config: 'config', cpu: 'cpu', crash: 'crash', image: 'image', liveness: 'liveness', memory: 'memory', mount: 'mount',
+      command: 'command', config: 'config', cpu: 'cpu', crash: 'crash', device: 'device', image: 'image', liveness: 'liveness', memory: 'memory', mount: 'mount',
       oom: 'oom', readiness: 'readiness', selector: 'selector', taint: 'taint', volume: 'claim',
     });
   });

@@ -23,6 +23,7 @@ const refusalKinds: { test: RegExp; id: string; says: (match: RegExpMatchArray) 
   { test: /^Insufficient (\S+)$/, id: 'resource', says: match => `Not enough ${match[1]}` },
   { test: /didn't match Pod's node affinity\/selector|didn't match node selector/, id: 'selector', says: () => 'Labels do not match' },
   { test: /unbound immediate PersistentVolumeClaims/, id: 'claim', says: () => 'Claim has no volume' },
+  { test: /cannot allocate all claims/, id: 'device', says: () => 'No device fits the claim' },
   { test: /untolerated taint(?:\(s\))?(?: \{([^}:]+))?/, id: 'taint', says: match => match[1] ? `Taint ${match[1]}` : 'Has a taint' },
 ];
 const kindOf = (reason: string) => refusalKinds.find(kind => kind.test.test(reason));
@@ -70,6 +71,12 @@ function scheduling(at: Description): Finding | undefined {
       means: `A Pod with a node selector or required node affinity only goes to nodes with matching labels.${at.selectors ? ` This one asks for ${at.selectors}.` : ''}`,
       fix: `Compare the labels on your nodes with the rule in ${template(at)}. Correct the rule if it has a typo, or label the node that should run this Pod.`,
       commands: ['kubectl get nodes --show-labels'], lesson: 'm07-l02', practice: { lab: 'p02' },
+    };
+    case 'device': return {
+      id, ...shared, title: 'No node has a device that fits the claim',
+      means: 'The Pod asks for a device, such as a GPU, through a ResourceClaim. No device passes the conditions of the claim, or all matching ones are in use.',
+      fix: `Compare the conditions in the claim with the devices in the ResourceSlices. If there is no slice for a node, its driver is not running. A claim template cannot be edited, so replace it and the Pods of ${template(at)}.`,
+      commands: [`kubectl ${place(at)}describe resourceclaims`, 'kubectl get resourceslices -o yaml'], lesson: 'm21-l01', practice: { lab: 'm21-gpu' },
     };
     case 'taint': return {
       id, ...shared, title: 'The nodes are reserved, and this Pod has no permission',

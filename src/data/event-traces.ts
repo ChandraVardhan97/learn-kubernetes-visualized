@@ -598,6 +598,147 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       check: 'Run kubectl auth can-i for both list pods and delete pods with the same impersonated identity and namespace.',
     },
   },
+  'm21-l01-claim': {
+    label: 'Inspect the allocation',
+    scope: 'A model Pod asks for a GPU with at least 40 GB. Follow the request from the driver’s list of devices to the running container.',
+    model: 'Uses the names from the lab, which runs the Kubernetes example driver with pretend GPUs. A real driver publishes more attributes. The node and the GPU that are chosen can vary.',
+    actors: {
+      driver: { kind: 'control', label: 'GPU driver', area: 'kv-lab-worker', x: 112, y: 53 },
+      slice: { kind: 'object', label: 'ResourceSlice', area: 'Two GPUs, 80Gi each', x: 320, y: 53 },
+      scheduler: { kind: 'control', label: 'Scheduler', area: 'Control plane', x: 528, y: 53 },
+      kubelet: { kind: 'control', label: 'Kubelet', area: 'kv-lab-worker', x: 112, y: 166 },
+      claim: { kind: 'object', label: 'ResourceClaim', area: 'At least 40Gi', x: 320, y: 166 },
+      pod: { kind: 'pod', label: 'm21-model', area: 'Refers to the claim', x: 528, y: 166 },
+    },
+    events: [
+      {
+        id: 'publish-slice', title: 'Publish the devices of the node', from: 'driver', to: 'slice',
+        detail: 'The driver runs on every GPU node. It writes a ResourceSlice that lists each device with its attributes and capacity.',
+        field: 'Devices known on kv-lab-worker', before: 'None', after: 'gpu-0 and gpu-1, 80Gi each',
+      },
+      {
+        id: 'create-claim', title: 'Create a claim for the Pod', from: 'pod', to: 'claim',
+        detail: 'The Pod names a ResourceClaimTemplate. A controller makes a ResourceClaim from it that belongs to this Pod.',
+        field: 'State of the claim', before: 'Does not exist', after: 'pending',
+      },
+      {
+        id: 'match-devices', title: 'Look for a device that fits', from: 'scheduler', to: 'slice',
+        detail: 'The claim carries an expression that a device has to pass. The scheduler checks it against the devices on each node.',
+        field: 'Memory of gpu-0', before: 'Wanted: at least 40Gi', after: '80Gi, so it fits',
+      },
+      {
+        id: 'allocate', title: 'Write the choice into the claim', from: 'scheduler', to: 'claim',
+        detail: 'The scheduler chooses the node and the device in one step. The claim now names the device and the Pod it is reserved for.',
+        field: 'State of the claim', before: 'pending', after: 'allocated, reserved',
+      },
+      {
+        id: 'prepare-device', title: 'Prepare the device', from: 'kubelet', to: 'driver',
+        detail: 'Before the container starts, the kubelet asks the driver to prepare the allocated device. The driver tells the container runtime what to hand to the container.',
+        field: 'What the container will see', before: 'No device', after: 'The one allocated GPU',
+      },
+      {
+        id: 'start-model', title: 'Start the container', from: 'kubelet', to: 'pod',
+        detail: 'The container starts with that device only. The other GPU of the node stays free for another claim.',
+        field: 'Pod phase', before: 'Pending', after: 'Running',
+      },
+    ],
+    lab: {
+      href: '/labs/m21-gpu/', label: 'Fix a request that no GPU can meet',
+      question: 'A claim asks for 160Gi, and every GPU has 80Gi. Will the Pod start when another Pod gives its GPU back?',
+      answer: 'It will not. No device in the cluster passes the expression in the claim, used or free. Either the request or the hardware has to change.',
+      check: 'Compare the expression in the claim with the capacity in kubectl get resourceslices -o yaml.',
+    },
+  },
+  'm21-l02-picker': {
+    label: 'Inspect the choice of a server',
+    scope: 'Two model servers run the same model. One is writing a long story and has more work waiting. Follow a short question that arrives now.',
+    model: 'Illustrative numbers. Which signals a picker uses, and how much weight they get, depends on the picker and its settings.',
+    actors: {
+      client: { kind: 'actor', label: 'Client', area: 'Short question', x: 112, y: 53 },
+      gateway: { kind: 'service', label: 'Gateway', area: 'Route to an InferencePool', x: 320, y: 53 },
+      picker: { kind: 'control', label: 'Endpoint picker', area: 'Reads the metrics', x: 528, y: 53 },
+      busy: { kind: 'pod', label: 'Model server 1', area: 'Writing a long story', x: 320, y: 166 },
+      free: { kind: 'pod', label: 'Model server 2', area: 'Nothing to do', x: 528, y: 166 },
+    },
+    events: [
+      {
+        id: 'send-prompt', title: 'Send the question', from: 'client', to: 'gateway',
+        detail: 'The request asks for a short answer. The matching HTTPRoute points to an InferencePool instead of a Service.',
+        field: 'Backend of the route', before: 'Service would pick any ready Pod', after: 'InferencePool with an endpoint picker',
+      },
+      {
+        id: 'ask-picker', title: 'Ask for a server', from: 'gateway', to: 'picker',
+        detail: 'The gateway holds the request for a moment and passes its details to the endpoint picker of the pool.',
+        field: 'Chosen server', before: 'Not known', after: 'The picker decides',
+      },
+      {
+        id: 'read-busy', title: 'Look at the busy server', from: 'picker', to: 'busy',
+        detail: 'Model servers publish metrics. This one runs a long request, and more requests wait behind it.',
+        field: 'Requests waiting at server 1', before: 'Unknown', after: '2',
+      },
+      {
+        id: 'read-free', title: 'Look at the free server', from: 'picker', to: 'free',
+        detail: 'The second server has the same model and an empty queue. The short question can start at once here.',
+        field: 'Requests waiting at server 2', before: 'Unknown', after: '0',
+      },
+      {
+        id: 'forward', title: 'Send the question to server 2', from: 'gateway', to: 'free',
+        detail: 'The gateway forwards the request to the Pod that the picker named, and streams the answer back.',
+        field: 'Time until the answer starts', before: 'After two other requests', after: 'Right away',
+      },
+    ],
+    lab: {
+      href: '/labs/m21-models/', label: 'See a short question wait behind a long one',
+      question: 'Both servers have an empty queue, and one of them has just answered a prompt with the same long introduction. Which one should get the next prompt?',
+      answer: 'The one that has seen the introduction. It may still have that part in its cache, so it can skip reading it again. Pickers can take this into account.',
+      check: 'Read vllm:num_requests_waiting on both Pods while a long request is running.',
+    },
+  },
+  'm21-l03-gang': {
+    label: 'Inspect how the job is let in',
+    scope: 'A training job needs four GPUs, and two are free. Kueue decides when it may start. Follow the job from its creation to its first Pod.',
+    model: 'One GPU per Pod, one queue and one kind of GPU. Kueue is an add-on that you install. Its objects are simplified here.',
+    actors: {
+      user: { kind: 'actor', label: 'You', area: 'Create the job', x: 112, y: 53 },
+      job: { kind: 'object', label: 'Training job', area: '4 Pods, 1 GPU each', x: 320, y: 53 },
+      kueue: { kind: 'control', label: 'Kueue', area: 'Checks the quota', x: 528, y: 53 },
+      other: { kind: 'pod', label: 'Another job', area: 'Uses 2 GPUs', x: 528, y: 166 },
+      pods: { kind: 'pod', label: 'Training Pods', area: 'All four', x: 320, y: 166 },
+    },
+    events: [
+      {
+        id: 'create-job', title: 'Create the job for a queue', from: 'user', to: 'job',
+        detail: 'The job has a label that names its queue. Kueue keeps it suspended, so the Job controller creates no Pods yet.',
+        field: 'spec.suspend of the job', before: 'Not created', after: 'true',
+      },
+      {
+        id: 'check-quota', title: 'Compare the need with the quota', from: 'kueue', to: 'job',
+        detail: 'Kueue looks at the job as a whole. It needs four GPUs, and the queue has two left.',
+        field: 'Free quota', before: '4 GPUs needed', after: '2 GPUs free, so it waits',
+      },
+      {
+        id: 'free-quota', title: 'Another job ends', from: 'other', to: 'kueue',
+        detail: 'Its two GPUs go back to the quota. Kueue looks at the waiting jobs again.',
+        field: 'Free quota', before: '2 GPUs', after: '4 GPUs',
+      },
+      {
+        id: 'admit-job', title: 'Let the whole job in', from: 'kueue', to: 'job',
+        detail: 'The quota has room for all four Pods, so Kueue reserves it and lifts the suspension.',
+        field: 'spec.suspend of the job', before: 'true', after: 'false',
+      },
+      {
+        id: 'create-pods', title: 'Create the Pods', from: 'job', to: 'pods',
+        detail: 'Now the Job controller creates all four Pods, and the scheduler places them. The quota counted GPUs. It did not check that each Pod fits on a node.',
+        field: 'Training Pods', before: '0', after: '4',
+      },
+    ],
+    lab: {
+      href: '#check-what-the-queue-does-not-check', label: 'Know what the queue does not check',
+      question: 'The quota has four free GPUs. Can the job still end up with only three running Pods?',
+      answer: 'It can. A quota is a sum. If the last GPU is on a node without enough memory, the fourth Pod stays pending. Gang scheduling in the scheduler covers that part.',
+      check: 'Compare the Pods of the job with its parallelism, and read the scheduling events of any Pod that waits.',
+    },
+  },
   'm13-l02-hpa-loop': {
     label: 'Inspect the scale-down decision',
     scope: 'Traffic has dropped and the HPA has fresh metrics, but the Deployment still wants six replicas. Follow the latest calculation and the recent recommendation that keeps the count up.',

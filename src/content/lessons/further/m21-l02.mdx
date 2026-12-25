@@ -1,0 +1,99 @@
+---
+lessonId: "m21-l02"
+title: "Why model requests break ordinary load balancing"
+description: "See why a short question can wait behind a long one, and how a gateway that reads the queues avoids it."
+level: "further"
+module: "m21"
+order: 2
+minutes: 15
+prerequisites: ["m21-l01", "m06-l01", "m08-l03"]
+objectives: ["Explain why requests to a model differ so much in cost.", "Name the signals that show how busy a model server is.", "Describe what an InferencePool and an endpoint picker add to a Gateway."]
+concepts: [{"id": "m21-l02-uneven-requests", "title": "Uneven requests and queues", "scene": "m21-l02-queue"}, {"id": "m21-l02-endpoint-picker", "title": "InferencePool and endpoint picker", "scene": "m21-l02-picker"}]
+sources: [{"title": "Gateway API Inference Extension", "url": "https://gateway-api-inference-extension.sigs.k8s.io/"}, {"title": "InferencePool", "url": "https://gateway-api-inference-extension.sigs.k8s.io/api-types/inferencepool/"}, {"title": "Virtual IPs and Service proxies", "url": "https://kubernetes.io/docs/reference/networking/virtual-ips/"}, {"title": "llm-d inference simulator", "url": "https://github.com/llm-d/llm-d-inference-sim"}]
+lab: "m21-models"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Understand what makes one request heavier than another
+
+For an ordinary web app, requests are small and look alike. If a Service spreads the connections over the Pods, the load is roughly even. A language model is different. It writes its answer in small pieces called **tokens**, one after the other. An answer of one word takes a moment. An answer of ten pages can keep a server busy for a minute.
+
+A model server works on a limited number of requests at a time, because each of them takes up memory on the GPU. The rest wait in a queue. So a short question that lands behind a few long ones waits for all of them, even if the server next door has nothing to do.
+
+<Scene id="m21-l02-queue" />
+
+A Service cannot help here. It picks a Pod when a connection opens, and it only knows which Pods are ready. It sees neither the queue nor the size of the request. With connections that stay open, it does not even choose again for the next request.
+
+## Look at the right numbers
+
+Model servers publish metrics about their work. The names below come from vLLM, a widely used model server. Others have similar ones.
+
+```bash
+# From a Pod in the cluster, for each model server.
+wget -qO- http://m21-models-0.m21-models:8000/metrics | grep -E 'num_requests|cache_usage'
+# vllm:num_requests_running    requests it works on now
+# vllm:num_requests_waiting    requests in its queue
+# vllm:kv_cache_usage_perc     how full the memory for running requests is
+```
+
+CPU usage tells you little about such a server. A long queue or full memory tells you that the next request will wait.
+
+There is a third thing worth knowing. If many prompts begin with the same long text, such as the instructions for a chat assistant, a server can keep what it computed for that part. The next prompt with the same beginning starts faster there. The best server is then not always the one with the shortest queue.
+
+## Let the gateway choose
+
+The **Gateway API Inference Extension** brings this into Kubernetes. An `InferencePool` groups the Pods that serve the same model. An **endpoint picker** watches their metrics. A gateway that supports the extension asks the picker for every request, and sends the request to the Pod it names.
+
+```yaml
+apiVersion: inference.networking.k8s.io/v1
+kind: InferencePool
+metadata:
+  name: practice-model
+spec:
+  selector:
+    matchLabels:
+      app: practice-model
+  targetPorts:
+    - number: 8000
+  endpointPickerRef:
+    name: practice-model-picker
+    port:
+      number: 9002
+    failureMode: FailOpen   # If the picker is down, any server will do.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: practice-model
+spec:
+  parentRefs:
+    - name: public
+  rules:
+    - backendRefs:
+        - group: inference.networking.k8s.io
+          kind: InferencePool   # In place of a Service.
+          name: practice-model
+```
+
+The pool is a stable API, but it is not part of Kubernetes itself. You install its definitions, a gateway that supports them, and an endpoint picker.
+
+<Scene id="m21-l02-picker" />
+
+In the [model server lab](/labs/m21-models/) you play the picker. You send the same short questions through a Service and to the shortest queue, and compare the waiting times. The servers there are simulators, so you need no GPU.
+
+## Do not fix a queue with more retries
+
+When answers get slow, clients that give up and ask again make the queue longer. The server may still be working on the first try. Set a time limit that fits long answers, and scale on the queue rather than on CPU. A new server helps new requests. The ones that already wait stay where they are.
+
+## Check your understanding
+
+<details>
+
+<summary>Two model servers show 15% CPU each. Users say that short questions sometimes take a minute. What would you look at before adding a third server?</summary>
+
+Look at the number of waiting requests on each server. If one has a queue and the other is empty, the requests are spread badly, and a third server would not change that. If both have long queues, you need more capacity.
+
+</details>

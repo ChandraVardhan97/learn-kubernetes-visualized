@@ -1,0 +1,88 @@
+---
+lessonId: "m21-l03"
+title: "Queueing, starting together, and scaling down"
+description: "Share expensive machines between jobs, start all Pods of a training job at once, and turn off what nobody uses."
+level: "further"
+module: "m21"
+order: 3
+minutes: 15
+prerequisites: ["m21-l01", "m10-l02", "m17-l02"]
+objectives: ["Explain why a half-placed training job wastes GPUs.", "Tell a queue with quotas apart from gang scheduling.", "Judge whether a model server can scale to zero."]
+concepts: [{"id": "m21-l03-all-or-nothing", "title": "Queues and gang scheduling", "scene": "m21-l03-gang"}, {"id": "m21-l03-scale-from-zero", "title": "Scaling a model server from zero", "scene": "m21-l03-scale"}]
+sources: [{"title": "Gang scheduling", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/gang-scheduling/"}, {"title": "Workload-aware scheduling in Kubernetes 1.38", "url": "https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/"}, {"title": "Kueue overview", "url": "https://kueue.sigs.k8s.io/docs/overview/"}, {"title": "Scaling to and from zero", "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#scaling-to-and-from-zero"}]
+lab: "m21-models"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Understand why half a job is worse than none
+
+Training a large model often takes several Pods that work together, each with its own GPU. They exchange results all the time, so the work can only begin when every one of them runs.
+
+The scheduler normally places Pods one at a time. If a job needs four GPUs and two are free, two Pods start and wait for the others. They hold their GPUs and do nothing. If a second job does the same with the remaining GPUs, both can wait forever.
+
+<Scene id="m21-l03-gang" />
+
+There are two tools for this, and they work at different moments.
+
+A **queue** decides when a job may start at all. **Kueue** is a common add-on for it. It gives every team a quota, and keeps a job suspended until the quota has room for the whole job. While the job waits it has no Pods, so it blocks nothing.
+
+**Gang scheduling** decides whether the Pods can be placed. The scheduler looks for room for the whole group and binds all of them or none. Kubernetes has its own version of this, which is beta since 1.37. It is off by default, also in 1.38, and needs the `GenericWorkload` feature gate and the `scheduling.k8s.io/v1beta1` API. Other schedulers, such as Volcano, have offered it for longer.
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: training
+  labels:
+    kueue.x-k8s.io/queue-name: team-a   # Kueue holds the job until team-a has quota.
+spec:
+  parallelism: 4
+  completions: 4
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: worker
+          image: registry.example.com/training:1.0
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+```
+
+## Check what the queue does not check
+
+A quota is a sum. It says that four GPUs are free somewhere. It does not say that each Pod fits on a node next to one of them, with enough CPU and memory. So look at the job and at its Pods.
+
+```bash
+kubectl get workloads,localqueues -n team-a      # Needs Kueue.
+kubectl get job training -n team-a -o jsonpath='{.spec.suspend}{"\n"}'
+kubectl get pods -n team-a -l batch.kubernetes.io/job-name=training -o wide
+kubectl get events -n team-a --field-selector reason=FailedScheduling
+```
+
+A suspended job waits for its quota. A job that runs with some Pods Pending has its quota, and waits for a place.
+
+## Turn off what nobody uses
+
+A model server holds its GPU day and night, even when nobody asks it anything. An HPA can scale it to zero if it has a metric that exists without Pods, such as the length of a queue. [Autoscaling mechanics](/learn/advanced/m17-l02/) shows how.
+
+What you save at night you pay for in the morning. The first request has to wait until a node is ready, the image is there, and the model is loaded into the memory of the GPU. For a large model that can take many minutes.
+
+<Scene id="m21-l03-scale" />
+
+This is fine for work that can wait in a queue, such as summaries of documents that arrive during the day. For a chat window, keep at least one server running, or shorten the way. Images and models that are already on the node save the most time.
+
+You need real training jobs to see these tools at work, so this lesson has no lab of its own. The [model server lab](/labs/m21-models/) shows how to read a queue, which is where each of these decisions begins.
+
+## Check your understanding
+
+<details>
+
+<summary>A training job with eight Pods has seven Running and one Pending. The dashboards show seven busy GPUs, but no progress. What happened, and what would have prevented it?</summary>
+
+The seven Pods hold their GPUs and wait for the eighth. A queue with a quota makes this less likely, but it does not look at single nodes. Gang scheduling would have placed all eight or none, and left the GPUs to someone else in the meantime.
+
+</details>

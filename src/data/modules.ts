@@ -1,6 +1,8 @@
-export const levels = ['foundations', 'intermediate', 'advanced'] as const;
+export const levels = ['foundations', 'intermediate', 'advanced', 'further'] as const;
 export type Level = typeof levels[number];
-export const levelNames: Record<Level,string> = { foundations: 'Foundations', intermediate: 'Intermediate', advanced: 'Advanced' };
+export const levelNames: Record<Level,string> = { foundations: 'Foundations', intermediate: 'Intermediate', advanced: 'Advanced', further: 'Going further' };
+/** "Going further" comes after the 60 lessons of the course and is not counted with them. */
+export const isCore = (level: Level) => level !== 'further';
 export interface Module { id:string; level:Level; title:string; description:string; lessons:[string,string,string]; topics:string[] }
 export const modules: Module[] = [
  {id:'m01',level:'foundations',title:'Before the cluster',description:'From a process on a machine to a container in a distributed system.',lessons:['Containers are processes','Images and registries','Networking before Kubernetes'],topics:['containers','namespaces','cgroups','images','registries','ports','HTTP','DNS']},
@@ -23,5 +25,6 @@ export const modules: Module[] = [
  {id:'m18',level:'advanced',title:'Operate the control plane',description:'Protect the coordination system and practice recovery deliberately.',lessons:['HA, etcd quorum, and failure domains','PKI, kubeadm, and safe upgrades','Backup, restore, and disaster recovery'],topics:['HA','etcd quorum','failure domains','PKI','kubeadm','upgrades','version skew','backup','restore','disaster recovery']},
  {id:'m19',level:'advanced',title:'Platform patterns',description:'Apply Kubernetes as a platform with explicit trust and delivery boundaries.',lessons:['GitOps and drift reconciliation','Tenancy and software supply chains','Service meshes and platform boundaries'],topics:['GitOps','Argo CD','drift','tenancy','image digests','signing','policy','service meshes','provider boundaries']},
  {id:'m20',level:'advanced',title:'Put the system together',description:'Run three cumulative investigations across the whole stack.',lessons:['Capstone: recover a stateless app','Capstone: recover stateful data','Capstone: GitOps and an operator'],topics:['stateless capstone','stateful capstone','platform capstone']},
+ {id:'m21',level:'further',title:'Running models on Kubernetes',description:'Give Pods a GPU, spread requests over model servers, and share expensive hardware.',lessons:['How a Pod gets a GPU','Why model requests break ordinary load balancing','Queueing, starting together, and scaling down'],topics:['GPUs','Dynamic Resource Allocation','device plugins','inference','InferencePool','Kueue','gang scheduling']},
 ];
 export const getModule = (id:string) => modules.find(m => m.id === id)!;

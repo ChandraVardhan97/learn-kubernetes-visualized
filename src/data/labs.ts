@@ -1,5 +1,6 @@
 import { advancedLabs, recoveryLab } from './advanced-labs';
 import { capstoneLabs } from './capstone-labs';
+import { furtherLabs } from './further-labs';
 import { foundationLabs } from './foundation-labs';
 import { intermediateLabs } from './intermediate-labs';
 import { moduleLabFiles } from './lab-files';
@@ -18,7 +19,7 @@ export const moduleLabs: Lab[] = [
   })),
   { id: 'm20', moduleId: 'm20', files: moduleLabFiles.m20, exercises: capstoneLabs },
 ];
-const all = [...moduleLabs, ...practiceLabs];
+const all = [...moduleLabs, ...practiceLabs, ...furtherLabs];
 
 /** These two end with everything deleted, so a check could not tell "done" from "never started". */
 const leavesNothing = new Set(['m14', 'm20-platform']);

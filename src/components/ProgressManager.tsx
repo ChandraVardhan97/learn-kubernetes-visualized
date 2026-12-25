@@ -4,7 +4,7 @@ import { finishedLabs, solvedPuzzles } from '../lib/saved-set';
 import { dueQuestions, readAnswers } from '../lib/quiz-progress';
 import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
 
-interface Lesson { id: string; title: string; href: string }
+interface Lesson { id: string; title: string; href: string; core: boolean }
 
 export default function ProgressManager({ lessons, labs, puzzles }: { lessons: Lesson[]; labs: string[]; puzzles: string[] }) {
   const [progress, setProgress] = useState<Progress>(emptyProgress());
@@ -29,6 +29,8 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
   }, []);
 
   const next = nextLesson(progress, lessons);
+  const core = lessons.filter(lesson => lesson.core);
+  const completed = core.filter(lesson => progress.completed.includes(lesson.id)).length;
   const bookmarks = lessons.filter(lesson => progress.bookmarks.includes(lesson.id));
 
   function download() {
@@ -57,9 +59,9 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
     <section className="progress-panel" aria-labelledby="progress-title">
       <div>
         <h2 id="progress-title">Your progress</h2>
-        <p><strong>{progress.completed.length}</strong> of {lessons.length} lessons, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles and <strong>{labsDone}</strong> of {labs.length} labs done. Saved in this browser.</p>
-        <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={lessons.length} aria-valuenow={progress.completed.length}>
-          <span style={{ width: `${progress.completed.length / lessons.length * 100}%` }} />
+        <p><strong>{completed}</strong> of {core.length} lessons, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles and <strong>{labsDone}</strong> of {labs.length} labs done. Saved in this browser.</p>
+        <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={core.length} aria-valuenow={completed}>
+          <span style={{ width: `${completed / core.length * 100}%` }} />
         </div>
         <p className="progress-links">{next && <a className="text-link" href={next.href}>Continue: {next.title}</a>}{due > 0 && <a className="text-link" href="/review/">Review {due} {due === 1 ? 'question' : 'questions'}</a>}</p>
       </div>

@@ -1,0 +1,621 @@
+[
+  {
+    "id": "m21-l01-claim",
+    "title": "From a claim to a device",
+    "kind": "scheduling",
+    "description": "Follow one request for a GPU from the Pod to the device.",
+    "assumption": "A cluster with a DRA driver for its GPUs. Kubernetes 1.34 or newer.",
+    "frames": [
+      {
+        "title": "Publish the devices",
+        "narration": "The driver on each node lists its GPUs, with details such as memory and model.",
+        "nodes": [
+          {
+            "id": "driver",
+            "label": "GPU driver",
+            "detail": "Runs on every GPU node",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "slice",
+            "label": "ResourceSlice",
+            "detail": "4 GPUs, 80 GB each",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "Wants one GPU",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "scheduler",
+            "label": "Scheduler",
+            "detail": "Matches both",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Pending",
+            "type": "pod",
+            "state": "warning"
+          }
+        ],
+        "edges": [
+          {
+            "from": "driver",
+            "to": "slice",
+            "label": "lists GPUs",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "State the need",
+        "narration": "The Pod refers to a claim. The claim says what kind of device it needs.",
+        "nodes": [
+          {
+            "id": "driver",
+            "label": "GPU driver",
+            "detail": "Runs on every GPU node",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "slice",
+            "label": "ResourceSlice",
+            "detail": "4 GPUs, 80 GB each",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "Wants one GPU",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "scheduler",
+            "label": "Scheduler",
+            "detail": "Matches both",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Pending",
+            "type": "pod",
+            "state": "warning"
+          }
+        ],
+        "edges": [
+          {
+            "from": "pod",
+            "to": "claim",
+            "label": "refers to",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Match need and device",
+        "narration": "The scheduler compares the claim with the slices. It picks a node and a device together.",
+        "nodes": [
+          {
+            "id": "driver",
+            "label": "GPU driver",
+            "detail": "Runs on every GPU node",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "slice",
+            "label": "ResourceSlice",
+            "detail": "4 GPUs, 80 GB each",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "Gets gpu-0 on node A",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "scheduler",
+            "label": "Scheduler",
+            "detail": "Matches both",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Pending",
+            "type": "pod",
+            "state": "warning"
+          }
+        ],
+        "edges": [
+          {
+            "from": "scheduler",
+            "to": "claim",
+            "label": "writes the choice",
+            "state": "active"
+          },
+          {
+            "from": "scheduler",
+            "to": "slice",
+            "label": "reads",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Prepare the device",
+        "narration": "The kubelet asks the driver to prepare that GPU. Then the container starts and sees only its own device.",
+        "nodes": [
+          {
+            "id": "driver",
+            "label": "GPU driver",
+            "detail": "Runs on every GPU node",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "slice",
+            "label": "ResourceSlice",
+            "detail": "4 GPUs, 80 GB each",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "In use",
+            "type": "object",
+            "state": "ready"
+          },
+          {
+            "id": "scheduler",
+            "label": "Scheduler",
+            "detail": "Matches both",
+            "type": "control",
+            "state": "idle"
+          },
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Running",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "driver",
+            "to": "pod",
+            "label": "hands over gpu-0",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "No device is big enough",
+        "description": "The claim asks for more memory than any GPU in the cluster has.",
+        "frames": [
+          {
+            "title": "Ask for too much",
+            "narration": "The claim wants a GPU with at least 160 GB. Every GPU in the cluster has 80 GB.",
+            "nodes": [
+              {
+                "id": "driver",
+                "label": "GPU driver",
+                "detail": "Runs on every GPU node",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "slice",
+                "label": "ResourceSlice",
+                "detail": "4 GPUs, 80 GB each",
+                "type": "object",
+                "state": "idle"
+              },
+              {
+                "id": "claim",
+                "label": "ResourceClaim",
+                "detail": "Wants 160 GB",
+                "type": "object",
+                "state": "warning"
+              },
+              {
+                "id": "scheduler",
+                "label": "Scheduler",
+                "detail": "Matches both",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "Pending",
+                "type": "pod",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "pod",
+                "to": "claim",
+                "label": "refers to",
+                "state": "idle"
+              }
+            ]
+          },
+          {
+            "title": "Compare with every slice",
+            "narration": "No device matches, on any node. Waiting will not help.",
+            "nodes": [
+              {
+                "id": "driver",
+                "label": "GPU driver",
+                "detail": "Runs on every GPU node",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "slice",
+                "label": "ResourceSlice",
+                "detail": "4 GPUs, 80 GB each",
+                "type": "object",
+                "state": "warning"
+              },
+              {
+                "id": "claim",
+                "label": "ResourceClaim",
+                "detail": "Wants 160 GB",
+                "type": "object",
+                "state": "warning"
+              },
+              {
+                "id": "scheduler",
+                "label": "Scheduler",
+                "detail": "Matches both",
+                "type": "control",
+                "state": "active"
+              },
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "Pending",
+                "type": "pod",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "scheduler",
+                "to": "claim",
+                "label": "reads",
+                "state": "active"
+              },
+              {
+                "from": "scheduler",
+                "to": "slice",
+                "label": "no match",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The Pod stays Pending",
+            "narration": "The event says that claims cannot be allocated. Compare the claim with the slices to see why.",
+            "nodes": [
+              {
+                "id": "driver",
+                "label": "GPU driver",
+                "detail": "Runs on every GPU node",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "slice",
+                "label": "ResourceSlice",
+                "detail": "4 GPUs, 80 GB each",
+                "type": "object",
+                "state": "idle"
+              },
+              {
+                "id": "claim",
+                "label": "ResourceClaim",
+                "detail": "Not allocated",
+                "type": "object",
+                "state": "failed"
+              },
+              {
+                "id": "scheduler",
+                "label": "Scheduler",
+                "detail": "Matches both",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "Pending",
+                "type": "pod",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "claim",
+                "to": "pod",
+                "label": "holds it back",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m21-l01-ways",
+    "title": "Two ways to ask for a device",
+    "kind": "scheduling",
+    "description": "Compare a plain count of devices with a description of the device you need.",
+    "assumption": "Both ways exist side by side. Which one you use depends on the driver in your cluster.",
+    "frames": [
+      {
+        "title": "Ask for a number",
+        "narration": "A device plugin tells the node how many GPUs it has. A container asks for a whole number. All GPUs count the same.",
+        "nodes": [
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "nvidia.com/gpu: 1",
+            "type": "pod",
+            "state": "active"
+          },
+          {
+            "id": "node",
+            "label": "GPU node",
+            "detail": "nvidia.com/gpu: 4",
+            "type": "node",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "pod",
+            "to": "node",
+            "label": "counts",
+            "state": "active"
+          }
+        ],
+        "code": "resources:\n  limits:\n    nvidia.com/gpu: 1"
+      },
+      {
+        "title": "Describe what you need",
+        "narration": "With a claim you can ask for a kind of device, such as one with enough memory. Clusters with different GPUs need this.",
+        "nodes": [
+          {
+            "id": "pod",
+            "label": "Model Pod",
+            "detail": "Refers to a claim",
+            "type": "pod",
+            "state": "active"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "At least 40 GB",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "small",
+            "label": "GPU with 24 GB",
+            "detail": "Too small",
+            "type": "object",
+            "state": "idle"
+          },
+          {
+            "id": "big",
+            "label": "GPU with 80 GB",
+            "detail": "Fits",
+            "type": "object",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "pod",
+            "to": "claim",
+            "state": "active"
+          },
+          {
+            "from": "claim",
+            "to": "small",
+            "state": "blocked"
+          },
+          {
+            "from": "claim",
+            "to": "big",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Share one device",
+        "narration": "Several Pods can name the same claim. They then use the same GPU, which a plain count does not allow.",
+        "nodes": [
+          {
+            "id": "one",
+            "label": "Pod 1",
+            "detail": "Same claim",
+            "type": "pod",
+            "state": "ready"
+          },
+          {
+            "id": "two",
+            "label": "Pod 2",
+            "detail": "Same claim",
+            "type": "pod",
+            "state": "ready"
+          },
+          {
+            "id": "claim",
+            "label": "ResourceClaim",
+            "detail": "Allocated",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "gpu",
+            "label": "GPU",
+            "detail": "Used by both",
+            "type": "object",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "one",
+            "to": "claim",
+            "state": "active"
+          },
+          {
+            "from": "two",
+            "to": "claim",
+            "state": "active"
+          },
+          {
+            "from": "claim",
+            "to": "gpu",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The node has no driver",
+        "description": "Without a driver, Kubernetes does not know that a machine has a GPU.",
+        "frames": [
+          {
+            "title": "Install a GPU, but no driver",
+            "narration": "The card is in the machine. Nothing has told Kubernetes about it.",
+            "nodes": [
+              {
+                "id": "node",
+                "label": "New node",
+                "detail": "Has a GPU",
+                "type": "node",
+                "state": "idle"
+              },
+              {
+                "id": "api",
+                "label": "API server",
+                "detail": "Knows CPU and memory",
+                "type": "control",
+                "state": "idle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "node",
+                "to": "api",
+                "label": "CPU and memory only",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Ask for a GPU",
+            "narration": "The Pod asks for one GPU. No node offers any.",
+            "nodes": [
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "nvidia.com/gpu: 1",
+                "type": "pod",
+                "state": "warning"
+              },
+              {
+                "id": "node",
+                "label": "New node",
+                "detail": "Offers no GPU",
+                "type": "node",
+                "state": "warning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "pod",
+                "to": "node",
+                "label": "not offered",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Run the driver",
+            "narration": "The driver reports the card. The scheduler tries the waiting Pod again by itself.",
+            "nodes": [
+              {
+                "id": "driver",
+                "label": "GPU driver",
+                "detail": "On the new node",
+                "type": "control",
+                "state": "active"
+              },
+              {
+                "id": "node",
+                "label": "New node",
+                "detail": "nvidia.com/gpu: 1",
+                "type": "node",
+                "state": "ready"
+              },
+              {
+                "id": "pod",
+                "label": "Model Pod",
+                "detail": "Can be placed",
+                "type": "pod",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "driver",
+                "to": "node",
+                "label": "reports the card",
+                "state": "active"
+              },
+              {
+                "from": "pod",
+                "to": "node",
+                "label": "fits",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

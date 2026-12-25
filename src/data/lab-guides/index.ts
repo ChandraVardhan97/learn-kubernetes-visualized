@@ -3,13 +3,14 @@ import { labs } from '../labs';
 import { getModule } from '../modules';
 import { advancedGuides } from './advanced';
 import type { LabGuides } from './format';
+import { furtherGuides } from './further';
 import { foundationGuides } from './foundations';
 import { intermediateGuides } from './intermediate';
 import { practiceGuides } from './practice';
 
 export type { GuideStep, LabGuide } from './format';
 
-export const labGuides: LabGuides = { ...foundationGuides, ...intermediateGuides, ...advancedGuides, ...practiceGuides };
+export const labGuides: LabGuides = { ...foundationGuides, ...intermediateGuides, ...advancedGuides, ...practiceGuides, ...furtherGuides };
 
 /** Every exercise, in course order, with the lab folder it lives in. */
 export const labPages = labs.flatMap(lab => lab.exercises.map((exercise: Exercise, index) => ({
