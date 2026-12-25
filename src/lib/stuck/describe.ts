@@ -3,6 +3,10 @@ export interface Container { name: string; init: boolean; image: string; state: 
 export interface PodEvent { type: string; reason: string; message: string }
 export interface Description {
   name: string; namespace: string; status: string; node?: string; owner?: string; selectors?: string;
+  /** Set for the Pod as a whole, for example when it was evicted. */
+  reason?: string; message?: string;
+  /** The Ready condition. It can be False while every container is ready. */
+  ready?: boolean; containersReady?: boolean; gates: { name: string; value: string }[]; grace?: string;
   containers: Container[]; claims: string[]; events: PodEvent[];
   /** How many Pods the text holds. Only the first is read. */
   pods: number;
@@ -61,8 +65,12 @@ export function parseDescription(text: string): Description | undefined {
   const known = (key: string) => { const value = top(key); return value && value !== '<none>' ? value : undefined; };
   const containers = [...readContainers(section(lines, 'Init Containers'), true), ...readContainers(section(lines, 'Containers'), false)];
   if (!containers.length) return;
+  const conditions = section(lines, 'Conditions').flatMap(line => { const found = line.match(/^\s*(\S+)\s+(True|False|Unknown)\s*$/); return found ? [{ type: found[1], value: found[2] }] : []; });
+  const condition = (type: string) => { const value = conditions.find(item => item.type === type)?.value; return value === undefined ? undefined : value === 'True'; };
   return {
     name: top('Name')!, namespace: top('Namespace')!, status: top('Status') ?? '', node: known('Node'), owner: known('Controlled By'), selectors: known('Node-Selectors'),
+    reason: known('Reason'), message: known('Message'), ready: condition('Ready'), containersReady: condition('ContainersReady'), grace: known('Termination Grace Period'),
+    gates: section(lines, 'Readiness Gates').flatMap(line => { const found = line.match(/^\s*(\S+)\s+(True|False|Unknown|<none>)\s*$/); return found ? [{ name: found[1], value: found[2] }] : []; }),
     containers, claims: section(lines, 'Volumes').flatMap(line => line.match(/ClaimName:\s*(\S+)/)?.[1] ?? []),
     events: section(lines, 'Events').flatMap(line => {
       const parts = line.match(/^\s*(Normal|Warning)\s+(\w+)\s+(.+?)\s{2,}(\S+(?:, \S+)?)\s{2,}(.*)$/) ?? line.match(/^\s*(Normal|Warning)\s+(\w+)\s+(\S+(?: \(x\d+ over \S+\))?)\s+(\S+)\s+(.*)$/);

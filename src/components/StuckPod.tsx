@@ -101,6 +101,11 @@ export default function StuckPod({ links }: { links: Links }) {
           <p>{answer.pod.name} runs, and all of its containers are ready. {answer.restarts > 0 && `One of them has restarted ${answer.restarts === 1 ? 'once' : `${answer.restarts} times`}, so look at its logs with --previous. `}If requests still fail, look at the Service in front of it.</p>
           <p>Lesson: <a href={links.lessons['m06-l03'].href}>{links.lessons['m06-l03'].title}</a></p>
         </>}
+        {answer.kind === 'finished' && <>
+          <h2>This Pod has done its work</h2>
+          <p>{answer.pod.name} ran to the end without an error. That is what the Pod of a Job should do, and it is not started again. If it should keep running, use a Deployment instead. If kubectl get pods shows it as Terminating, a finalizer holds it.</p>
+          <p>Lesson: <a href={links.lessons['m10-l02'].href}>{links.lessons['m10-l02'].title}</a></p>
+        </>}
         {answer.kind === 'unknown' && <>
           <h2>This page does not recognise the cause</h2>
           {answer.warning ? <><p>The last warning is the best place to start:</p><blockquote>{answer.warning}</blockquote></> : <p>There is no warning in the events. Kubernetes only keeps them for about an hour, so an old problem may have none left.</p>}
