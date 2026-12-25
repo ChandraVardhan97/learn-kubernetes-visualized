@@ -11,6 +11,7 @@ const pages = [
   { name: 'lessons', url: '/learn/foundations/m05-l01/', title: 'Learn Kubernetes one idea at a time' },
   { name: 'labs', url: '/labs/m02/', title: 'Kubernetes labs for your own laptop' },
   { name: 'puzzles', url: '/puzzles/no-endpoints/', title: 'Can you fix this cluster?' },
+  { name: 'stuck-pod', url: '/stuck-pod/', title: 'Why is my Pod stuck?', press: 'Stuck in Pending' },
 ];
 for (const path of readdirSync('dist', { recursive: true })) {
   if (!path.endsWith('index.html')) continue;
@@ -22,8 +23,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 try {
   mkdirSync('public/share', { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce', colorScheme: 'light' });
-  for (const { name, url, title } of pages.filter(item => !only.size || only.has(item.name))) {
+  for (const { name, url, title, press } of pages.filter(item => !only.size || only.has(item.name))) {
     await page.goto(origin + url);
+    if (press) await page.getByRole('button', { name: press }).click();
     const drawing = page.locator('.cluster-picture-svg, .puzzle-cluster').first();
     await drawing.waitFor({ state: 'attached' });
     await page.evaluate(async heading => {

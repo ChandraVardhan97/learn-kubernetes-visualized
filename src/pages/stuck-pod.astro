@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+import StuckPod from '../components/StuckPod';
+import { getLessons, lessonHref } from '../lib/content';
+import { labPages } from '../data/lab-guides';
+import { puzzles } from '../data/puzzles';
+import '../styles/cluster-picture.css';
+import '../styles/stuck-pod.css';
+
+const links = {
+  lessons: Object.fromEntries((await getLessons()).map(lesson => [lesson.data.lessonId, { title: lesson.data.title, href: lessonHref(lesson) }])),
+  labs: Object.fromEntries(labPages.map(({ id, exercise }) => [id, { title: exercise.title, href: `/labs/${id}/` }])),
+  puzzles: Object.fromEntries(puzzles.map(({ id, title }) => [id, { title, href: `/puzzles/${id}/` }])),
+};
+---
+<Base title="Why is my Pod stuck?" description="Paste the output of kubectl describe pod. This page names the cause, draws it, and says what to do. The text never leaves your browser." share="stuck-pod">
+ <div class="page-pad stuck-page">
+  <header><h1>Why is my Pod stuck?</h1><p>Pending, crashing or never ready: the reason is nearly always in one command's output. Paste it here to see what it means.</p></header>
+  <StuckPod links={links} client:load />
+ </div>
+</Base>

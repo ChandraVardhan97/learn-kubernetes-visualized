@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Breaks one Pod per cause on the disposable lab cluster and prints its `kubectl describe pod` output.
-# The debugger's tests read these from tests/fixtures/describe.
+# The "Why is my Pod stuck?" page and its tests read these from src/data/describe-samples.
 set -euo pipefail
 out=${1:?Usage: bash scripts/pod-samples.sh <output directory>}
 mkdir -p "$out"
