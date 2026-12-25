@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-Learn Kubernetes by seeing it work: 60 visual lessons, from your first container to the control plane, and 33 labs you run on your own laptop.
+Learn Kubernetes by seeing it work. 60 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 33 labs run on your own laptop.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
@@ -9,11 +9,17 @@ Learn Kubernetes by seeing it work: 60 visual lessons, from your first container
   <img src="docs/assets/home-light.webp" alt="The homepage: a Service sending traffic to three Pods on two nodes. Clicking a Pod deletes it." />
 </picture>
 
-| A lesson visual | A lab |
+| A lesson visual | A puzzle |
 | --- | --- |
-| <img src="docs/assets/lesson.webp" alt="A lesson visual with numbered steps, at the step where the scheduler looks up which node runs the cache Pod" /> | <img src="docs/assets/lab.webp" alt="A lab step with the command to run beside a picture of a Service that has lost its Pods" /> |
+| <img src="docs/assets/lesson.webp" alt="A lesson visual with numbered steps, at the step where the scheduler looks up which node runs the cache Pod" /> | <img src="docs/assets/puzzle.webp" alt="A puzzle: a Service that finds no Pods, beside four changes you can try" /> |
+
+| The Pod debugger | A lab |
+| --- | --- |
+| <img src="docs/assets/debugger.webp" alt="The debugger explains that a container starts and then stops, shows the line that says so, and gives the next command to run" /> | <img src="docs/assets/lab.webp" alt="A lab step with the command to run beside a picture of a Service that has lost its Pods" /> |
 
 ## Watch the demo
+
+What happens after `kubectl apply`, and a tour of the lessons, puzzles, debugger and labs, in 49 seconds.
 
 <a href="https://learn-k8s.chandubodduluri.com/#demo">
   <img src="docs/assets/launch-demo-thumbnail.webp" width="640" alt="Watch the narrated demo: what happens after kubectl apply?" />
