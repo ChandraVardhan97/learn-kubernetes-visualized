@@ -9,7 +9,7 @@ test('pasted output is explained on the page and sent nowhere', async ({ page })
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
   const requests: string[] = [];
   page.on('request', request => requests.push(request.url()));
-  const box = page.getByRole('textbox', { name: 'Paste what kubectl says' });
+  const box = page.getByRole('textbox', { name: 'What kubectl describe pod printed' });
   await box.fill(readFileSync('src/data/describe-samples/taint.txt', 'utf8'));
   await expect(page.getByRole('heading', { name: 'The nodes are reserved, and this Pod has no permission' })).toBeVisible();
   await expect(page.locator('.stuck-found .cluster-picture-svg').first()).toBeVisible();
@@ -30,9 +30,9 @@ test('examples, unknown text and healthy Pods each get an answer', async ({ page
     await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
     expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
   }
-  const box = page.getByRole('textbox', { name: 'Paste what kubectl says' });
+  const box = page.getByRole('textbox', { name: 'What kubectl describe pod printed' });
   await box.fill('NAME   READY   STATUS\nweb   0/1   Pending');
-  await expect(page.getByText('It shows that something is wrong, but not why.')).toBeVisible();
+  await expect(page.getByText('kubectl describe pod web', { exact: true })).toBeVisible();
   await box.fill(readFileSync('src/data/describe-samples/healthy.txt', 'utf8'));
   await expect(page.getByRole('heading', { name: 'This Pod is not stuck' })).toBeVisible();
 });

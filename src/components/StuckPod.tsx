@@ -53,16 +53,26 @@ export default function StuckPod({ links }: { links: Links }) {
   return (
     <>
       <div className="stuck-input">
-        <div>
-          <h2 id="stuck-paste">Paste what kubectl says</h2>
-          <p id="stuck-help">Run this for the Pod that is stuck, and paste everything it prints.</p>
-          <pre tabIndex={0} role="region" aria-label="Command to run first"><code>kubectl describe pod &lt;name&gt;</code></pre>
-          <p className="stuck-private">The text stays on this page. It is not sent or saved. Still, take out passwords and tokens first. They can appear in the output as environment values.</p>
-        </div>
+        <ol className="stuck-steps">
+          <li>
+            <h2>Find the Pod</h2>
+            <p>List your Pods in your terminal. Look for one that is not Running, or shows 0/1 under READY.</p>
+            <pre tabIndex={0} role="region" aria-label="Command that lists your Pods"><code>kubectl get pods</code></pre>
+          </li>
+          <li>
+            <h2>Ask what happened to it</h2>
+            <p>Put the name of that Pod in place of &lt;name&gt;.</p>
+            <pre tabIndex={0} role="region" aria-label="Command that describes one Pod"><code>kubectl describe pod &lt;name&gt;</code></pre>
+          </li>
+          <li>
+            <h2>Paste it in the box</h2>
+            <p id="stuck-help">Copy everything that command printed, down to the last line under Events. One error message is not enough. The explanation appears below the box.</p>
+          </li>
+        </ol>
         <div>
           <textarea
-            aria-labelledby="stuck-paste" aria-describedby="stuck-help" rows={12} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off"
-            placeholder={'Name:             web-7d9c5b6f4-x2x9k\nNamespace:        default\n…'}
+            aria-label="What kubectl describe pod printed" aria-describedby="stuck-help stuck-private" rows={12} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off"
+            placeholder={'Paste here. It looks like this:\n\nName:         web-x2x9k\nNamespace:    default\n…\nEvents:\n  Warning  BackOff  34s  …'}
             value={text} onChange={event => setText(event.target.value)}
             onPaste={event => {
               const box = event.currentTarget;
@@ -71,16 +81,21 @@ export default function StuckPod({ links }: { links: Links }) {
             }}
           />
           <div className="stuck-examples">
-            <span>Or try a real one:</span>
+            <span>No broken Pod? Try one of ours:</span>
             {examples.map(({ label, text: example }) => <button key={label} type="button" onClick={() => show(example)}>{label}</button>)}
             {text && <button type="button" onClick={() => setText('')}>Clear</button>}
           </div>
+          <p className="stuck-private" id="stuck-private">Your text stays in this browser. It is not sent or saved.</p>
         </div>
       </div>
       <section className="stuck-answer" ref={result} aria-live="polite" aria-label="Answer">
         {'pod' in answer && answer.pod.pods > 1 && <p className="stuck-more">The text holds {answer.pod.pods} Pods. This is about the first one, {answer.pod.name}.</p>}
         {answer.kind === 'found' && <><h2>{answer.finding.title}</h2><Found finding={answer.finding} links={links} /></>}
-        {answer.kind === 'not-describe' && <><h2>That is a different output</h2><p>{answer.hint} Run the command above and paste all of it, from "Name:" to the last event.</p></>}
+        {answer.kind === 'not-describe' && <>
+          <h2>{answer.next ? 'One more command to run' : 'This is not the right text yet'}</h2>
+          <p>{answer.hint}</p>
+          {answer.next && <pre tabIndex={0} role="region" aria-label="Command to run next"><code>{answer.next}</code></pre>}
+        </>}
         {answer.kind === 'healthy' && <>
           <h2>This Pod is not stuck</h2>
           <p>{answer.pod.name} runs, and all of its containers are ready. {answer.restarts > 0 && `One of them has restarted ${answer.restarts === 1 ? 'once' : `${answer.restarts} times`}, so look at its logs with --previous. `}If requests still fail, look at the Service in front of it.</p>
