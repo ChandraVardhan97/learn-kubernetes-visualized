@@ -1,0 +1,88 @@
+---
+lessonId: "m22-l01"
+title: "Join a node and repair a stopped kubelet"
+description: "See how a machine becomes a node, what happens when it goes silent, and how to find the reason."
+level: "further"
+module: "m22"
+order: 1
+minutes: 16
+prerequisites: ["m02-l02", "m07-l03"]
+objectives: ["Explain what the token in a join command is for.", "Say what happens to Pods when their node goes silent, and when.", "Find the reason on the node and bring it back."]
+concepts: [{"id": "m22-l01-bootstrap", "title": "Joining a node", "scene": "m22-l01-join"}, {"id": "m22-l01-silent-node", "title": "A node that stops reporting", "scene": "m22-l01-notready"}]
+sources: [{"title": "Adding Linux worker nodes", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/"}, {"title": "Nodes", "url": "https://kubernetes.io/docs/concepts/architecture/nodes/"}, {"title": "Node status", "url": "https://kubernetes.io/docs/reference/node/node-status/"}, {"title": "Debugging nodes with kubectl", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/kubectl-node-debug/"}, {"title": "Debugging nodes with crictl", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/"}]
+lab: "m22-node"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Understand how a machine becomes a node
+
+A node is a machine with a container runtime and a **kubelet** that has permission to talk to the API server. The kubelet proves who it is with a certificate. A new machine does not have one yet, so it needs another way to introduce itself.
+
+With kubeadm, that is a **bootstrap token**. It lives for 24 hours by default and allows little more than asking for a certificate. The control plane signs the request, and from then on the kubelet uses its own certificate. The join command also carries a fingerprint of the cluster's certificate, so that the new machine does not hand its token to the wrong server.
+
+<Scene id="m22-l01-join" />
+
+```bash
+# On a control plane node. Prints a complete join command with a fresh token.
+sudo kubeadm token create --print-join-command
+
+# On the new machine, as root. This is what the printed command looks like.
+sudo kubeadm join 10.0.0.10:6443 --token abcdef.0123456789abcdef \
+  --discovery-token-ca-cert-hash sha256:<hash>
+
+# Back on your own machine.
+kubectl get nodes
+```
+
+A new node often shows NotReady for a moment. It turns Ready when the network plugin runs on it. If it stays NotReady, look at the Pod of the network plugin on that node first. Managed clusters do all of this for you when you add a machine to a node pool.
+
+## Know what silence means
+
+A kubelet renews a small object, its **Lease**, every 10 seconds. If the control plane hears nothing for 50 seconds, it sets the Ready condition of the node to `Unknown`, and kubectl shows NotReady.
+
+This does not mean that the apps on the node have stopped. The containers go on running without the kubelet. Kubernetes just does not know how they are, so Services stop sending requests to them. If the node is still silent after another five minutes, its Pods are deleted, and controllers such as a Deployment create new ones on other nodes.
+
+<Scene id="m22-l01-notready" />
+
+This is why a repair within a few minutes often goes unnoticed. It is also why a StatefulSet does not simply start a second copy of a silent Pod. The first one may still be running and writing to its volume.
+
+## Find the reason on the node
+
+From the outside you only see that the node is silent. The API has no more to say. So look at the machine, from the bottom up.
+
+```bash
+# Connect to the node with SSH, then:
+systemctl status kubelet                 # Does it run, or does it start again and again?
+journalctl -u kubelet -n 100 --no-pager  # Its last words usually name the problem.
+systemctl status containerd              # The kubelet cannot work without a runtime.
+sudo crictl ps                           # Containers on this node, without the API server.
+df -h /var/lib/kubelet                   # A full disk stops a lot of things.
+```
+
+Common causes are a configuration file with a mistake, a certificate that has expired, a container runtime that is not running, swap that was turned on, or a full disk. Correct the cause, then restart the kubelet with `sudo systemctl restart kubelet`.
+
+If the node still answers and you have no SSH access, `kubectl debug node/<name> -it --image=busybox:1.37.0` starts a Pod there with the files of the node under `/host`. It needs a working kubelet, so it does not help with a node that is NotReady for this reason.
+
+In the [node repair lab](/labs/m22-node/) a worker goes silent, and you find out why.
+
+## Take a node out on purpose
+
+If you know that a machine will be away for longer, do not let the cluster find out by itself. Drain it first, so that the Pods get their replacements before they stop. Delete the node object when the machine will not come back.
+
+```bash
+kubectl drain <node> --ignore-daemonsets --delete-emptydir-data
+kubectl delete node <node>
+```
+
+## Check your understanding
+
+<details>
+
+<summary>A node has been NotReady for two minutes. Its web Pod still shows Running, but users no longer reach it. Is the Pod running?</summary>
+
+Probably, but nobody can say for sure. Running is the last state the kubelet reported. The control plane has marked the Pod as not ready, so Services no longer send requests to it. If the kubelet comes back in time, the same Pod carries on.
+
+</details>

@@ -73,8 +73,10 @@ k() { kubectl --context kind-kv-lab "$@"; }
 node --import tsx scripts/run-lab-steps.ts "$mode"
 if [ "$mode" = all ]; then
   # Server dry-run needs two admission prerequisites owned by this cluster.
+  # Pods that name a service account are refused, even in a dry run, until the account exists.
   k -n kv-lab create serviceaccount m11-reader
+  for name in m22-web m22-backup m22-report; do k -n kv-lab create serviceaccount "$name"; done
   node --import tsx scripts/validate-labs.ts --server
-  k -n kv-lab delete serviceaccount m11-reader --timeout=60s
+  k -n kv-lab delete serviceaccount m11-reader m22-web m22-backup m22-report --timeout=60s
   k delete crd webapps.labs.kv.example --timeout=120s
 fi

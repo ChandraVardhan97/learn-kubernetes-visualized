@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m22-web
+  namespace: kv-lab
+  labels:
+    lab: m22
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: m22-web
+  template:
+    metadata:
+      labels:
+        app: m22-web
+        lab: m22
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: m22-web
+      containers:
+        - name: web
+          image: nginx:1.28.0-alpine
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 250m
+              memory: 64Mi

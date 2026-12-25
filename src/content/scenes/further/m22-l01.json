@@ -1,0 +1,463 @@
+[
+  {
+    "id": "m22-l01-join",
+    "title": "A new machine joins the cluster",
+    "kind": "flow",
+    "description": "Follow kubeadm join from a short-lived token to a Ready node.",
+    "assumption": "A cluster made with kubeadm. The new machine has a container runtime, the kubelet and kubeadm.",
+    "frames": [
+      {
+        "title": "Bring a token",
+        "narration": "The join command carries a token and a fingerprint of the cluster’s certificate. With the fingerprint, the new machine knows it talks to the right cluster.",
+        "nodes": [
+          {
+            "id": "new",
+            "label": "New machine",
+            "detail": "Has a join command",
+            "type": "node",
+            "state": "active"
+          },
+          {
+            "id": "api",
+            "label": "API server",
+            "detail": "Knows the token",
+            "type": "control",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "new",
+            "to": "api",
+            "label": "token",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Ask for a certificate",
+        "narration": "The token is only good for one thing: asking for a certificate for this node.",
+        "nodes": [
+          {
+            "id": "new",
+            "label": "New machine",
+            "detail": "Waits",
+            "type": "node",
+            "state": "idle"
+          },
+          {
+            "id": "request",
+            "label": "Signing request",
+            "detail": "For this node",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "api",
+            "label": "API server",
+            "detail": "Stores it",
+            "type": "control",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "new",
+            "to": "request",
+            "label": "creates",
+            "state": "active"
+          },
+          {
+            "from": "request",
+            "to": "api",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Sign it",
+        "narration": "The control plane signs the request by itself. From now on the kubelet uses its own certificate, and the token is no longer needed.",
+        "nodes": [
+          {
+            "id": "manager",
+            "label": "Controller manager",
+            "detail": "Signs",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "request",
+            "label": "Signing request",
+            "detail": "Approved",
+            "type": "object",
+            "state": "ready"
+          },
+          {
+            "id": "new",
+            "label": "New machine",
+            "detail": "Has a certificate",
+            "type": "node",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "manager",
+            "to": "request",
+            "label": "signs",
+            "state": "active"
+          },
+          {
+            "from": "request",
+            "to": "new",
+            "label": "certificate",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Get a network, turn Ready",
+        "narration": "The kubelet registers the node. It turns Ready once the network plugin runs on it.",
+        "nodes": [
+          {
+            "id": "cni",
+            "label": "Network plugin",
+            "detail": "Runs on every node",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "new",
+            "label": "New node",
+            "detail": "Ready",
+            "type": "node",
+            "state": "ready"
+          },
+          {
+            "id": "scheduler",
+            "label": "Scheduler",
+            "detail": "May use it",
+            "type": "control",
+            "state": "idle"
+          }
+        ],
+        "edges": [
+          {
+            "from": "cni",
+            "to": "new",
+            "label": "sets up",
+            "state": "active"
+          },
+          {
+            "from": "scheduler",
+            "to": "new",
+            "state": "idle"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The token has expired",
+        "description": "Join tokens last 24 hours by default.",
+        "frames": [
+          {
+            "title": "Use an old command",
+            "narration": "Someone saved the join command last month. The token is gone.",
+            "nodes": [
+              {
+                "id": "new",
+                "label": "New machine",
+                "detail": "Old token",
+                "type": "node",
+                "state": "warning"
+              },
+              {
+                "id": "api",
+                "label": "API server",
+                "detail": "Does not know it",
+                "type": "control",
+                "state": "idle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "new",
+                "to": "api",
+                "label": "refused",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Make a new token",
+            "narration": "On a control plane node, kubeadm token create prints a fresh command.",
+            "nodes": [
+              {
+                "id": "admin",
+                "label": "You",
+                "detail": "On the control plane",
+                "type": "actor",
+                "state": "active"
+              },
+              {
+                "id": "api",
+                "label": "API server",
+                "detail": "Has a new token",
+                "type": "control",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "admin",
+                "to": "api",
+                "label": "new token",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Join with it",
+            "narration": "The nodes that are already in the cluster never needed the old token again. Only new ones do.",
+            "nodes": [
+              {
+                "id": "new",
+                "label": "New machine",
+                "detail": "New token",
+                "type": "node",
+                "state": "ready"
+              },
+              {
+                "id": "api",
+                "label": "API server",
+                "detail": "Lets it ask",
+                "type": "control",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "new",
+                "to": "api",
+                "label": "token",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m22-l01-notready",
+    "title": "What happens when the kubelet stops",
+    "kind": "lifecycle",
+    "description": "See what a silent node looks like from the control plane, and what happens to its Pods.",
+    "assumption": "Default times. A Deployment with two Pods, one of them on the silent node.",
+    "frames": [
+      {
+        "title": "The heartbeats stop",
+        "narration": "A kubelet renews its Lease every 10 seconds. When it stops, the containers on the node go on running. Nobody reports about them any more.",
+        "nodes": [
+          {
+            "id": "kubelet",
+            "label": "kubelet",
+            "detail": "Stopped",
+            "type": "control",
+            "state": "failed"
+          },
+          {
+            "id": "lease",
+            "label": "Lease",
+            "detail": "Not renewed",
+            "type": "object",
+            "state": "warning"
+          },
+          {
+            "id": "pod",
+            "label": "web Pod",
+            "detail": "Still running",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "kubelet",
+            "to": "lease",
+            "label": "no sign of life",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The node turns NotReady",
+        "narration": "After about 50 seconds, the control plane sets the Ready condition to Unknown. The node gets a taint, so no new Pods come.",
+        "nodes": [
+          {
+            "id": "controller",
+            "label": "Node controller",
+            "detail": "Watches the Leases",
+            "type": "control",
+            "state": "active"
+          },
+          {
+            "id": "node",
+            "label": "worker-2",
+            "detail": "NotReady",
+            "type": "node",
+            "state": "failed"
+          },
+          {
+            "id": "pod",
+            "label": "web Pod",
+            "detail": "Gets no requests",
+            "type": "pod",
+            "state": "warning"
+          }
+        ],
+        "edges": [
+          {
+            "from": "controller",
+            "to": "node",
+            "label": "marks",
+            "state": "active"
+          },
+          {
+            "from": "pod",
+            "to": "node",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "The Pods are replaced",
+        "narration": "Five minutes later, the Pods on the node are deleted, and the Deployment makes new ones elsewhere.",
+        "nodes": [
+          {
+            "id": "deployment",
+            "label": "Deployment",
+            "detail": "Wants 2 Pods",
+            "type": "object",
+            "state": "active"
+          },
+          {
+            "id": "node",
+            "label": "worker-2",
+            "detail": "Still silent",
+            "type": "node",
+            "state": "failed"
+          },
+          {
+            "id": "new",
+            "label": "New web Pod",
+            "detail": "On worker-1",
+            "type": "pod",
+            "state": "ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "deployment",
+            "to": "new",
+            "label": "creates",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The kubelet comes back in time",
+        "description": "If you repair the node within five minutes, nothing has to move.",
+        "frames": [
+          {
+            "title": "Start the kubelet again",
+            "narration": "The cause is fixed, and the kubelet runs.",
+            "nodes": [
+              {
+                "id": "kubelet",
+                "label": "kubelet",
+                "detail": "Running",
+                "type": "control",
+                "state": "ready"
+              },
+              {
+                "id": "lease",
+                "label": "Lease",
+                "detail": "Renewed",
+                "type": "object",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "kubelet",
+                "to": "lease",
+                "label": "renews",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The node is Ready again",
+            "narration": "The taint goes away. The scheduler uses the node again.",
+            "nodes": [
+              {
+                "id": "controller",
+                "label": "Node controller",
+                "detail": "Sees the Lease",
+                "type": "control",
+                "state": "idle"
+              },
+              {
+                "id": "node",
+                "label": "worker-2",
+                "detail": "Ready",
+                "type": "node",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "controller",
+                "to": "node",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The Pod is still there",
+            "narration": "It never stopped. It gets requests again as soon as it is reported ready.",
+            "nodes": [
+              {
+                "id": "service",
+                "label": "Service",
+                "detail": "Two ready Pods",
+                "type": "service",
+                "state": "ready"
+              },
+              {
+                "id": "pod",
+                "label": "web Pod",
+                "detail": "Never stopped",
+                "type": "pod",
+                "state": "ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "service",
+                "to": "pod",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -739,6 +739,147 @@ const traces: Readonly<Record<string, EventTrace | undefined>> = {
       check: 'Compare the Pods of the job with its parallelism, and read the scheduling events of any Pod that waits.',
     },
   },
+  'm22-l01-notready': {
+    label: 'Inspect the signs a node gives',
+    scope: 'The kubelet on kv-lab-worker2 stops. A Deployment has two Pods, one of them on that node. Follow what the control plane notices, and when.',
+    model: 'Default times of Kubernetes. The five minutes come from a toleration that Kubernetes adds to every Pod, and a Pod can change it.',
+    actors: {
+      kubelet: { kind: 'control', label: 'kubelet', area: 'kv-lab-worker2', x: 112, y: 53 },
+      lease: { kind: 'object', label: 'Lease', area: 'One for each node', x: 320, y: 53 },
+      nodes: { kind: 'control', label: 'Node controller', area: 'Control plane', x: 528, y: 53 },
+      old: { kind: 'pod', label: 'web Pod', area: 'kv-lab-worker2', x: 112, y: 166 },
+      node: { kind: 'object', label: 'Node object', area: 'kv-lab-worker2', x: 320, y: 166 },
+      new: { kind: 'pod', label: 'New web Pod', area: 'kv-lab-worker', x: 528, y: 166 },
+    },
+    events: [
+      {
+        id: 'last-renewal', title: 'Renew the Lease for the last time', from: 'kubelet', to: 'lease',
+        detail: 'A healthy kubelet renews its Lease every 10 seconds. This is its sign of life. Then the kubelet stops.',
+        field: 'Age of the last renewal', before: 'Never more than about 10 s', after: 'Keeps growing',
+      },
+      {
+        id: 'still-running', title: 'The container goes on', from: 'kubelet', to: 'old',
+        detail: 'The container runtime does not depend on the kubelet. The app still runs, but nobody runs its probes or restarts it.',
+        field: 'Process of the app', before: 'Running', after: 'Still running, not looked after',
+      },
+      {
+        id: 'miss-heartbeat', title: 'Notice the silence', from: 'nodes', to: 'lease',
+        detail: 'The node controller waits for 50 seconds without news. A short network problem should not move Pods around.',
+        field: 'Time without a heartbeat', before: '0 s', after: '50 s',
+      },
+      {
+        id: 'mark-unknown', title: 'Mark the node', from: 'nodes', to: 'node',
+        detail: 'The Ready condition becomes Unknown, which kubectl shows as NotReady. A taint keeps new Pods away. Pods on the node are marked not ready, so Services stop sending to them.',
+        field: 'Ready condition', before: 'True', after: 'Unknown: Kubelet stopped posting node status',
+      },
+      {
+        id: 'evict', title: 'Give up on the Pods', from: 'nodes', to: 'old',
+        detail: 'After five more minutes, the Pods on the node are deleted in the API. The node cannot confirm it, so they stay Terminating until it is back.',
+        field: 'web Pod in the API', before: 'Running, not ready', after: 'Terminating',
+      },
+      {
+        id: 'replace', title: 'Run a replacement', from: 'nodes', to: 'new',
+        detail: 'The Deployment is one Pod short, so its controller creates another one, and the scheduler places it on a healthy node.',
+        field: 'Ready web Pods', before: '1 of 2', after: '2 of 2',
+      },
+    ],
+    lab: {
+      href: '/labs/m22-node/', label: 'Bring a silent node back',
+      question: 'You find the cause after two minutes and start the kubelet again. How many Pods have to be replaced?',
+      answer: 'None. The five minutes are not over, and the containers never stopped. The Pods are reported ready again and get requests.',
+      check: 'Compare the age and the restart count of the Pod on that node before and after the repair.',
+    },
+  },
+  'm22-l02-record': {
+    label: 'Inspect one line of the audit log',
+    scope: 'The app m22-report reads the Secret m22-payroll. Follow what the API server learns about the request and what ends up in the log.',
+    model: 'Uses the policy and the names from the lab. Field names are those of the audit.k8s.io/v1 event.',
+    actors: {
+      app: { kind: 'pod', label: 'm22-report', area: 'Pod in kv-lab', x: 112, y: 53 },
+      api: { kind: 'control', label: 'API server', area: 'Control plane', x: 320, y: 53 },
+      policy: { kind: 'object', label: 'Audit policy', area: 'File on the node', x: 528, y: 53 },
+      secret: { kind: 'object', label: 'Secret m22-payroll', area: 'Namespace kv-lab', x: 320, y: 166 },
+      log: { kind: 'storage', label: 'Audit log', area: 'One JSON object per line', x: 528, y: 166 },
+    },
+    events: [
+      {
+        id: 'send-request', title: 'Send the request', from: 'app', to: 'api',
+        detail: 'The Pod sends the token of its ServiceAccount along. That is how the API server knows who is asking.',
+        field: 'user.username', before: 'Not known', after: 'system:serviceaccount:kv-lab:m22-report',
+      },
+      {
+        id: 'match-rule', title: 'Find the rule', from: 'api', to: 'policy',
+        detail: 'Rules are read from top to bottom, and the first match decides. The rule for Secrets in kv-lab is at the top.',
+        field: 'level', before: 'Not decided', after: 'Metadata',
+      },
+      {
+        id: 'read-secret', title: 'Do what was asked', from: 'api', to: 'secret',
+        detail: 'RBAC allows the read, so the API server gets the Secret. A refused request would be recorded as well.',
+        field: 'objectRef', before: 'Not known', after: 'secrets, m22-payroll',
+      },
+      {
+        id: 'answer', title: 'Answer', from: 'api', to: 'app',
+        detail: 'The app gets the Secret. It cannot tell whether the request was recorded.',
+        field: 'responseStatus.code', before: 'Not known', after: '200',
+      },
+      {
+        id: 'write-line', title: 'Write the line', from: 'api', to: 'log',
+        detail: 'The line holds the caller, the object, the time and the result. At the level Metadata, the content of the Secret is not in it.',
+        field: 'Lines about m22-payroll', before: 'n', after: 'n + 1',
+      },
+    ],
+    lab: {
+      href: '/labs/m22-audit/', label: 'Find out who reads a Secret',
+      question: 'You remove the app’s permission, but the app keeps trying. What will the audit log show?',
+      answer: 'It still shows one line per try, now with the code 403. Refused requests are recorded too, and a sudden row of them is worth a look.',
+      check: 'Run bash who.sh with the time of your change, and compare the answers before and after.',
+    },
+  },
+  'm22-l03-sign': {
+    label: 'Inspect what a signature proves',
+    scope: 'A build system pushes an image and signs it. Then a Pod asks for that image in a cluster that checks signatures.',
+    model: 'Shows signing with an identity, as cosign does it. The check needs an admission controller that you install. The digests are shortened examples.',
+    actors: {
+      ci: { kind: 'actor', label: 'Build system', area: 'release.yml', x: 112, y: 53 },
+      registry: { kind: 'storage', label: 'Registry', area: 'shop/api', x: 320, y: 53 },
+      signature: { kind: 'object', label: 'Signature', area: 'Next to the image', x: 528, y: 53 },
+      pod: { kind: 'pod', label: 'New Pod', area: 'Wants shop/api', x: 112, y: 166 },
+      check: { kind: 'control', label: 'Admission check', area: 'In the cluster', x: 320, y: 166 },
+    },
+    events: [
+      {
+        id: 'push', title: 'Push the image', from: 'ci', to: 'registry',
+        detail: 'The digest is calculated from the content. The tag 1.4 is only a name that points to it, and it can be moved.',
+        field: 'Digest behind tag 1.4', before: 'None', after: 'sha256:4f1c…',
+      },
+      {
+        id: 'sign', title: 'Sign the digest', from: 'ci', to: 'signature',
+        detail: 'The signature covers the digest, not the tag. It also says which identity signed.',
+        field: 'Signed by', before: 'Nobody', after: 'The release workflow',
+      },
+      {
+        id: 'ask', title: 'Ask for the image', from: 'pod', to: 'check',
+        detail: 'Before the Pod is stored, the API server asks the admission check.',
+        field: 'Pod', before: 'Not stored', after: 'Waits for the check',
+      },
+      {
+        id: 'verify', title: 'Compare digest and identity', from: 'check', to: 'signature',
+        detail: 'Both have to be right: a signature for exactly this digest, and from the identity in the policy. A valid signature from someone else does not count.',
+        field: 'Result', before: 'Not known', after: 'Digest and identity match',
+      },
+      {
+        id: 'admit', title: 'Let the Pod in', from: 'check', to: 'pod',
+        detail: 'The Pod is stored with the digest in place of the tag, if the check is set up to do so. The node then pulls exactly what was checked.',
+        field: 'Image in the Pod', before: 'shop/api:1.4', after: 'shop/api@sha256:4f1c…',
+      },
+    ],
+    lab: {
+      href: '#know-what-a-signature-says', label: 'Know what a signature says',
+      question: 'The image has a valid signature from your release workflow. Can it still contain a known security problem?',
+      answer: 'It can. A signature says who built the image and that nobody has changed it. It says nothing about the quality of what is inside. That is what a scan is for.',
+      check: 'Scan the same digest that you verified, and compare the two results.',
+    },
+  },
   'm13-l02-hpa-loop': {
     label: 'Inspect the scale-down decision',
     scope: 'Traffic has dropped and the HPA has fresh metrics, but the Deployment still wants six replicas. Follow the latest calculation and the recent recommendation that keeps the count up.',
