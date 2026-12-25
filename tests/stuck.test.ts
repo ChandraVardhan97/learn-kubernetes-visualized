@@ -37,6 +37,14 @@ describe('Why is my Pod stuck?', () => {
     expect(explain('hello').kind).toBe('not-describe');
     expect(explain('  ').kind).toBe('empty');
   });
+  it('turns a list of Pods into the next command', () => {
+    const list = 'NAME                   READY   STATUS             RESTARTS      AGE\napi-1                  1/1     Running            0             5m\njob-1                  0/1     Completed          0             5m\nweb-7d9c5b6f4-x2x9k    0/1     CrashLoopBackOff   4 (20s ago)   3m';
+    expect(explain(`$ kubectl get pods\r\n${list}`)).toMatchObject({ kind: 'not-describe', next: 'kubectl describe pod web-7d9c5b6f4-x2x9k' });
+    expect(explain('NAMESPACE   NAME    READY   STATUS    RESTARTS   AGE\nshop        web-1   0/1     Running   0          3m')).toMatchObject({ next: 'kubectl -n shop describe pod web-1' });
+    const fine = explain('NAME    READY   STATUS    RESTARTS   AGE\nweb-1   1/1     Running   0          3m');
+    expect(fine).toMatchObject({ kind: 'not-describe', hint: expect.stringContaining('none of them looks stuck') });
+    expect(fine).not.toHaveProperty('next');
+  });
   it('blames the shortage and not the taint that every control plane has', () => {
     const older = sample('cpu').replace(/0\/3 nodes are available: .*/, "0/6 nodes are available: 1 node(s) had untolerated taint {node-role.kubernetes.io/control-plane: }, 2 node(s) didn't match Pod's node affinity/selector, 3 Insufficient cpu. preemption: 0/6 nodes are available: 6 Preemption is not helpful for scheduling.");
     const finding = found(older);

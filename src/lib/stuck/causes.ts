@@ -204,19 +204,38 @@ function mount(at: Description): Finding | undefined {
 
 export type Answer =
   | { kind: 'empty' }
-  | { kind: 'not-describe'; hint: string }
+  /** `next` is the command to run, when the text already names the Pod. */
+  | { kind: 'not-describe'; hint: string; next?: string }
   | { kind: 'healthy'; pod: Description; restarts: number }
   | { kind: 'unknown'; pod: Description; warning?: string }
   | { kind: 'found'; pod: Description; finding: Finding };
 
+/** Most people paste what they saw first: the list of Pods, or one error. Say what to run next. */
+function redirect(text: string): { hint: string; next?: string } {
+  const lines = text.replace(/\r/g, '').split('\n').map(line => line.trim());
+  const header = lines.findIndex(line => /^(NAMESPACE\s+)?NAME\s+READY\s+STATUS/.test(line));
+  if (header >= 0) {
+    const spaced = lines[header].startsWith('NAMESPACE');
+    const stuck = lines.slice(header + 1).flatMap(line => {
+      const [namespace, name, ready, status] = spaced ? line.split(/\s+/) : ['', ...line.split(/\s+/)];
+      const [now, wanted] = ready?.match(/^(\d+)\/(\d+)$/)?.slice(1).map(Number) ?? [];
+      return wanted === undefined || status === 'Completed' || (status === 'Running' && now === wanted) ? [] : [{ namespace, name, status, ready }];
+    })[0];
+    if (!stuck) return { hint: 'This is a list of Pods, and none of them looks stuck. If requests still fail, look at the Service in front of them.' };
+    return {
+      hint: `This list shows that ${stuck.name} is stuck (${stuck.status}, ${stuck.ready} ready), but not why. Run this command, then paste everything it prints.${spaced ? '' : ' If you used -n to list your Pods, add it here too.'}`,
+      next: `kubectl ${stuck.namespace ? `-n ${stuck.namespace} ` : ''}describe pod ${stuck.name}`,
+    };
+  }
+  const paste = 'Run kubectl describe pod with the name of your Pod, and paste everything it prints, from "Name:" to the last line under "Events:".';
+  if (/^(apiVersion|kind):/m.test(text)) return { hint: `This looks like YAML. It does not say what went wrong. ${paste}` };
+  return { hint: `One error or a part of the text is not enough to find the cause. ${paste}` };
+}
+
 export function explain(text: string): Answer {
   if (!text.trim()) return { kind: 'empty' };
   const at = parseDescription(text);
-  if (!at) return {
-    kind: 'not-describe',
-    hint: /^\s*NAME\s+READY\s+STATUS/m.test(text) ? 'This looks like the output of "kubectl get pods". It shows that something is wrong, but not why.'
-      : /^\s*(apiVersion|kind):/m.test(text) ? 'This looks like YAML. It does not hold the events.' : 'This does not look like the output of "kubectl describe pod".',
-  };
+  if (!at) return { kind: 'not-describe', ...redirect(text) };
   // An init container runs first, so its problem comes first.
   const finding = scheduling(at) ?? at.containers.filter(item => !item.ready && !(item.init && item.reason === 'Completed')).map(item => container(at, item)).find(Boolean) ?? mount(at);
   if (finding) return { kind: 'found', pod: at, finding };
