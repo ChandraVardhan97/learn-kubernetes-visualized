@@ -9,10 +9,10 @@ minutes: 16
 prerequisites: ["m13-l03"]
 objectives: ["Identify which part of the request path rejects a bad credential, missing grant, or invalid object.", "Explain where admission mutation and validation change the outcome.", "Use a lab policy binding to see how authorization and admission answer different questions."]
 concepts: [{"id": "m14-l01-request-gates", "title": "Identity, permission, admission, persistence", "scene": "m14-l01-request-gates"}, {"id": "m14-l01-admission-mechanisms", "title": "Mutating webhook and CEL validation", "scene": "m14-l01-admission-mechanisms"}]
-sources: [{"title": "Admission control", "url": "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/"}, {"title": "Dynamic admission webhooks", "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"}, {"title": "ValidatingAdmissionPolicy", "url": "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"}]
+sources: [{"title": "Admission control", "url": "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/"}, {"title": "Dynamic admission webhooks", "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"}, {"title": "ValidatingAdmissionPolicy", "url": "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"}, {"title": "MutatingAdmissionPolicy", "url": "https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/"}]
 lab: "m14"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
 ---
 
 import Scene from '../../../components/Scene.astro';
@@ -60,6 +60,34 @@ spec:
 ```
 
 <Scene id="m14-l01-admission-mechanisms" />
+
+The same idea works for changes. A **MutatingAdmissionPolicy**, stable since Kubernetes 1.36, sets fields with CEL inside the API server. For simple defaults it saves you from running a webhook that has to be up for every write. This one gives a Deployment without a `team` label the value `unassigned`. It needs a `MutatingAdmissionPolicyBinding` as well, just like the policy above.
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: kv-default-team
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [deployments]
+  matchConditions:
+    - name: has-no-team
+      expression: "!has(object.metadata.labels) || !('team' in object.metadata.labels)"
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: |
+          Object{metadata: Object.metadata{labels: Object.metadata.labels{team: "unassigned"}}}
+```
+
+Mutation runs before validation. With both policies bound, every Deployment passes the check, because the first policy has already added the label. Decide which of the two you want: a default that is always there, or a person who has to choose.
 
 ## <span id="practice-predict-the-boundary-before-inspecting-the-result" aria-hidden="true" />Test authorization and admission separately
 

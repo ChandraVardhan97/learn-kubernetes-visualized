@@ -45,7 +45,7 @@ function runCheck(lab: Lab, exercise: Exercise, cwd: string, env: NodeJS.Process
 }
 
 function verifyCleanup(id: string, exercise: Exercise, before: string): void {
-  const resources = 'deployment,replicaset,pod,service,configmap,secret,pvc,statefulset,daemonset,job,cronjob,role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange,hpa,pdb,lease,endpointslice';
+  const resources = 'deployment,replicaset,pod,service,configmap,secret,pvc,statefulset,daemonset,job,cronjob,role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange,hpa,pdb,lease,endpointslice,ingress';
   function remaining(): string[] {
     const labeled = output(['-n', 'kv-lab', 'get', resources, '-l', 'lab=' + id, '-o', 'name']);
     const volumes = JSON.parse(output(['get', 'pv', '-o', 'json'])).items as { spec: { claimRef?: { namespace: string } }; metadata: { name: string } }[];
@@ -67,6 +67,10 @@ function verifyCleanup(id: string, exercise: Exercise, before: string): void {
   }
   if (id === 'p02') assert.equal(nodeFixture(), before, 'Worker taints or ownership marker changed');
   if (id === 'p04') assert.equal(output(['get', 'namespace', 'kv-lab-p04-target', '--ignore-not-found', '-o', 'name']), '');
+  if (id === 'p06') {
+    const result = spawnSync('docker', ['ps', '-aq', '--filter', 'name=kv-lab-gateway', '--filter', 'name=kindccm-'], { encoding: 'utf8' });
+    assert.equal(result.stdout.trim(), '', 'Gateway containers still exist');
+  }
   if (exercise.id === 'm18-offline-restore') {
     const result = spawnSync('kind', ['get', 'clusters'], { encoding: 'utf8' });
     assert.equal(result.status, 0);

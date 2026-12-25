@@ -9,10 +9,10 @@ minutes: 16
 prerequisites: ["m18-l01", "m14-l03"]
 objectives: ["Distinguish the service identity that a client verifies from the credentials used to authenticate the client.", "Locate certificate expiration and verify that processes use renewed certificates.", "Build an upgrade plan that checks version skew, add-on support, and health."]
 concepts: [{"id": "m18-l02-pki-paths", "title": "Serving identity and client identity are separate", "scene": "m18-l02-pki-paths"}, {"id": "m18-l02-safe-upgrade", "title": "Every intermediate version combination must be supported", "scene": "m18-l02-safe-upgrade"}]
-sources: [{"title": "kubeadm certificate management", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/"}, {"title": "Upgrading kubeadm clusters", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"}, {"title": "Version skew policy", "url": "https://kubernetes.io/releases/version-skew-policy/"}]
+sources: [{"title": "kubeadm certificate management", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/"}, {"title": "Upgrading kubeadm clusters", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"}, {"title": "Version skew policy", "url": "https://kubernetes.io/releases/version-skew-policy/"}, {"title": "cgroup v2", "url": "https://kubernetes.io/docs/concepts/architecture/cgroups/"}, {"title": "Final call for containerd 1.x", "url": "https://kubernetes.io/blog/2025/12/17/kubernetes-v1-35-release/"}, {"title": "Kubernetes 1.38 release", "url": "https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/"}]
 lab: "m18"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+reviewed: "2026-12-25"
+kubernetesVersion: "1.38"
 ---
 
 import Scene from '../../../components/Scene.astro';
@@ -58,6 +58,16 @@ kubectl --context kind-kv-lab get --raw='/readyz?verbose'
 # sudo kubeadm certs check-expiration
 # sudo kubeadm upgrade plan
 ```
+
+Look at the nodes too, not only at the control plane. Since Kubernetes 1.35 the kubelet does not start on a node that uses **cgroup v1**, unless you allow it with `failCgroupV1: false` for the time being. And 1.35 was the last release to support **containerd 1.x**. Both can stop an upgrade that looks fine from the API. The first command below shows the runtime of every node. Run the second one on a node: `cgroup2fs` is fine, and `tmpfs` means cgroup v1.
+
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion,RUNTIME:.status.nodeInfo.containerRuntimeVersion
+# On the node itself:
+stat -fc %T /sys/fs/cgroup/
+```
+
+Read the release notes for switches that are gone. Kubernetes 1.38 removed the feature gates of several features that have long been stable, such as `NodeSwap` and `DynamicResourceAllocation`. Take them out of your component configuration before you upgrade.
 
 The [control-plane recovery lab](/labs/m18/) provides read-only checks on the local environment. Practice by writing down a current version, next intermediate state, and health checks. Running `kubeadm upgrade plan` belongs on an appropriate kubeadm-managed node. Upgrading a kind teaching cluster in place is outside that exercise.
 

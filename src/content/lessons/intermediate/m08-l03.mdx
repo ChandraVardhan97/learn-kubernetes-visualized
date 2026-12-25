@@ -48,11 +48,23 @@
     {
       "title": "Gateway API ReferenceGrant",
       "url": "https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/"
+    },
+    {
+      "title": "Ingress NGINX retirement",
+      "url": "https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/"
+    },
+    {
+      "title": "Ingress",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/ingress/"
+    },
+    {
+      "title": "Migrating from Ingress",
+      "url": "https://gateway-api.sigs.k8s.io/guides/getting-started/migrating-from-ingress/"
     }
   ],
   "lab": "m08",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-25",
+  "kubernetesVersion": "1.38"
 }
 ---
 
@@ -61,6 +73,32 @@ import Scene from '../../../components/Scene.astro';
 ## <span id="mental-model-declare-a-route-supply-a-working-implementation" aria-hidden="true" />How incoming HTTP requests find a backend
 
 A shop wants `api.example.test/api` to reach its API Service and `www.example.test/` to reach the storefront. A **routing rule** can share one public address while sending requests to different backends. An **Ingress** declares HTTP routes and can reference TLS certificates. It needs an Ingress controller that implements those routes for the cluster. Applying a route object alone gives you an API record to inspect.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+spec:
+  ingressClassName: example   # Which controller should act on this.
+  rules:
+    - host: api.example.test
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80  # Service port, not container targetPort.
+```
+
+You will meet Ingress in many clusters, and Kubernetes has no plans to remove it. It gets no new features, though, and the project recommends Gateway API for new work. One controller needs your attention: **Ingress NGINX** was retired on 24 March 2026. Clusters that still run it keep working, but it gets no more releases, not even for security problems. A cluster administrator can check for it:
+
+```bash
+kubectl get pods --all-namespaces --selector app.kubernetes.io/name=ingress-nginx
+```
 
 **Gateway API** splits this configuration across roles. A `GatewayClass` names the controller implementation. A `Gateway` configures one or more listeners, such as HTTPS on port 443. An `HTTPRoute` describes how requests reach a backend. A Gateway listener can control which routes it allows to attach. In the first scene, trace a route attachment from the route’s parent reference to a listener that accepts it.
 
@@ -108,7 +146,7 @@ A typical HTTPS listener presents a certificate for the requested hostname and *
 
 Use the curl command against the listener’s real address. With plain HTTP, the `Host` header lets you test hostname routing without adding a DNS record. With HTTPS, set the real hostname in the URL and use DNS or curl’s `--resolve` option to direct it to the test address. That also gives the TLS handshake and certificate check the correct hostname.
 
-First verify a matching request, then change just its host or path. If routes attach but return a backend error, inspect the Service and ready endpoints. The [networking lab](/labs/m08/) builds the Service baseline. Route and certificate tests require the additional controller and listener described above.
+First verify a matching request, then change just its host or path. If routes attach but return a backend error, inspect the Service and ready endpoints. The [networking lab](/labs/m08/) builds the Service baseline. The [lab that moves an app from Ingress to Gateway API](/labs/p06/) starts a controller for you, so you can send real requests through both.
 
 ## <span id="pitfalls-http-tls-and-tcp-are-different-match-points" aria-hidden="true" />Locate the failed stage of a request
 

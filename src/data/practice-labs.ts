@@ -90,4 +90,27 @@ export const practiceLabs: Lab[] = [
     ],
     cleanup, sources: [docs('Debug running Pods', 'tasks/debug/debug-application/debug-running-pod'), docs('ConfigMaps', 'concepts/configuration/configmap')],
   }, 'm12', ['resources.yaml']),
+  practice({
+    id: 'p06', title: 'Move an app from Ingress to Gateway API',
+    objective: 'Run the same requests through an Ingress and a Gateway, complete the route that is missing a rule, and retire the Ingress once both agree.',
+    requirements: ['Work in p06. The starter runs one more container, kv-lab-gateway, which needs access to Docker. Cleanup removes it.'],
+    initial: 'An Ingress sends shop.example.test/api to one app and every other path to another. A Gateway and a first draft of its route are ready to apply.',
+    expected: ['The Gateway gives the same two answers as the Ingress did.', 'The Ingress is gone and the app still answers.'],
+    setup: [step('Start a controller, the two apps and the Ingress. The first run downloads a few hundred megabytes.', 'bash start.sh')],
+    diagnose: [
+      step('Send two requests through the Ingress and note who answers.', 'cat ingress.yaml\nbash ask.sh ingress'),
+      s('Create the Gateway and the first draft of the route. Then send the same two requests to the Gateway.', "@k apply -f gateway.yaml -f route.yaml\n@k wait --for=condition=Programmed gateway/p06 --timeout=240s\n@k get gateway,httproute -l lab=p06\nbash ask.sh gateway"),
+    ],
+    solution: [
+      s('Add the rule for /api. The longer path wins, so the order of the rules does not matter.', 'diff route.yaml route-complete.yaml || true\n@k apply -f route-complete.yaml\nsleep 3\nbash ask.sh gateway'),
+      s('Both ways give the same answers now, so the Ingress can go.', '@k delete -f ingress.yaml'),
+    ],
+    verify: [s('Read the conditions of the route, then ask once more without the Ingress.', "@k get httproute p06 -o jsonpath='{range .status.parents[0].conditions[*]}{.type}={.status}{\"\\n\"}{end}'\nbash ask.sh gateway")],
+    checks: [
+      check('The Gateway sends /api to the API app', "bash ask.sh gateway | grep -q '^/api *answered by api$'", 'Compare the paths in ingress.yaml with the rules of the HTTPRoute.'),
+      check('Every other path still goes to the shop', "bash ask.sh gateway | grep -q '^/ *answered by shop$'", 'Keep the rule for / next to the new one.'),
+      check('The Ingress is gone', 'test -z "$(@k get ingress p06 --ignore-not-found -o name)"', 'Delete the Ingress once the Gateway gives the same answers.'),
+    ],
+    cleanup, sources: [{ title: 'Migrating from Ingress', url: 'https://gateway-api.sigs.k8s.io/guides/getting-started/migrating-from-ingress/' }, docs('Ingress', 'concepts/services-networking/ingress'), { title: 'cloud-provider-kind', url: 'https://github.com/kubernetes-sigs/cloud-provider-kind' }],
+  }, 'm08', ['start.sh', 'ask.sh', 'app.yaml', 'ingress.yaml', 'gateway.yaml', 'route.yaml', 'route-complete.yaml']),
 ];

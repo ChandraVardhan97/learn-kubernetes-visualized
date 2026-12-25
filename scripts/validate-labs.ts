@@ -3,18 +3,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseAllDocuments } from 'yaml';
-import { labDownloadPaths, labs, moduleLabs } from '../src/data/labs';
+import { labDownloadPaths, labs } from '../src/data/labs';
 import { modules } from '../src/data/modules';
 import { labCheckScript } from '../src/lib/lab-check-script';
 import { labReadme } from '../src/lib/lab-readme';
 
 const root = 'public/labs';
-assert.deepEqual(moduleLabs.map(lab => lab.id), modules.map(module => module.id), 'Each module needs one ordered lab');
+assert.deepEqual([...new Set(labs.map(lab => lab.moduleId))].sort(), modules.map(module => module.id), 'Each module needs a lab');
 assert.equal(new Set(labDownloadPaths).size, labDownloadPaths.length, 'Duplicate download paths');
 const exerciseIds = new Set<string>();
 const diagnosticSignatures = new Set<string>();
 let manifests = 0;
 const schemaPaths = new Set<string>();
+
+const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass']);
 
 function run(command: string, args: string[], label: string, input?: string) {
   const result = spawnSync(command, args, { input, encoding: 'utf8' });
@@ -63,14 +65,16 @@ for (const lab of labs) {
       const resource = doc.toJS();
       if (resource === null) continue;
       assert(resource.apiVersion && resource.kind, path + ': missing resource type');
-      if (resource.kind === 'Cluster' || resource.kind === 'Kustomization') continue;
+      // kind, kustomize and the API server read these themselves.
+      if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1') continue;
       assert(resource.metadata?.name, path + ': missing resource name');
-      if (resource.kind !== 'CustomResourceDefinition') assert.equal(resource.metadata.namespace, 'kv-lab', path + ': namespace must be explicit');
-      if (process.argv.includes('--server')) {
+      if (!clusterScoped.has(resource.kind)) assert.equal(resource.metadata.namespace, 'kv-lab', path + ': namespace must be explicit');
+      // Gateway API types only exist while lab p06 is running.
+      if (process.argv.includes('--server') && !resource.apiVersion.startsWith('gateway.networking.k8s.io/')) {
         run('kubectl', ['--context', 'kind-kv-lab', '-n', 'kv-lab', 'apply', '--dry-run=server', '--validate=strict', '-f', '-'], path + ' server dry-run', JSON.stringify(resource));
       }
       manifests++;
-      if (resource.apiVersion !== 'labs.kv.example/v1alpha1') schemaPaths.add(path);
+      if (!/^(labs\.kv\.example|gateway\.networking\.k8s\.io)\//.test(resource.apiVersion)) schemaPaths.add(path);
     }
   }
 }
@@ -96,4 +100,4 @@ if (!probe.error && probe.status === 0) {
 } else if (!process.argv.includes('--server')) {
   console.log('kubeconform unavailable. Use server dry-run for API schema validation.');
 }
-console.log('Validated ' + moduleLabs.length + ' module labs, ' + exerciseIds.size + ' procedures, ' + labDownloadPaths.length + ' ZIP files and ' + manifests + ' Kubernetes documents.');
+console.log('Validated ' + labs.length + ' lab folders, ' + exerciseIds.size + ' procedures, ' + labDownloadPaths.length + ' ZIP files and ' + manifests + ' Kubernetes documents.');

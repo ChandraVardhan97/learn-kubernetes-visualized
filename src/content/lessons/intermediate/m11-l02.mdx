@@ -49,11 +49,15 @@
     {
       "title": "Pod Security Admission",
       "url": "https://kubernetes.io/docs/concepts/security/pod-security-admission/"
+    },
+    {
+      "title": "User namespaces",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/"
     }
   ],
   "lab": "m11",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-25",
+  "kubernetesVersion": "1.38"
 }
 ---
 
@@ -100,6 +104,17 @@ spec:
     - name: work
       emptyDir: {}
 ```
+
+## Keep root in the container away from the node
+
+Some images still have to run as root. Normally root in a container is the same user ID as root on the node, so a process that breaks out of the container has a lot of power. A **user namespace** gives the Pod its own range of user IDs. Root inside the container is then an ordinary user on the node, without privileges.
+
+```yaml
+spec:
+  hostUsers: false   # This Pod gets its own range of user IDs.
+```
+
+This is stable since Kubernetes 1.36. It needs Linux nodes with kernel 6.3 or newer and a container runtime that supports it, such as containerd 2.0. Files in volumes keep the IDs that the container sees, so you can usually switch it on without changing file ownership. The practice cluster may refuse such a Pod, because its nodes are containers themselves. Running as a normal user, as in the example above, is still the better start.
 
 ## <span id="practice-reject-an-unsafe-proposal-before-it-reaches-a-node" aria-hidden="true" />Test the namespace’s Pod security policy
 

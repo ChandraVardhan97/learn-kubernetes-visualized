@@ -67,11 +67,15 @@
     {
       "title": "Cilium kube-proxy replacement (implementation example)",
       "url": "https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/"
+    },
+    {
+      "title": "Virtual IPs and Service proxies",
+      "url": "https://kubernetes.io/docs/reference/networking/virtual-ips/"
     }
   ],
   "lab": "m08",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-25",
+  "kubernetesVersion": "1.38"
 }
 ---
 
@@ -103,7 +107,9 @@ spec:
       targetPort: 8080   # Port the selected backend actually listens on.
 ```
 
-**kube-proxy** watches Services and EndpointSlices and programs forwarding rules on nodes. The packet path typically goes through the rules it installs. Some CNI implementations replace kube-proxy and use **eBPF**, which runs programs at kernel hooks, to handle Service forwarding. The details differ by cluster, but in both cases a client that contacts the Service address needs a route to a usable endpoint. Follow the paths in the second scene.
+**kube-proxy** watches Services and EndpointSlices and programs forwarding rules on nodes. The packet path typically goes through the rules it installs. On Linux it can write them with `iptables`, which is still the default, or with the newer `nftables`, which will become the default in a later release. A third mode, `ipvs`, is deprecated and will be off by default from Kubernetes 1.40, so clusters that use it should move to `nftables`. The Kubernetes docs advise naming the mode in the kube-proxy configuration, so that an upgrade does not change it for you.
+
+Some CNI implementations replace kube-proxy and use **eBPF**, which runs programs at kernel hooks, to handle Service forwarding. The details differ by cluster, but in both cases a client that contacts the Service address needs a route to a usable endpoint. Follow the paths in the second scene.
 
 <Scene id="m08-l01-service-path" />
 

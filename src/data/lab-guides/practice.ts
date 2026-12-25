@@ -1,5 +1,5 @@
 import {
-  blocked, component, diagnose, finish, linked, machine, object, picture, pod, service, setup, solve, works,
+  blocked, component, diagnose, finish, linked, machine, object, picture, pod, service, setup, solve, terminal, works,
   type LabGuides,
 } from './format';
 
@@ -8,6 +8,16 @@ const crashing = (state: 'crash' | 'config' | 'up') => picture([
   pod('one', 'orders Pod', state === 'up' ? 'Ready' : 'CrashLoopBackOff', state === 'up' ? 'ready' : 'failed'),
   pod('two', 'orders Pod', state === 'up' ? 'Ready' : 'CrashLoopBackOff', state === 'up' ? 'ready' : 'failed'),
 ], (state === 'up' ? works : linked)('config', 'one'), (state === 'up' ? works : linked)('config', 'two'));
+
+/** Which rule sends requests where. Both ways in are drawn while they run side by side. */
+const wayIn = (way: 'ingress' | 'draft' | 'complete' | 'gateway') => picture([
+  terminal('client', 'You', 'shop.example.test'),
+  ...(way === 'gateway' ? [] : [object('ingress', 'Ingress p06', '/ and /api', way === 'ingress' ? 'active' : 'idle')]),
+  ...(way === 'ingress' ? [] : [object('gateway', 'Gateway p06', way === 'draft' ? 'Route has only /' : 'Route has / and /api', way === 'draft' ? 'warning' : 'ready')]),
+  pod('shop', 'shop Pod', 'Answers /', 'ready'),
+  pod('api', 'api Pod', 'Answers /api', 'ready'),
+], ...(way === 'gateway' ? [] : [(way === 'ingress' ? works : linked)('client', 'ingress'), (way === 'ingress' ? works : linked)('ingress', 'shop'), (way === 'ingress' ? works : linked)('ingress', 'api')]),
+...(way === 'ingress' ? [] : [works('client', 'gateway'), works('gateway', 'shop'), (way === 'draft' ? blocked : works)('gateway', 'api')]));
 
 const port = (target: 80 | 81 | undefined, client: string, focus = false) => picture([
   pod('client', 'p01-client', client, target === 80 ? 'ready' : 'idle'),
@@ -126,6 +136,26 @@ export const practiceGuides: LabGuides = {
         answer: { hint: 'Try it yourself first. Correct the name at its source, so that every new Pod gets it.', picture: crashing('up'), caption: 'The name is right now, and the restart gives every Pod the new settings at once.' },
       },
       { id: 'verify', name: 'Verify', title: 'Check that it stays up', steps: finish, look: 'Hello from p05', picture: crashing('up'), caption: 'Both Pods run, and a new one would start with the same settings.' },
+    ],
+  },
+  p06: {
+    icon: 'cut',
+    summary: 'Run both side by side, find the rule that got lost, then switch over.',
+    intro: 'An app still uses Ingress. Put a Gateway next to it, send the same requests to both, and only then take the Ingress away.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Create the apps and their Ingress', steps: setup, look: 'ingress.networking.k8s.io/p06 condition met', picture: wayIn('ingress'), caption: 'One Ingress in front of two apps.' },
+      { id: 'ingress', name: 'Ingress', title: 'See what works today', steps: diagnose(0), look: '/api  answered by api', picture: wayIn('ingress'), caption: 'The Ingress has two rules: /api goes to one app, everything else to the other.' },
+      {
+        id: 'gateway', name: 'Gateway', title: 'Put a Gateway next to it', steps: diagnose(1), look: '/api  answered by shop', picture: wayIn('draft'), caption: 'The Gateway works, but the shop answers for /api. The route has no rule for it.',
+        note: 'Nothing changes for your users yet. The Ingress and the Gateway have different addresses.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Add what is missing', steps: solve(0), look: '/api  answered by api',
+        picture: wayIn('draft'), caption: 'What does the Ingress have that the route does not?',
+        answer: { hint: 'Try it yourself first. Edit route.yaml until the Gateway gives the same answers as the Ingress.', picture: wayIn('complete'), caption: 'Now both ways in give the same answers.' },
+      },
+      { id: 'switch', name: 'Switch', title: 'Take the Ingress away', steps: solve(1), look: 'ingress.networking.k8s.io "p06" deleted', picture: wayIn('gateway'), caption: 'In a real move you change DNS first, and wait until the old address gets no more requests.' },
+      { id: 'verify', name: 'Verify', title: 'Check that the app still answers', steps: finish, look: 'Accepted=True, then the same two answers', picture: wayIn('gateway'), caption: 'Only the Gateway is left.' },
     ],
   },
 };
