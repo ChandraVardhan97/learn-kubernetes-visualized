@@ -167,3 +167,12 @@ test('every lab page works at phone width and has no broken steps', async ({ pag
     }
   }
 });
+
+test('the header fits from the smallest phone to a tablet held sideways', async ({ page }) => {
+  await page.goto('/puzzles/');
+  for (const width of [320, 360, 601, 768, 1000, 1001, 1024, 1040, 1100, 1101, 1200, 1201]) {
+    await page.setViewportSize({ width, height: 800 });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(extra, `at ${width}`).toBeLessThanOrEqual(0);
+  }
+});
