@@ -1,0 +1,221 @@
+---
+{
+  "lessonId": "m25-l03",
+  "title": "Every kind of Service",
+  "description": "Four kinds of Services, from a private extension to a public number, and how traffic really enters the cluster.",
+  "level": "intermediate",
+  "module": "m25",
+  "order": 3,
+  "minutes": 12,
+  "prerequisites": [
+    "m25-l02"
+  ],
+  "objectives": [
+    "Choose between ClusterIP, NodePort, LoadBalancer and ExternalName.",
+    "Follow a visitor from the internet to a Pod.",
+    "Keep the address of the visitor, and keep a visitor at the same Pod."
+  ],
+  "concepts": [
+    {
+      "id": "m25-l03-nodeport",
+      "title": "NodePort",
+      "scene": "m25-l03-entry"
+    },
+    {
+      "id": "m25-l03-loadbalancer",
+      "title": "LoadBalancer",
+      "scene": "m25-l03-entry"
+    },
+    {
+      "id": "m25-l03-externalname",
+      "title": "ExternalName and Services without selectors",
+      "scene": "m25-l03-entry"
+    },
+    {
+      "id": "m25-l03-traffic-policy",
+      "title": "Traffic policies and session affinity",
+      "scene": "m25-l03-policy"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Service",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/service/"
+    },
+    {
+      "title": "Using source IP",
+      "url": "https://kubernetes.io/docs/tutorials/services/source-ip/"
+    },
+    {
+      "title": "Create an external load balancer",
+      "url": "https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/"
+    },
+    {
+      "title": "Virtual IPs and Service proxies",
+      "url": "https://kubernetes.io/docs/reference/networking/virtual-ips/"
+    }
+  ],
+  "lab": "m25",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Who should be able to call?
+
+Every Service has a `type`. It answers one question: who may use this number?
+
+<RealLife title="four kinds of phone numbers">
+
+- An **internal extension**. Only people in the company can dial it. That is **ClusterIP**.
+- A **back door bell** with the same number at every building. If you know it, you can ring at any of them. That is **NodePort**.
+- An **official number** with a switchboard, printed in the phone book. That is **LoadBalancer**.
+- A **forwarding**: "For the bakery, please call this other company." That is **ExternalName**.
+
+</RealLife>
+
+The first three build on each other. A LoadBalancer contains a NodePort, and a NodePort contains a ClusterIP. Each one adds a way in.
+
+<Scene id="m25-l03-entry" />
+
+## ClusterIP: only inside
+
+This is what you get if you say nothing. It is right for most Services: databases, internal APIs, everything that nobody outside should reach.
+
+## NodePort: a door on every node
+
+A NodePort opens the same port on *every* node, between 30000 and 32767. It does not matter which node you call. It passes the call on, even if the Pod is somewhere else.
+
+```bash
+kubectl create namespace doorbell
+kubectl create deployment web -n doorbell --image=nginx:1.27.5 --replicas=2
+kubectl rollout status deployment/web -n doorbell --timeout=60s
+kubectl expose deployment web -n doorbell --type=NodePort --port=80
+kubectl get service web -n doorbell
+sleep 2
+```
+
+In `80:31234/TCP`, the first number is for callers inside, and the second is the port on the nodes. Now ring at two different nodes. In kind the nodes are containers, so we ring from one of them:
+
+```bash
+PORT=$(kubectl get service web -n doorbell -o jsonpath='{.spec.ports[0].nodePort}')
+for node in $(kubectl get nodes -o jsonpath='{.items[*].status.addresses[?(@.type=="InternalIP")].address}'); do
+  docker exec kv-lab-worker curl -s -o /dev/null -w "$node answered %{http_code}\n" "http://$node:$PORT"
+done
+```
+
+All of them answer with 200, also the ones without a Pod.
+
+It is simple, but not what you give to customers. The port numbers are ugly. If a node is gone, its address is gone. And every node is open to the outside.
+
+## LoadBalancer: a real public address
+
+With `type: LoadBalancer`, Kubernetes asks the cloud: "Please give me a public address and send everything that arrives there to my nodes." The cloud builds a load balancer, and its address appears in the column `EXTERNAL-IP`.
+
+```bash
+kubectl patch service web -n doorbell -p '{"spec":{"type":"LoadBalancer"}}'
+kubectl get service web -n doorbell
+```
+
+`EXTERNAL-IP` says `<pending>`, and it will stay like that. Your practice cluster has no cloud that could answer. This is not a mistake in your YAML. On your own hardware, a tool such as **MetalLB** can play this part. For kind there is `cloud-provider-kind`.
+
+Each such Service costs money every month. That is one reason to use a single load balancer with a Gateway or Ingress behind it, as in the last module.
+
+## ExternalName: a forwarding
+
+Your app needs a database that does not run in the cluster. You do not want its long name in every configuration. So you give it a short one:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-db
+spec:
+  type: ExternalName
+  externalName: db-7.eu.provider.example
+```
+
+This is only an entry in DNS. No port, no list of Pods, no forwarding of packets. Be careful with web addresses: the other side sees the short name in the request, and its certificate will not fit.
+
+If you only know an *IP address*, you can make a Service without a selector and write the EndpointSlice yourself. To your apps, it looks like any other Service.
+
+## Where did the visitor come from?
+
+You look at the logs of your app, and every visitor has the address of a node. Why?
+
+The visitor rang at node 1, but the Pod is on node 2. Node 1 passes the call on and puts its own address on it, so that the answer comes back to it. The visitor's address is lost on the way.
+
+You can change that:
+
+```yaml
+spec:
+  externalTrafficPolicy: Local
+```
+
+Now a node only accepts calls for Pods that it has itself. There is no passing on, and so the address stays. The price: a node without a Pod answers nobody. A cloud load balancer notices that and leaves out these nodes.
+
+<Scene id="m25-l03-policy" />
+
+There is a similar setting for traffic inside the cluster. `trafficDistribution: PreferSameZone` keeps calls in the same zone if possible. That is quicker, and in a cloud it is cheaper.
+
+## Always the same Pod
+
+Normally each new connection may go to a different Pod. Some older apps remember a visitor only in their own memory. For them:
+
+```yaml
+spec:
+  sessionAffinity: ClientIP
+```
+
+Calls from the same address then go to the same Pod, for three hours. It is a crutch. If the Pod goes, the memory goes too. Better: keep such data in a common place, such as Redis.
+
+```bash
+kubectl delete namespace doorbell
+```
+
+## Mistakes people make
+
+**Waiting for `EXTERNAL-IP` in a local cluster.** Nobody is there to hand one out.
+
+**Opening a database with NodePort "just for a test".** Tests have a way of lasting for years. Use `kubectl port-forward`.
+
+**Setting `Local` and then being surprised.** With only two Pods on ten nodes, eight nodes do not answer. Whoever calls them directly gets nothing.
+
+**Counting on fair shares.** The choice is random and made once per connection. Long connections, such as gRPC, may all end up at the same Pod.
+
+<KeyPoints>
+
+- ClusterIP: inside only. NodePort: a port on every node. LoadBalancer: a public address from the cloud. ExternalName: a forwarding in DNS.
+- Each type contains the one before it.
+- `externalTrafficPolicy: Local` keeps the visitor's address.
+- `<pending>` in a local cluster is normal.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+`kubectl expose deployment web --type=NodePort --port=80` is quick. If a task demands a certain node port, you must edit the YAML and set `nodePort: 30080`, because `expose` has no option for it.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A NodePort Service has one Pod, on node A. You call node B. What happens?</summary>
+
+It works. Node B passes the call on to the Pod on node A. Only with `externalTrafficPolicy: Local` would node B not answer.
+
+</details>
+
+<details>
+
+<summary>Ten apps should be reachable from the internet. Do you need ten LoadBalancer Services?</summary>
+
+No. One is enough, with a Gateway or an Ingress controller behind it. It sends the visitors to the right app by name and path.
+
+</details>
+
+Practise in the [networking deep dive lab](/labs/m25/). Next: things that should still be there tomorrow. Storage.

@@ -2,18 +2,18 @@
 {
   "lessonId": "m07-l03",
   "title": "Topology and resource governance",
-  "description": "Spread replicas across failure domains and make room in the namespace budget for releases.",
+  "description": "Spread the copies of your app over nodes and zones, and give every team a budget it cannot exceed.",
   "level": "intermediate",
   "module": "m07",
   "order": 3,
-  "minutes": 18,
+  "minutes": 9,
   "prerequisites": [
     "m07-l02"
   ],
   "objectives": [
-    "Explain how a topology key and a label selector determine which copies count toward spread.",
-    "Use ResourceQuota to reason about how many requested copies admission will accept.",
-    "Explain how a LimitRange changes the values on Pods that omit resources."
+    "Spread Pods evenly over nodes or zones.",
+    "Limit what one namespace may use in total.",
+    "Give containers default numbers when somebody forgot them."
   ],
   "concepts": [
     {
@@ -47,45 +47,70 @@
     }
   ],
   "lab": "m07",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-distribute-replicas-then-budget-their-promises" aria-hidden="true" />How Kubernetes spreads replicas across zones
+## <span id="mental-model-distribute-replicas-then-budget-their-promises" aria-hidden="true" />Two ways to run out of luck
 
-Imagine a six-Pod API spread over three zones. If the zones have three, two, and one copy, some callers lose more capacity if the busiest zone fails. A **topology spread constraint** asks the scheduler to balance selected Pods across groups of nodes called topology domains. A node label might identify a zone, or the hostname label could make each node a separate domain. The selector tells the scheduler which Pods belong in the count.
+This lesson solves two problems.
 
-In a simplified three-zone example with counts of two, two, and one, another Pod could bring them to two, two, and two. If the incoming Pod were placed in a zone already at two, its new count of three would differ from the minimum of one by two. A rule with `maxSkew: 1` and `DoNotSchedule` would reject that placement in this example. Look for eligible domains in the scene before doing the arithmetic. Kubernetes accounts for options such as `minDomains` and which domains qualify under the rule.
+The first: you run six copies of your app, so you feel safe. But four of them happen to be in the same data centre. It loses power, and most of your app is gone.
+
+The second: ten teams share your cluster. One of them makes a mistake and starts 500 Pods. Now nobody else has room.
+
+<RealLife title="one storm, one credit card">
+
+The Mango Tree has delivery drivers in three districts. If all of them live in the north, one snowstorm in the north stops every delivery. So Maya hires them evenly.
+
+And each branch gets a company card with a limit. The manager may buy what they like, but when the limit is reached, the card says no. One branch can never spend the money of all the others.
+
+</RealLife>
+
+## Spread the copies
+
+A big cluster has nodes in several **zones**. Think of a zone as a separate building with its own power. Nodes carry a label that says where they are, `topology.kubernetes.io/zone`.
+
+A **topology spread constraint** tells the scheduler to keep things even. You write it in the Pod template of your Deployment:
+
+```yaml
+    spec: # The Pod template's spec.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: api
+```
+
+Read it line by line:
+
+- `labelSelector`: which Pods do I count? Those with `app: api`.
+- `topologyKey`: what is one place? All nodes with the same zone label.
+- `maxSkew: 1`: the fullest place may have at most one more than the emptiest.
+- `whenUnsatisfiable`: what if that is not possible? `DoNotSchedule` leaves the Pod waiting. `ScheduleAnyway` places it regardless, as evenly as it can.
+
+A small calculation. The zones have 2, 2 and 1 copies. A new Pod arrives. In a zone with 2, it would make 3, and 3 minus 1 is 2. That is too uneven. So it has to go to the zone with 1. Now they have 2, 2 and 2.
 
 <Scene id="m07-l03-spread" />
 
-## <span id="walkthrough-a-spread-rule-belongs-to-the-pod-template" aria-hidden="true" />Add a spread rule to a Deployment
+Your practice cluster has no zones. Use `kubernetes.io/hostname` as the key there, so that every node counts as one place.
 
-Place the first fragment inside an existing Deployment’s `spec.template.spec`. Its own Pod template should carry `app: api` so that each new copy counts toward the distribution. Check the labels on the actual nodes first. The rule in the example uses zone labels, which may be missing in a small local cluster. For a local exercise, a comparable rule can reason about hostnames instead.
+Why not use Pod anti-affinity from the last lesson? That one says "never two together". Spreading says "as even as possible", which still works with ten copies on three nodes.
 
-```yaml
-# Fragment: spec.template.spec of a Deployment labeled app=api
- topologySpreadConstraints:
-   - maxSkew: 1
-     topologyKey: topology.kubernetes.io/zone
-     whenUnsatisfiable: DoNotSchedule
-     labelSelector:
-       matchLabels:
-         app: api
- containers:
-   - name: api
-     image: nginx:1.27-alpine
-     resources:
-       requests: {cpu: 100m, memory: 64Mi}
-       limits: {cpu: 500m, memory: 128Mi}
-```
+## <span id="practice-calculate-a-rollout-before-admitting-it" aria-hidden="true" />Give every team a budget
 
-## <span id="practice-calculate-a-rollout-before-admitting-it" aria-hidden="true" />Budget for a rollout
+A **ResourceQuota** is the limit on the company card. It counts everything in one namespace.
 
-A **ResourceQuota** limits aggregate quantities in a namespace. The example allows requests of one CPU and 1 GiB of memory, and up to ten counted Pods. A **LimitRange** can supply defaults and enforce per-object bounds. In this example it adds a request of `100m` and `64Mi` to a container that does not specify them. Apply quota and defaults in a disposable namespace so other workloads do not consume your budget.
+A **LimitRange** works on a smaller scale. It looks at one container at a time. It can fill in numbers that somebody forgot, and it can refuse a container that is too big or too small.
+
+The two belong together. Once a quota counts CPU, every new Pod *must* say how much CPU it requests, or it is refused. The LimitRange fills that in for people who forgot.
+
+Save this as `team-budget.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -94,7 +119,7 @@ metadata:
   name: team-budget
 spec:
   hard:
-    requests.cpu: "1"
+    requests.cpu: "1" # All Pods together may request one core.
     requests.memory: 1Gi
     pods: "10"
 ---
@@ -105,24 +130,75 @@ metadata:
 spec:
   limits:
     - type: Container
-      defaultRequest: {cpu: 100m, memory: 64Mi}
-      default: {cpu: 500m, memory: 256Mi}
+      defaultRequest: { cpu: 100m, memory: 64Mi } # If no request is given.
+      default: { cpu: 500m, memory: 256Mi } # If no limit is given.
 ```
-
-Ten copies at `100m` use the full CPU budget. A Deployment trying to add an eleventh copy during a surge can be blocked by admission, even with room left on a node. Check ResourceQuota usage and ReplicaSet events to distinguish a rejected create from a Pod that exists but could not schedule. Try both constraints in the budget scene and the [scheduling and quota lab](/labs/m07/).
 
 <Scene id="m07-l03-budget" />
 
-## <span id="pitfalls-governance-is-not-physical-isolation" aria-hidden="true" />Check quota and node capacity
+Now spend the whole budget. Each Pod gets `100m`, so ten of them use up the full core:
 
-Quotas govern the resources admitted in a namespace. Requests still need to fit physical nodes, and spread or affinity rules can further restrict the eligible nodes. Plan capacity for old and new replicas to overlap when a rollout needs a surge. Adjust tight budgets deliberately rather than relying on an idle usage chart.
+```bash
+kubectl create namespace budget-demo
+kubectl apply -n budget-demo -f team-budget.yaml
+kubectl create deployment web -n budget-demo --image=nginx:1.27.5 --replicas=12
+sleep 5
+kubectl get deployment web -n budget-demo
+kubectl describe quota team-budget -n budget-demo
+kubectl get events -n budget-demo --field-selector reason=FailedCreate
+```
+
+You asked for twelve, and ten exist. The other two are not `Pending`. They were never created. That is why `kubectl get pods` shows nothing unusual. The message is in the events, and it comes from the ReplicaSet, because that is who tried to create them:
+
+```text
+exceeded quota: team-budget, requested: pods=1,requests.cpu=100m, used: pods=10,requests.cpu=1, limited: pods=10,requests.cpu=1
+```
+
+```bash
+kubectl delete namespace budget-demo
+```
+
+## <span id="pitfalls-governance-is-not-physical-isolation" aria-hidden="true" />Mistakes people make
+
+**A budget with no room for an update.** During a rolling update, old and new Pods exist side by side for a while. If the budget is full, the new one cannot be created and the update gets stuck. Leave some space.
+
+**Thinking a quota reserves something.** It is a ceiling, not a guarantee. The nodes can still be full, even if your budget is not.
+
+**Looking for a Pod that was refused.** There is none to describe. Look at the events of the ReplicaSet.
+
+**Expecting Pods to move.** Spreading is decided once, when a Pod is placed. If a node comes back later, the Pods that already run stay where they are.
+
+<KeyPoints>
+
+- Topology spread keeps copies even over nodes or zones.
+- ResourceQuota: a ceiling for the whole namespace.
+- LimitRange: defaults and borders for a single container.
+- Pending means "exists, but found no node". Over the quota means "was never created".
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`kubectl create quota team-budget --hard=requests.cpu=1,pods=10 -n NAME` creates a quota in one line. If a Deployment has fewer Pods than it should and none is Pending, think of a quota first.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A rollout stalls at ten Pods. There is no eleventh Pod to describe. Which object helps you discover why?</summary>
+<summary>A rollout is stuck at ten Pods, and there is no eleventh Pod to look at. Where do you look?</summary>
 
-Inspect the new ReplicaSet’s events. If admission rejected its attempt to create the Pod, the event can report which quota the request exceeded. Compare that with namespace quota usage and any LimitRange defaults.
+At the ReplicaSet of the new version, with `kubectl describe replicaset`, or at the events. If a quota refused the Pod, the message names the quota and says what was already used.
 
 </details>
+
+<details>
+
+<summary>A namespace has a CPU quota and no LimitRange. Someone creates a Pod without any requests. What happens?</summary>
+
+It is refused. The quota has to add up numbers, and here there is none to add. Either write a request in the Pod, or add a LimitRange that fills one in.
+
+</details>
+
+Practise in the [resources and scheduling lab](/labs/m07/). Next, you go one level deeper: how Kubernetes really shares out CPU and memory.

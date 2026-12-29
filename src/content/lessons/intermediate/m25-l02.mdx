@@ -1,0 +1,232 @@
+---
+{
+  "lessonId": "m25-l02",
+  "title": "Names and CoreDNS",
+  "description": "Find out who answers when an app asks for a name, and what to do when nobody does.",
+  "level": "intermediate",
+  "module": "m25",
+  "order": 2,
+  "minutes": 13,
+  "prerequisites": [
+    "m25-l01"
+  ],
+  "objectives": [
+    "Read a DNS name in the cluster and say where it leads.",
+    "Explain why short names work, and when they do not.",
+    "Repair name lookups step by step."
+  ],
+  "concepts": [
+    {
+      "id": "m25-l02-names",
+      "title": "Service and Pod DNS names",
+      "scene": "m25-l02-lookup"
+    },
+    {
+      "id": "m25-l02-resolv",
+      "title": "Search domains and ndots",
+      "scene": "m25-l02-lookup"
+    },
+    {
+      "id": "m25-l02-coredns",
+      "title": "CoreDNS and its Corefile",
+      "scene": "m25-l02-corefile"
+    }
+  ],
+  "sources": [
+    {
+      "title": "DNS for Services and Pods",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/"
+    },
+    {
+      "title": "Customizing DNS service",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/"
+    },
+    {
+      "title": "Debugging DNS resolution",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/"
+    },
+    {
+      "title": "CoreDNS plugins",
+      "url": "https://coredns.io/plugins/"
+    }
+  ],
+  "lab": "m25",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "It is always DNS"
+
+Engineers have a running joke: whatever is broken, in the end it was DNS. It is funny because it is often true. Nearly every request begins with a name. If the name cannot be looked up, nothing else happens, and the error looks like something completely different.
+
+<RealLife title="directory assistance">
+
+Nobody at the Mango Tree knows phone numbers by heart. You call directory assistance and say, "The warehouse, please." You get a number and dial it.
+
+If directory assistance does not pick up, you cannot reach the warehouse. The warehouse is fine. The phone lines are fine. You just do not know the number.
+
+</RealLife>
+
+In a cluster, directory assistance is a program called **CoreDNS**. It runs as a few normal Pods, behind a normal Service:
+
+```bash
+kubectl get deployment,service,pods -n kube-system -l k8s-app=kube-dns
+```
+
+Two things are confusing here. The Service is called `kube-dns` for historical reasons, although CoreDNS is behind it. And its address is always the same, often `10.96.0.10`. It has to be, because you cannot look up the address of the one who looks up addresses.
+
+## What a name looks like
+
+Every Service gets a name with this pattern:
+
+```text
+shop.office.svc.cluster.local
+ |     |     |        |
+ |     |     |        the cluster's own ending
+ |     |     it is a Service
+ |     the namespace
+ the Service
+```
+
+From inside the same namespace, `shop` is enough. From another namespace, `shop.office` is enough. You nearly never need the whole thing.
+
+A headless Service, as in the lesson about StatefulSets, does not give one address but all of its Pods. And each member of a StatefulSet has a name of its own, such as `ledger-1.ledger.office.svc.cluster.local`.
+
+There is also a second kind of entry, **SRV**, which tells you the *port* of a named port. You rarely need it by hand, but some databases use it to find their members.
+
+## Why do short names work?
+
+The app only says `shop`. Who adds the rest? The answer is a small file that the kubelet puts into every Pod:
+
+```bash
+kubectl create namespace office
+kubectl create deployment shop -n office --image=nginx:1.27.5
+kubectl expose deployment shop -n office --port=80
+kubectl run asker -n office --image=busybox:1.36 --command -- sleep 3600
+kubectl wait -n office --for=condition=Ready pod/asker --timeout=60s
+kubectl exec -n office asker -- cat /etc/resolv.conf
+```
+
+```text
+search office.svc.cluster.local svc.cluster.local cluster.local
+nameserver 10.96.0.10
+options ndots:5
+```
+
+- `nameserver`: whom do I ask? CoreDNS.
+- `search`: which endings do I try? First my own namespace, then all Services, then the cluster.
+- `ndots:5`: a name with fewer than five dots counts as *short*. Then the endings are tried first.
+
+Now it is clear why `shop` leads to different places in different namespaces. The first ending is always your own.
+
+<Scene id="m25-l02-lookup" />
+
+`ndots:5` has a side effect. `api.example.com` has only two dots. So the Pod first asks for `api.example.com.office.svc.cluster.local`, then for two more nonsense names, and only then for the real one. For an app with many calls to the outside, that adds up. A dot at the end, `api.example.com.`, says "this is the complete name", and the detour is gone.
+
+## Try it
+
+```bash
+kubectl exec -n office asker -- nslookup shop.office.svc.cluster.local
+kubectl exec -n office asker -- wget -T 3 -qO- http://shop | head -n 4
+kubectl exec -n office asker -- wget -T 3 -qO- http://shop.office | head -n 4
+kubectl exec -n office asker -- nslookup shop.kitchen.svc.cluster.local
+```
+
+The last one does not exist, and you see `NXDOMAIN`. Remember this word. It means "I have looked, and there is no such name". That is an *answer*. DNS works. If nobody answers at all, you see a timeout instead.
+
+One warning about tools. The `nslookup` in small images such as busybox does not always use the search list like a real app does. When in doubt, test with the full name.
+
+## The settings of CoreDNS
+
+They are in a ConfigMap with one file, the **Corefile**:
+
+```bash
+kubectl get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}'
+```
+
+The most important lines:
+
+```text
+.:53 {
+    kubernetes cluster.local ... { }   # I answer for names in the cluster.
+    forward . /etc/resolv.conf         # Everything else I pass on to the node's DNS.
+    cache 30                           # I remember answers for 30 seconds.
+    ...
+}
+```
+
+So CoreDNS knows only the cluster. For the rest of the world, it asks somebody else. If your company has names of its own, you add a section for them:
+
+```text
+corp.example:53 {
+    forward . 10.0.0.53
+}
+```
+
+<Scene id="m25-l02-corefile" />
+
+## When names fail
+
+Go from the inside to the outside, one question at a time:
+
+1. **Is it only one name?** Then it is probably a typing error or the wrong namespace. DNS is fine.
+2. **Do cluster names work, but not `example.com`?** Then CoreDNS lives, but it cannot reach the outside. Look at the `forward` line and the node's own DNS.
+3. **Do all names fail in one Pod?** Look at a NetworkPolicy. Somebody forgot to allow port 53.
+4. **Do all names fail everywhere?** Now look at CoreDNS itself:
+
+```bash
+kubectl get pods -n kube-system -l k8s-app=kube-dns
+kubectl logs -n kube-system -l k8s-app=kube-dns --tail=20
+kubectl get endpointslices -n kube-system -l k8s-app=kube-dns
+kubectl delete namespace office
+```
+
+If CoreDNS is `Pending` in a brand-new cluster, there is usually no network plugin yet. If it crashes with the word `Loop` in its log, it is asking itself in a circle, because the node's DNS points back to it.
+
+## Mistakes people make
+
+**Blaming DNS for a missing Service.** A name exists as long as the Service exists, even if no Pod is behind it. A name that is found proves nothing about the app.
+
+**Editing the Corefile without a check.** One missing brace, and directory assistance is closed for the whole cluster. Make a copy first.
+
+**Running only one CoreDNS Pod.** Keep at least two on different nodes. Many big clusters also use **NodeLocal DNSCache**, a small memory for answers on every node.
+
+**Expecting changes at once.** Answers are remembered for a while, by CoreDNS and also by your app.
+
+<KeyPoints>
+
+- CoreDNS turns names into addresses. It runs as normal Pods.
+- `service.namespace` is enough from everywhere in the cluster.
+- The search list in `/etc/resolv.conf` completes short names.
+- `NXDOMAIN` is an answer. A timeout is not.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+"Pods cannot resolve names" is a typical task. Check the CoreDNS Pods, then the `kube-dns` Service and its endpoints, then the ConfigMap. After a change to the Corefile, `kubectl rollout restart deployment/coredns -n kube-system` makes sure that it is used.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>In the namespace test, http://api works. In the namespace shop, the same name fails. Is DNS broken?</summary>
+
+No. The short name is completed with your own namespace. There is no `api` in `shop`. Use `api.test`.
+
+</details>
+
+<details>
+
+<summary>A lookup answers NXDOMAIN. Is CoreDNS down?</summary>
+
+No, it has just answered you. It says that there is no such name. Check the spelling and the namespace.
+
+</details>
+
+Practise in the [networking deep dive lab](/labs/m25/). Next: four kinds of Services, and how visitors get in from outside.

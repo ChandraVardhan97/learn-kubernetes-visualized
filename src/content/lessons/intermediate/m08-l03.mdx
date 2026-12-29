@@ -2,18 +2,18 @@
 {
   "lessonId": "m08-l03",
   "title": "Ingress, Gateway API, and TLS",
-  "description": "Route incoming HTTP requests by hostname and path, and trace where a TLS connection is decrypted.",
+  "description": "Let visitors from outside reach the right app by name and path, over a safe connection.",
   "level": "intermediate",
   "module": "m08",
   "order": 3,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
     "m08-l02"
   ],
   "objectives": [
-    "Explain the relationship between an Ingress or Gateway API object and the controller that implements it.",
-    "Read a Gateway API route’s parent, hostname, path match, and Service reference.",
-    "Distinguish listener reachability, TLS certificate validation, and HTTP backend routing."
+    "Explain what Ingress and Gateway API do, and why each needs a controller.",
+    "Write a route that sends requests to a Service by name and path.",
+    "Explain where the lock in the browser comes from, and where encryption ends."
   ],
   "concepts": [
     {
@@ -63,16 +63,32 @@
     }
   ],
   "lab": "m08",
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-30",
   "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-declare-a-route-supply-a-working-implementation" aria-hidden="true" />How incoming HTTP requests find a backend
+## <span id="mental-model-declare-a-route-supply-a-working-implementation" aria-hidden="true" />One front door for many apps
 
-A shop wants `api.example.test/api` to reach its API Service and `www.example.test/` to reach the storefront. A **routing rule** can share one public address while sending requests to different backends. An **Ingress** declares HTTP routes and can reference TLS certificates. It needs an Ingress controller that implements those routes for the cluster. Applying a route object alone gives you an API record to inspect.
+Your shop has a website, an API and a help page. Visitors should type `www.example.com` or `api.example.com`, and each should land in the right place. You want one public address, not one per app, and you want the little lock in the browser.
+
+A normal Service cannot do that. It knows addresses and ports, but it does not understand names like `api.example.com` or paths like `/help`. For that you need somebody who can read web requests.
+
+<RealLife title="the receptionist">
+
+The Mango Tree has one front door and one **receptionist**. A guest comes in and says where they want to go. "A table for two? Dining room. Picking up an order? Counter on the left. An invoice? Office, second floor."
+
+The receptionist has a **list of instructions** from Maya. The list alone does nothing. Without a person who reads it, it is a piece of paper on a desk.
+
+</RealLife>
+
+That last sentence is the thing to remember. In Kubernetes, you write the instructions, as an Ingress or a Gateway API route. A separate program, the **controller**, is the receptionist who follows them. A fresh cluster has *no* receptionist. You have to install one.
+
+## The older way: Ingress
+
+An **Ingress** is one object with a list of names and paths:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -80,33 +96,39 @@ kind: Ingress
 metadata:
   name: shop
 spec:
-  ingressClassName: example   # Which controller should act on this.
+  ingressClassName: example # Which receptionist should read this?
   rules:
     - host: api.example.test
       http:
         paths:
-          - path: /api
+          - path: /
             pathType: Prefix
             backend:
               service:
                 name: api
                 port:
-                  number: 80  # Service port, not container targetPort.
+                  number: 80 # The port of the Service.
 ```
 
-You will meet Ingress in many clusters, and Kubernetes has no plans to remove it. It gets no new features, though, and the project recommends Gateway API for new work. One controller needs your attention: **Ingress NGINX** was retired on 24 March 2026. Clusters that still run it keep working, but it gets no more releases, not even for security problems. A cluster administrator can check for it:
+You will see Ingress in many clusters, and in the exams. It works and it is not going away. But it gets no new features, and the Kubernetes project recommends its successor for new work.
+
+One warning if you look after an older cluster. The most popular controller, **Ingress NGINX**, was retired in March 2026. It still runs where it is installed, but nobody fixes its security holes any more. This tells you whether you have it:
 
 ```bash
 kubectl get pods --all-namespaces --selector app.kubernetes.io/name=ingress-nginx
 ```
 
-**Gateway API** splits this configuration across roles. A `GatewayClass` names the controller implementation. A `Gateway` configures one or more listeners, such as HTTPS on port 443. An `HTTPRoute` describes how requests reach a backend. A Gateway listener can control which routes it allows to attach. In the first scene, trace a route attachment from the route’s parent reference to a listener that accepts it.
+## <span id="walkthrough-follow-acceptance-before-following-packets" aria-hidden="true" />The newer way: Gateway API
 
-<Scene id="m08-l03-attachment" />
+**Gateway API** splits the job into three objects, because three different people do it:
 
-## <span id="walkthrough-follow-acceptance-before-following-packets" aria-hidden="true" />Attach a route to a Gateway
+| Object | Says | Usually written by |
+|---|---|---|
+| `GatewayClass` | which receptionist we use | whoever provides the cluster |
+| `Gateway` | which doors are open: names, ports, certificates | the platform team |
+| `HTTPRoute` | which requests go to my app | the team that owns the app |
 
-The `HTTPRoute` below refers to a Gateway named `public` and matches host `api.example.test` with path prefix `/api`. It forwards to port 80 on a Service named `api`. The Service may then forward to a different container port. To run the example, install the Gateway API definitions, use a compatible controller, and make sure the referenced Gateway, Service, and endpoints exist. The route status helps you see which parent accepted it and whether references resolved.
+So an app team can change its own routes without touching the front door. An `HTTPRoute` points to the Gateway it wants to be attached to, and the Gateway decides whether it accepts.
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -115,7 +137,7 @@ metadata:
   name: api
 spec:
   parentRefs:
-    - name: public
+    - name: public # The Gateway I want to use.
   hostnames:
     - api.example.test
   rules:
@@ -124,40 +146,99 @@ spec:
             type: PathPrefix
             value: /api
       backendRefs:
-        - name: api
-          port: 80        # Service port, not container targetPort.
+        - name: api # The Service that gets the request.
+          port: 80
 ```
+
+<Scene id="m08-l03-attachment" />
+
+Gateway API is not part of a fresh cluster. You add its object types and a controller. Once they are there, the status of the route tells you whether it was accepted:
 
 ```bash
 kubectl get gatewayclass
 kubectl get gateways,httproutes
 kubectl describe httproute api
-kubectl get service api
-kubectl get endpointslices -l kubernetes.io/service-name=api
-# Replace the address with the lab listener address, if installed.
-curl -v -H 'Host: api.example.test' http://127.0.0.1:8080/api
 ```
 
-A typical HTTPS listener presents a certificate for the requested hostname and **terminates TLS** by decrypting the connection there. It can then match the HTTP hostname and path. Whether the hop to the backend also uses encryption depends on the gateway and backend TLS configuration. The second scene shows the TLS and HTTP decisions in order.
+Look for two conditions. `Accepted` means that the Gateway took the route. `ResolvedRefs` means that the Service it points to was found.
+
+## The lock in the browser
+
+The lock means that the connection is encrypted with **TLS**, and that the website has proved who it is with a **certificate**. A certificate is like a passport. It carries a name, a trusted office has signed it, and it has an end date.
+
+Your certificate and its private key are kept in a Secret:
+
+```bash
+kubectl create secret tls shop-cert --cert=shop.crt --key=shop.key
+```
+
+The receptionist shows the certificate and unlocks the message there. This is called **terminating TLS**. Only then can the path be read. Between the receptionist and your Pod, the message is often sent unencrypted. If it has to be protected there too, that needs extra work.
 
 <Scene id="m08-l03-tls" />
 
-## <span id="practice-vary-one-hostname-and-one-layer-at-a-time" aria-hidden="true" />Test hostname, path, and certificate
+Certificates run out. An add-on called **cert-manager** can fetch and renew them for you, and many clusters use it.
 
-Use the curl command against the listener’s real address. With plain HTTP, the `Host` header lets you test hostname routing without adding a DNS record. With HTTPS, set the real hostname in the URL and use DNS or curl’s `--resolve` option to direct it to the test address. That also gives the TLS handshake and certificate check the correct hostname.
+## <span id="practice-vary-one-hostname-and-one-layer-at-a-time" aria-hidden="true" />Try it
 
-First verify a matching request, then change just its host or path. If routes attach but return a backend error, inspect the Service and ready endpoints. The [networking lab](/labs/m08/) builds the Service baseline. The [lab that moves an app from Ingress to Gateway API](/labs/p06/) starts a controller for you, so you can send real requests through both.
+This needs a controller, so the practice is in a lab that starts one for you: [move an app from Ingress to Gateway API](/labs/p06/). You will send real requests through both.
 
-## <span id="pitfalls-http-tls-and-tcp-are-different-match-points" aria-hidden="true" />Locate the failed stage of a request
+One trick you will use there. You want to test the name `api.example.test`, but nobody has registered it. So you tell `curl` to pretend:
 
-A connection refusal can mean no listener is reachable. A certificate error occurs before an HTTP route can handle the request. A reachable gateway can still return an HTTP error for an unmatched route or unavailable backend. Check these stages in order to avoid editing routing rules to fix a TLS handshake.
+```bash
+# Plain HTTP: call an address and say which name you mean.
+curl -H 'Host: api.example.test' http://127.0.0.1:8080/api
+# HTTPS: use the real name, and say which address belongs to it.
+curl --resolve api.example.test:8443:127.0.0.1 https://api.example.test:8443/api
+```
+
+## <span id="pitfalls-http-tls-and-tcp-are-different-match-points" aria-hidden="true" />Mistakes people make
+
+**Writing an Ingress and waiting.** No controller, no effect. An empty `ADDRESS` column in `kubectl get ingress` is the sign.
+
+**Looking in the wrong place.** The error tells you how far the request came:
+
+| What you see | How far it came |
+|---|---|
+| Connection refused or timeout | It did not reach the front door |
+| Certificate error | It reached the door, but the passport is wrong |
+| 404 | The receptionist has no instruction for this name or path |
+| 502 or 503 | The instruction is fine, but no healthy Pod is behind it |
+
+**Putting everything into one path rule.** With `Prefix`, `/api` also matches `/api/orders`, but not `/apis`. Check it with real requests.
+
+**Forgetting the end date.** An expired certificate stops all visitors at the same second.
+
+<KeyPoints>
+
+- Ingress and HTTPRoute are instructions. A controller carries them out, and you must install it.
+- Gateway API is the successor of Ingress. It splits the work between platform and app teams.
+- TLS usually ends at the front door.
+- Read the error to find out how far the request came.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Both Ingress and Gateway API are in the exams. `kubectl create ingress shop --class=example --rule="api.example.test/*=api:80"` writes an Ingress in one line. For an HTTPRoute, copy the example from the documentation.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A browser reaches the HTTPS listener and rejects the certificate. Will changing the route’s path prefix fix that?</summary>
+<summary>Your HTTPRoute is accepted, but visitors get a 503. Where do you look?</summary>
 
-The client checks the certificate while setting up TLS. Verify that the listener presents a trusted certificate for the requested hostname, then retry so you can test HTTP path matching.
+Behind the front door. Does the Service exist, does it use the right port, and does its EndpointSlice contain a ready Pod?
 
 </details>
+
+<details>
+
+<summary>Why can the path /api not be used to choose a certificate?</summary>
+
+Because the certificate is shown before the message is decrypted. At that moment only the name is known, not the path.
+
+</details>
+
+Next, you go under the floor: the lessons in [Networking from the wire up](/learn/intermediate/m25-l01/) show how packets, names and Services really work.

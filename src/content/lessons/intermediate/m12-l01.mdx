@@ -2,18 +2,18 @@
 {
   "lessonId": "m12-l01",
   "title": "Debug the failing workload",
-  "description": "Read the evidence around a failed Pod and isolate whether it could schedule, start, or keep running.",
+  "description": "A Pod does not run. Learn to read its status, find the reason and look inside, step by step.",
   "level": "intermediate",
   "module": "m12",
   "order": 1,
-  "minutes": 18,
+  "minutes": 14,
   "prerequisites": [
     "m11-l03"
   ],
   "objectives": [
-    "Distinguish scheduling failures, image pull failures, and repeated crashes.",
-    "Gather current and previous logs, events, and object status before making a change.",
-    "Use an ephemeral debug container when the application image lacks diagnostic tools."
+    "Say what Pending, ImagePullBackOff and CrashLoopBackOff tell you.",
+    "Find the real reason with describe, events and logs.",
+    "Look inside a container that has no shell."
   ],
   "concepts": [
     {
@@ -61,97 +61,193 @@
     }
   ],
   "lab": "m12",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-the-status-column-is-a-clue-not-a-root-cause" aria-hidden="true" />What each Pod failure status tells you
+## <span id="mental-model-the-status-column-is-a-clue-not-a-root-cause" aria-hidden="true" />Be a doctor, not a gambler
 
-A deployment dashboard shows an unavailable API. One Pod says `Pending`, another says `ImagePullBackOff`, and a third says `CrashLoopBackOff`. Those words tell you where to begin. `Pending` is a Pod phase and can cover several stages before containers are ready. If the Pod has no node, Events can explain which requests or constraints prevented scheduling. If it has a node, look at container state and volume events to see what setup is waiting for.
+Something does not work. The most tempting thing is to try something. Delete the Pod. Restart it. Change a number. Perhaps it helps, and then you do not know why. And it comes back at three in the morning.
 
-`ImagePullBackOff` means a pull failed and the kubelet is delaying further attempts. Look for an earlier event with the image name and the actual error, such as a missing tag or denied access. `CrashLoopBackOff` means a container keeps terminating and Kubernetes is spacing out restarts. Previous logs, the last exit state, and probe events can show whether it crashed, was killed for memory, or was restarted after failed health checks. Try each category in the failure scene.
+Good people do it differently. They look first.
+
+<RealLife title="where does it hurt?">
+
+A doctor does not start with an operation. The doctor asks: Where does it hurt? Since when? Then looks, listens and measures. Only then comes the treatment. And afterwards: is it really better?
+
+A symptom such as "fever" is not an illness. It is a hint about where to look.
+
+</RealLife>
+
+In Kubernetes, the `STATUS` column is the fever. It tells you *how far the Pod came*. Do you remember the steps from Foundations? A Pod gets a node, the image is fetched, the container starts, and the app becomes ready. Each status belongs to one step:
+
+| Status | How far it came | Typical reasons |
+|---|---|---|
+| `Pending` | no node yet | not enough room, a rule about nodes, waiting for a disk |
+| `ContainerCreating` for minutes | on a node, preparing | a volume, Secret or ConfigMap is missing |
+| `ImagePullBackOff` | the image cannot be fetched | typing error, wrong tag, no access |
+| `CrashLoopBackOff` | it starts and ends, again and again | an error in the app or its settings |
+| `Running`, but `0/1` | it runs but is not ready | the readiness probe says no |
+| Everything looks fine, but it does not work | | a Service or network problem, which is the next lesson |
+
+`BackOff` means that Kubernetes is taking a break before it tries again. The breaks get longer, up to five minutes.
 
 <Scene id="m12-l01-failure-boundary" />
 
-Do you have a Pod like this right now? Paste its `kubectl describe pod` output into [Why is my Pod stuck?](/stuck-pod/) and it will name the cause.
+## <span id="walkthrough-capture-the-evidence-before-changing-the-workload" aria-hidden="true" />Four commands, always in this order
 
-## <span id="walkthrough-capture-the-evidence-before-changing-the-workload" aria-hidden="true" />Collect startup evidence before changing the workload
+1. `kubectl get pod NAME -o wide`: How far did it come? How many restarts? Which node?
+2. `kubectl describe pod NAME`: Read the **events** at the bottom. This is where most reasons are.
+3. `kubectl logs NAME`: What does the app itself say?
+4. `kubectl logs NAME --previous`: What did it say *before* it crashed?
 
-To follow along, save this as `failing.yaml`. `config-check` exits with an error every time it starts. `quiet-app` keeps running, but its image contains no shell.
+The fourth one is easy to forget, and it is worth gold. After a crash, there is a new container with a new, empty log. The last words of the old one are only in `--previous`.
+
+Try it with two patients. Save this as `failing.yaml`:
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: learning
----
 apiVersion: v1
 kind: Pod
 metadata:
   name: config-check
-  namespace: learning
 spec:
   containers:
     - name: app
       image: busybox:1.37.0
-      command: [sh, -c, "echo 'fatal: DATABASE_URL is not set'; exit 1"]
+      command: ["sh", "-c", "echo 'fatal: DATABASE_URL is not set'; exit 1"]
 ---
 apiVersion: v1
 kind: Pod
 metadata:
   name: quiet-app
-  namespace: learning
 spec:
   containers:
     - name: app
       image: registry.k8s.io/pause:3.10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: typo
+spec:
+  containers:
+    - name: app
+      image: nginx:1.27.55
 ```
 
 ```bash
 kubectl apply -f failing.yaml
+sleep 20
+kubectl get pods
+kubectl describe pod typo | tail -n 8
+kubectl logs config-check
 ```
 
-In your own cluster, use your namespace, Pod and container names instead. Start with owner objects and Pod placement. In the Pod YAML, check `status.containerStatuses`, including the current and last state, restart count, and readiness. `--previous` asks for logs from the preceding terminated instance of that container, so it works once `config-check` has restarted. If a container never started, there may be no logs to retrieve. Record the exact error before changing fields or deleting the Pod.
+The first patient, `config-check`, tells you the diagnosis itself: a setting is missing. No restart in the world will cure that. Here, plain `logs` is enough, because the container has just ended and no new one is running yet. The second patient, `typo`, has an image tag that does not exist, and the event says `not found`.
+
+If there are no logs, look at how the container ended:
 
 ```bash
-# Give config-check about ten seconds, so that it has crashed at least once.
-kubectl get deployment,replicaset,pod -n learning -o wide
-kubectl describe pod config-check -n learning
-kubectl get events -n learning --sort-by=.metadata.creationTimestamp
-kubectl logs config-check -n learning -c app --tail=100
-kubectl logs config-check -n learning -c app --previous --tail=100
-kubectl get pod config-check -n learning -o yaml
+kubectl get pod config-check -o jsonpath='{.status.containerStatuses[0].lastState.terminated}{"\n"}'
 ```
 
-## <span id="practice-inspect-a-minimal-image-without-changing-its-production-contents" aria-hidden="true" />Debug a container that lacks a shell
+| Exit code | Usually means |
+|---|---|
+| 0 | It ended normally. Perhaps this should be a Job |
+| 1 | An error in the app. Read the logs |
+| 126 or 127 | The command cannot be run, or does not exist |
+| 137 | Killed by force. Often too much memory. Look for `OOMKilled` |
+| 143 | Asked to stop, and it did |
 
-When a running Pod uses a minimal image, `kubectl exec` can fail because there is no shell or diagnostic tool inside it. An **ephemeral debug container** is an extra container you can add for troubleshooting. It can use the Pod network and, with a supporting runtime, target another container’s process namespace. It has its own image and filesystem. Adding it requires the relevant permissions and must pass admission.
+## <span id="practice-inspect-a-minimal-image-without-changing-its-production-contents" aria-hidden="true" />Looking inside a sealed box
+
+With `kubectl exec` you can go into a running container. But good images contain only the app, without a shell or any tools. That is safer, and it makes looking inside harder:
 
 ```bash
-# Use a throwaway Pod and an approved debug image in the local lab.
-kubectl debug -it quiet-app -n learning \
-  --image=busybox:1.37.0 --target=app
-# From the debug shell, inspect connectivity without printing credentials.
-# An exit returns to your local shell; it does not delete the application Pod.
+kubectl exec quiet-app -- sh
 ```
+
+This fails, because there is no `sh` in the image. Instead, bring your own tools. An **ephemeral container** is a guest that you send into a running Pod:
+
+```bash
+kubectl debug quiet-app --image=busybox:1.37.0 --target=app -c doctor -- sh -c "ps; sleep 60"
+sleep 8
+kubectl logs quiet-app -c doctor
+```
+
+Your guest shares the network with the app, and through `--target` it also sees its processes. The app keeps running and notices nothing. To look around by hand, use `kubectl debug -it quiet-app --image=busybox:1.37.0 --target=app`.
+
+<RealLife title="the doctor's bag">
+
+The workstation has only a stove and a knife. That is all a cook needs. If a doctor has to come, the doctor brings a bag. You do not put a hospital into every kitchen.
+
+</RealLife>
 
 <Scene id="m12-l01-debug-container" />
 
-Test a hostname and port from within that Pod’s network, then exit. The application Pod continues on its own and the ephemeral container is part of that Pod’s record for the rest of its lifetime. When you finish, `kubectl delete namespace learning` removes both Pods. Try the [workload debugging lab](/labs/m12/) to repair an intentional failure and confirm recovery.
+A guest cannot be sent home. It stays in the list of the Pod until the Pod is gone.
 
-## <span id="pitfalls-repeated-restarts-can-hide-the-first-useful-error" aria-hidden="true" />Capture evidence while it is available
+```bash
+kubectl delete -f failing.yaml --now
+```
 
-Events can expire and `--previous` is limited to the previous instance, so save useful evidence before restarting anything. Many workloads restart continuously after a configuration error. Resolve the first concrete error and rerun the same health check before making more changes.
+## If the Deployment has too few Pods
+
+Sometimes there is no Pod at all. Then nobody can tell you anything about it, and you go one level up:
+
+```bash
+kubectl get deployment,replicaset
+kubectl get events --sort-by=.metadata.creationTimestamp
+```
+
+If a quota or a security rule refused the Pod, the message is in the events of the ReplicaSet.
+
+## <span id="pitfalls-repeated-restarts-can-hide-the-first-useful-error" aria-hidden="true" />Mistakes people make
+
+**Deleting the Pod first.** With it, you throw away the events and the logs. Save them before you touch anything.
+
+**Changing three things at once.** If it works then, you do not know which one it was. Change one, look, and then change the next.
+
+**Waiting too long.** Events are only kept for about an hour.
+
+**Reading only the first line.** The real reason is often in the last event, or in the last line of the log before the crash.
+
+You can also paste the output of `kubectl describe pod` into [Why is my Pod stuck?](/stuck-pod/) on this site. It names the reason and tells you what to do.
+
+<KeyPoints>
+
+- The status tells you how far the Pod came.
+- Get, describe, logs, previous logs. In this order.
+- Collect first, then change one thing.
+- `kubectl debug` brings tools into a container that has none.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+Troubleshooting is the largest part of the CKA. Practise until the four commands come by themselves. For a broken Deployment, correct the Deployment and not the Pod.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A Pod is assigned to a node. The application container has never started, and Events show a denied image pull. Where should you investigate first?</summary>
+<summary>A Pod is in CrashLoopBackOff, and kubectl logs is empty. What do you try next?</summary>
 
-Verify the image path and whether the kubelet has authorized pull credentials for that registry in this namespace. There is no process output to inspect until the image can be pulled and the container starts.
+`kubectl logs --previous`, because the current container may be brand new. If that is empty too, look at the exit code in the last state and at the events. Perhaps the command does not exist, or a probe kills the container.
 
 </details>
+
+<details>
+
+<summary>A Pod is Pending. Do you look at its logs?</summary>
+
+No. It has no node, so nothing has ever run. `kubectl describe pod` shows why no node was good enough.
+
+</details>
+
+Practise in the [debugging lab](/labs/m12/). Next: the Pod is healthy, but nobody can reach it.

@@ -1,0 +1,220 @@
+---
+{
+  "lessonId": "m27-l03",
+  "title": "Static Pods and placing Pods by hand",
+  "description": "Run a Pod without the scheduler, understand how the control plane starts itself, and look after the settings of a node.",
+  "level": "intermediate",
+  "module": "m27",
+  "order": 3,
+  "minutes": 14,
+  "prerequisites": [
+    "m27-l02"
+  ],
+  "objectives": [
+    "Explain how a Pod can run without the scheduler.",
+    "Make a static Pod and recognise one in the list.",
+    "Find out how a kubelet is set up."
+  ],
+  "concepts": [
+    {
+      "id": "m27-l03-nodename",
+      "title": "Manual scheduling with nodeName",
+      "scene": "m27-l03-paths"
+    },
+    {
+      "id": "m27-l03-static",
+      "title": "Static Pods and mirror Pods",
+      "scene": "m27-l03-static"
+    },
+    {
+      "id": "m27-l03-kubelet-config",
+      "title": "Kubelet configuration",
+      "scene": "m27-l03-static"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Create static Pods",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/"
+    },
+    {
+      "title": "Assigning Pods to nodes, nodeName",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#nodename"
+    },
+    {
+      "title": "Set kubelet parameters via a configuration file",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubelet-config-file/"
+    },
+    {
+      "title": "Configure multiple schedulers",
+      "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/configure-multiple-schedulers/"
+    }
+  ],
+  "lab": "m27",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Who starts the first one?
+
+Here is a riddle. Every Pod is stored in the API server and placed by the scheduler. But the API server and the scheduler are Pods themselves. So who starts *them*?
+
+The chicken and the egg. The answer is a small back door, and once you know it, you understand how a cluster comes to life.
+
+<RealLife title="the note on the fridge">
+
+Normally the head chef gets orders from the management office. But what if there is no office yet?
+
+On the first day, the owner sticks a **note on the fridge** in one kitchen: "Always run a desk for the manager here." The head chef reads the note every few seconds and does what it says. Nobody has to call. Later the office opens at this very desk, and from then on it runs everything else.
+
+</RealLife>
+
+There are three ways for a Pod to get to a node:
+
+| Way | Who decides | Used for |
+|---|---|---|
+| Normal | the scheduler | nearly everything |
+| `nodeName` in the Pod | you | emergencies and tests |
+| A file on the node | the kubelet of this node | the control plane itself |
+
+<Scene id="m27-l03-paths" />
+
+## Placing a Pod by hand
+
+What does the scheduler really do? It chooses a node and writes its name into one field: `spec.nodeName`. That is all. The kubelet of that node sees its name and starts the Pod.
+
+You can write the name in yourself. Then the scheduler has nothing to do with it:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: by-hand
+spec:
+  nodeName: LAB_WORKER # No scheduler needed.
+  containers:
+    - name: web
+      image: nginx:1.27.5
+```
+
+That works even if the scheduler is broken. But nobody checks anything any more. If the node has no room, the kubelet refuses the Pod. If the node does not exist, the Pod waits forever. So it is a tool for emergencies. In daily life, use labels and affinity.
+
+A Pod can also ask for a *different scheduler* with `schedulerName`. If no scheduler with this name is running, the Pod stays `Pending` without a single event. That is a famous trap.
+
+## The note on the fridge: static Pods
+
+Each kubelet watches a folder on its own node, normally `/etc/kubernetes/manifests`. If there is a Pod file in it, the kubelet runs that Pod. If you change the file, it restarts the Pod. If you remove the file, the Pod is gone. No API server and no scheduler are needed.
+
+These are **static Pods**. Look at your control plane. With kind, the nodes are containers, so you can go in with `docker exec`:
+
+```bash
+docker exec kv-lab-control-plane ls /etc/kubernetes/manifests
+kubectl get pods -n kube-system -o wide | grep control-plane
+```
+
+There are the four parts of the management office: etcd, the API server, the controller manager and the scheduler. And in the list of Pods, their names end with the name of the node. That is how you recognise a static Pod.
+
+But why do you see them with `kubectl`, if they do not come from the API server? Because the kubelet writes a copy there, so that you can look at them. It is called a **mirror Pod**. It is only a photo.
+
+<Scene id="m27-l03-static" />
+
+## Try it: make one
+
+Write a file on a worker, and watch a Pod appear that nobody ordered. The worker here is `kv-lab-worker`:
+
+```bash
+docker exec -i kv-lab-worker sh -c 'cat > /etc/kubernetes/manifests/fridge-note.yaml' <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fridge-note
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27.5
+EOF
+sleep 25
+kubectl get pods -o wide | grep fridge-note
+```
+
+It is called `fridge-note-kv-lab-worker`. Now try to delete it in the normal way:
+
+```bash
+kubectl delete pod fridge-note-kv-lab-worker
+sleep 5
+kubectl get pods | grep fridge-note
+```
+
+It is back. You tore up the photo, but the note is still on the fridge. Take the note away:
+
+```bash
+docker exec kv-lab-worker rm /etc/kubernetes/manifests/fridge-note.yaml
+sleep 25
+kubectl get pods | grep fridge-note || echo "gone"
+```
+
+## Where does the kubelet get its rules?
+
+How does the kubelet know which folder to watch? And how many Pods it may take? This is written in its own settings file on the node:
+
+```bash
+docker exec kv-lab-worker grep -E 'staticPodPath|clusterDNS|cgroupDriver|maxPods|evictionHard' /var/lib/kubelet/config.yaml
+```
+
+The kubelet is not a Pod. It is a normal Linux service, because somebody has to be there before the first Pod. So you treat it like one. On a real server you would type:
+
+```bash
+systemctl status kubelet          # Is it running?
+journalctl -u kubelet -n 50       # Its last 50 log lines.
+systemctl restart kubelet         # After you have changed its settings.
+```
+
+If a node is `NotReady`, this is the first place to look. You will do that in Advanced.
+
+## Mistakes people make
+
+**Changing a control plane part with `kubectl edit`.** You are editing the photo. Change the file on the node.
+
+**A typing error in a static Pod file.** The Pod disappears and does not come back, and there is no event. If it is the API server, `kubectl` stops working too. Make a copy first, and keep it *outside* that folder, because the kubelet reads every file in it.
+
+**Using static Pods for your own apps.** They cannot be scaled or updated from outside, and they cannot use ConfigMaps or Secrets. For one Pod on each node, take a DaemonSet.
+
+**Forgetting nodeName in a copied file.** If you export a Pod with `-o yaml`, the old node is in it. Remove it.
+
+<KeyPoints>
+
+- The scheduler only fills in `spec.nodeName`. You can do that by hand.
+- A static Pod comes from a file on the node. The kubelet looks after it alone.
+- That is how the control plane starts itself.
+- What you see with `kubectl` is only a mirror. Change the file.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKS">
+
+You will edit `/etc/kubernetes/manifests/kube-apiserver.yaml` in the exam. Copy it to your home folder first. After saving, wait up to a minute. If it does not come back, look with `crictl ps -a` and `crictl logs`, because `kubectl` cannot help you then.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You delete kube-scheduler-node1 with kubectl, and it is back at once. Which controller did that?</summary>
+
+None. It is a static Pod. The kubelet of node1 runs it from a file and put the mirror back.
+
+</details>
+
+<details>
+
+<summary>The scheduler is down. What happens to Pods that run, and to new ones?</summary>
+
+Running Pods notice nothing. New ones stay `Pending`, unless you fill in `nodeName` by hand. Static Pods work as always.
+
+</details>
+
+Practise in the [compute lab](/labs/m27/). Next: how Pods talk to each other.

@@ -2,18 +2,18 @@
 {
   "lessonId": "m07-l01",
   "title": "Requests, limits, and QoS",
-  "description": "Use CPU and memory requests to plan placement, then see what happens when a container reaches each limit.",
+  "description": "Tell Kubernetes how much CPU and memory your app needs, and what happens when it wants more.",
   "level": "intermediate",
   "module": "m07",
   "order": 1,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
-    "m06-l03"
+    "m24-l03"
   ],
   "objectives": [
-    "Read CPU and memory quantities in a Pod specification.",
-    "Distinguish scheduling based on requests from runtime CPU throttling and memory failure.",
-    "Predict the QoS class of the example Pod and inspect the value Kubernetes assigned."
+    "Read and write CPU and memory amounts.",
+    "Explain the difference between a request and a limit.",
+    "Say what happens to a container that hits its CPU limit or its memory limit."
   ],
   "concepts": [
     {
@@ -51,24 +51,45 @@
     }
   ],
   "lab": "m07",
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-30",
   "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-admission-placement-and-runtime-answer-different-questions" aria-hidden="true" />How requests and limits affect a Pod
+## <span id="mental-model-admission-placement-and-runtime-answer-different-questions" aria-hidden="true" />How big is your app?
 
-A web container uses little CPU between requests and bursts when a page is loaded. A second container holds a large cache in memory. Kubernetes needs to know how much room to plan for before either container starts. A **resource request** is the amount the scheduler accounts for when it places a Pod. It compares requests already assigned to a node, plus those of the incoming Pod, with the node’s allocatable resources. A node can appear idle and still lack room on that calculation.
+Kubernetes has to put your Pod on a node. To do that well, it needs to know one thing that only you can tell it: how much room does this app need?
 
-A **resource limit** constrains what a container can use at runtime. Setting a CPU limit slows the process when it has used its CPU time budget for an interval. This is **throttling**. At a memory limit, the kernel can kill a process that cannot complete an allocation within the memory boundary. The kubelet may restart the container. In the scene, compare the placement decision with the consequences of exceeding the two limits.
+If you say nothing, Kubernetes has to guess that it needs nothing. It will then happily put twenty hungry apps on one small node. On a quiet day that works. On a busy day they fight, and some of them get killed.
+
+You answer with two numbers for each container:
+
+- A **request** is what the app needs to do its job. Kubernetes reserves it.
+- A **limit** is the most it may ever use.
+
+<RealLife title="counter space and the fuse">
+
+A cook tells the planner: "I need one metre of counter to work." The planner only sends this cook to a kitchen with one metre still *promised to nobody*. It does not matter if a counter looks empty right now. If it is promised, it is taken.
+
+That promise is the **request**.
+
+The **limit** is the wall at the end of the counter. On a quiet evening the cook may spread out, but only up to the wall.
+
+</RealLife>
+
+This explains the most confusing sight for beginners. A node is almost idle, and still the Pod does not fit. The scheduler does not look at what is being *used*. It adds up what has been *promised*.
 
 <Scene id="m07-l01-accounting" />
 
-## <span id="walkthrough-the-same-request-has-two-different-runtime-outcomes" aria-hidden="true" />Read CPU and memory quantities
+## <span id="walkthrough-the-same-request-has-two-different-runtime-outcomes" aria-hidden="true" />Reading the amounts
 
-Save the manifest as `resource-demo.yaml`. `100m` is 100 millicores, one tenth of a CPU. With a request of `100m` and a limit of `500m`, the scheduler accounts for one tenth and the container can use up to half a CPU on average under its CPU quota. `64Mi` means 64 mebibytes. The memory request affects placement while the `128Mi` limit bounds the container’s memory use.
+**CPU** is counted in cores. `1` is one full core. Smaller amounts use an `m`, which means "thousandth": `500m` is half a core, and `100m` is a tenth.
+
+**Memory** is counted in bytes. `64Mi` is 64 mebibytes and `1Gi` is one gibibyte. Always write the `i`. And watch out for a small `m` after a memory number: `128m` is accepted, but it means a tiny fraction of one byte.
+
+Save this as `resource-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -81,68 +102,121 @@ spec:
       image: nginx:1.27-alpine
       resources:
         requests:
-          cpu: 100m       # Scheduling accounts for 0.1 CPU.
-          memory: 64Mi     # A reservation input, not measured usage.
+          cpu: 100m # Reserve a tenth of a core for me.
+          memory: 64Mi # And this much memory.
         limits:
-          cpu: 500m       # Runtime may throttle sustained CPU demand.
-          memory: 128Mi   # Exceeding available limit can trigger OOM.
+          cpu: 500m # Never more than half a core.
+          memory: 128Mi # Never more than this.
 ```
 
-Kubernetes assigns a **Quality of Service (QoS) class**. When only containers have values, as here, `Guaranteed` requires all containers to have positive CPU and memory requests equal to their limits for each resource. `BestEffort` applies when containers have neither CPU nor memory requests or limits, and `Burstable` covers this example because the values differ. Change the fields in the second scene and compare the class.
+## Too much CPU is slow, too much memory is fatal
 
-<Scene id="m07-l01-qos" />
+What happens at the limit is different for the two, and you will meet both.
 
-## <span id="practice-observe-the-admitted-object-and-its-boundary" aria-hidden="true" />Inspect what Kubernetes admitted
+**CPU can be shared out more slowly.** A container that wants more than its limit has to wait a moment before it may go on. This is called **throttling**. The app becomes slow, but it keeps running.
 
-Apply the example and inspect the class and accepted spec. `kubectl top` reports recent usage through a separately installed metrics pipeline. If the Metrics API is absent, the request and limit values remain visible on the Pod. Compare them with node allocatable capacity and with usage if metrics are available.
+**Memory cannot be shared out more slowly.** Something is either in memory or it is not. When a container goes over its memory limit, the Linux kernel kills a process in it. You will see the reason `OOMKilled`, which stands for "out of memory". The kubelet then normally starts the container again.
+
+<RealLife title="the tap and the bucket">
+
+CPU is like water from a tap. If too many people want some, each gets a thinner stream and waits longer.
+
+Memory is like a bucket. When it is full, it is full. The next drop ends up on the floor.
+
+</RealLife>
+
+## <span id="practice-observe-the-admitted-object-and-its-boundary" aria-hidden="true" />Try it
 
 ```bash
 kubectl apply -f resource-demo.yaml
-kubectl get pod resource-demo -o jsonpath='{.status.qosClass}{"\n"}'
+kubectl wait --for=condition=Ready pod/resource-demo --timeout=120s
 kubectl describe pod resource-demo
-kubectl get nodes -o custom-columns=NAME:.metadata.name,CPU:.status.allocatable.cpu,MEMORY:.status.allocatable.memory
-# Requires the separately installed resource metrics pipeline.
-kubectl top pod resource-demo
 ```
 
-Follow the [resource and scheduling lab](/labs/m07/) to see how a Pod can stay pending when its request exceeds available capacity.
+In the output, find `Limits`, `Requests` and `QoS Class`. Now look at it from the side of the node:
 
-## Change CPU and memory without replacing the Pod
+```bash
+kubectl describe nodes | grep -A 9 'Allocated resources'
+```
 
-You used to have to replace a Pod to give it more CPU or memory. Since Kubernetes 1.35, **in-place resize** is stable. You change the requests and limits of a running Pod through its `resize` subresource, and the kubelet adjusts the container.
+These are the promises made so far on each node. A node has a bit less to give away than it owns, because the system needs some for itself. What is left for Pods is called **allocatable**.
+
+To see what is really being used, there is `kubectl top pod`. It needs a small add-on called metrics-server, which many practice clusters do not have. You will install it in the lesson about autoscaling.
+
+## Who has to leave first
+
+Sometimes a node really does run out of memory. Then the kubelet has to throw Pods out to save the rest. This is called **eviction**. It looks mostly at who uses more than they requested, and at how important a Pod is.
+
+To give you a quick idea of how safe a Pod is, Kubernetes puts each one in a **Quality of Service class**, or QoS class:
+
+| Class | You get it when | How safe |
+|---|---|---|
+| `Guaranteed` | every container has CPU and memory limits, and the requests are equal to them | the last to go |
+| `Burstable` | there is at least one request or limit, but not all as above | in the middle |
+| `BestEffort` | nothing is set at all | the first to go |
+
+You do not choose the class. It follows from your numbers. Change them here and see where the Pod lands.
+
+<Scene id="m07-l01-qos" />
+
+## Change the numbers while it runs
+
+You used to need a new Pod for that. Since Kubernetes 1.35 you can **resize** a running one:
 
 ```bash
 kubectl patch pod resource-demo --subresource resize --patch \
   '{"spec":{"containers":[{"name":"web","resources":{"requests":{"cpu":"200m"},"limits":{"cpu":"800m"}}}]}}'
-# What the running container has now, and how often it has restarted.
-kubectl get pod resource-demo -o jsonpath='{.status.containerStatuses[0].resources}{"\n"}{.status.containerStatuses[0].restartCount}{"\n"}'
+kubectl get pod resource-demo -o jsonpath='{.spec.containers[0].resources}{"\n"}{.status.containerStatuses[0].restartCount}{"\n"}'
+kubectl delete pod resource-demo
 ```
 
-The new values show up in the status and the restart count stays at zero. If the node has no room at the moment, the Pod gets a `PodResizePending` condition with the reason `Deferred`, and the kubelet tries again later. A change to one Pod does not reach the Deployment that made it, so its next Pod starts with the old values.
+The last number is the restart count. It is still 0. If the node has no room for the bigger number, the Pod keeps running with the old one and waits.
 
-You can also give a whole Pod one budget in `spec.resources`, which its containers share. This helps when a sidecar is busy only while the app is quiet. Where both are set, the values for the Pod decide its placement and its QoS class. These **Pod-level resources** are stable since Kubernetes 1.38 and were on by default from 1.34.
+This changes one single Pod. If a Deployment made it, the next Pod gets the old numbers again. For a lasting change, change the Deployment.
 
-```yaml
-spec:
-  resources:
-    requests:
-      cpu: 200m       # One budget for all containers in the Pod.
-      memory: 128Mi
-    limits:
-      cpu: "1"
-      memory: 256Mi
-```
+You can also give a whole Pod one shared budget, by writing `resources` directly under `spec`. All containers in the Pod then share it. That is handy for an app with a small helper next to it that is only busy now and then.
 
-## <span id="pitfalls-qos-is-part-of-a-larger-pressure-story" aria-hidden="true" />Distinguish a memory limit from node pressure
+## <span id="pitfalls-qos-is-part-of-a-larger-pressure-story" aria-hidden="true" />Mistakes people make
 
-QoS is one signal for understanding how Pods behave under pressure. Under node memory pressure, the kubelet considers whether usage exceeds requests, Pod Priority, and the amount by which usage exceeds requests. A container can also hit its own memory limit while the node has ample free memory. Use Pod events and the last container state to tell those failures apart.
+**Leaving the numbers out.** The app is then the first one to be thrown out, and the scheduler plans blindly.
+
+**Guessing far too high.** Requests are reserved even if nobody uses them. You pay for nodes that do nothing. Start with a sensible guess, measure, and correct it.
+
+**Setting only a limit.** Kubernetes then uses the limit as the request too. That is often much more than you wanted to reserve.
+
+**Mixing up two kinds of death.** `OOMKilled` means that the container went over *its own* limit, even if the node has plenty of memory. `Evicted` means that *the node* was in trouble.
+
+<KeyPoints>
+
+- A request is a promise that is used for planning. A limit is a wall.
+- The scheduler counts promises, not real use.
+- Over the CPU limit: slow. Over the memory limit: killed.
+- No numbers at all means first to go when memory runs out.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+`kubectl set resources deployment/web --requests=cpu=100m,memory=64Mi --limits=memory=128Mi` saves a lot of typing. And if a Pod is `Pending` with "Insufficient cpu", compare its request with what is allocated on the nodes, not with `kubectl top`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A Pod requests 2 CPUs. A node reports low current CPU usage but has only 1 CPU left after existing requests. Can the Pod fit there?</summary>
+<summary>A Pod requests 2 cores. A node with 4 cores is almost idle, but 3 cores are already requested by other Pods. Does it fit?</summary>
 
-The node fails the resource fit check. The scheduler accounts for requests against allocatable capacity. Moving the workload, reducing a justified request, or adding capacity can change the result.
+No. Only one core is still unpromised. It does not matter that the node is idle. You can lower the request if it was too high, or add a node.
 
 </details>
+
+<details>
+
+<summary>An app is very slow at busy times, but it never restarts. Which limit would you look at first?</summary>
+
+The CPU limit. Hitting it slows an app down without stopping it. Hitting the memory limit would have shown up as restarts with the reason `OOMKilled`.
+
+</details>
+
+Practise in the [resources and scheduling lab](/labs/m07/). Next: what if a Pod may only run on certain nodes?

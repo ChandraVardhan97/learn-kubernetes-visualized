@@ -1,0 +1,279 @@
+---
+{
+  "lessonId": "m26-l03",
+  "title": "Running a database",
+  "description": "Put a real database on Kubernetes, kill its Pod, and find out what you still have to take care of.",
+  "level": "intermediate",
+  "module": "m26",
+  "order": 3,
+  "minutes": 13,
+  "prerequisites": [
+    "m26-l02"
+  ],
+  "objectives": [
+    "Run PostgreSQL with a password, a disk and good health checks.",
+    "Explain what Kubernetes does for a database, and what it does not.",
+    "Make a real backup and restore it."
+  ],
+  "concepts": [
+    {
+      "id": "m26-l03-single",
+      "title": "A single database instance",
+      "scene": "m26-l03-restart"
+    },
+    {
+      "id": "m26-l03-replication",
+      "title": "Replication and failover",
+      "scene": "m26-l03-who"
+    },
+    {
+      "id": "m26-l03-backup",
+      "title": "Logical backups",
+      "scene": "m26-l03-restart"
+    },
+    {
+      "id": "m26-l03-operator",
+      "title": "Database operators",
+      "scene": "m26-l03-who"
+    }
+  ],
+  "sources": [
+    {
+      "title": "StatefulSets",
+      "url": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/"
+    },
+    {
+      "title": "Run a replicated stateful application",
+      "url": "https://kubernetes.io/docs/tasks/run-application/run-replicated-stateful-application/"
+    },
+    {
+      "title": "Operator pattern",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"
+    },
+    {
+      "title": "PostgreSQL backup and restore",
+      "url": "https://www.postgresql.org/docs/current/backup.html"
+    }
+  ],
+  "lab": "m26",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Should a database run on Kubernetes at all?
+
+Ask three engineers, and you get four opinions. A database is the worst guest you can imagine. It must never lose anything. It does not like to be moved. And it cannot simply be started a second time.
+
+It works, though, and many companies do it. But you must know which part Kubernetes does, and which part is up to you.
+
+<RealLife title="the piano">
+
+You can move chairs around the dining room as you like. If one breaks, take another.
+
+A grand piano is different. It needs its own place, a strong floor, and somebody who tunes it. You can move it, but with care and with experts. Nobody throws a piano away because there are two others in the hall.
+
+A web server is a chair. A database is a piano.
+
+</RealLife>
+
+## A complete example
+
+Here everything from the last modules comes together: a Secret, a headless Service, a StatefulSet, a disk, probes and resources. Save it as `postgres.yaml`:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: None
+  selector: { app: db }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels: { app: db }
+  template:
+    metadata:
+      labels: { app: db }
+    spec:
+      terminationGracePeriodSeconds: 60 # Give it time to finish writing.
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-login, key: password }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata # A folder inside the disk.
+          readinessProbe: # Does it answer?
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+            periodSeconds: 5
+          startupProbe: # After a crash it may need time to repair itself.
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 1Gi }
+```
+
+Three details in it are lessons that others have learned the hard way:
+
+- **60 seconds of grace period.** The database should finish writing before it ends.
+- **No liveness probe.** A database under heavy load answers slowly. If Kubernetes restarts it at that moment, it only gets worse.
+- **`PGDATA` in a subfolder.** Some disks contain a folder called `lost+found`, and PostgreSQL refuses to start in a folder that is not empty.
+
+## Kill it
+
+```bash
+kubectl create namespace piano
+kubectl create secret generic db-login -n piano --from-literal=password=practice-only
+kubectl apply -n piano -f postgres.yaml
+kubectl rollout status statefulset/db -n piano --timeout=180s
+kubectl exec -n piano db-0 -- psql -U postgres -c "create table orders (dish text)"
+kubectl exec -n piano db-0 -- psql -U postgres -c "insert into orders values ('mango curry'), ('lentil soup')"
+```
+
+Two orders are stored. Now the accident:
+
+```bash
+kubectl delete pod db-0 -n piano --grace-period=0 --force
+sleep 3
+kubectl rollout status statefulset/db -n piano --timeout=180s
+kubectl exec -n piano db-0 -- psql -U postgres -c "select * from orders"
+```
+
+Both are still there. The new Pod got the old name and the old disk, and PostgreSQL has tidied up after the crash. That is what Kubernetes does well.
+
+<Scene id="m26-l03-restart" />
+
+## What Kubernetes does not do
+
+For the few seconds in between, there was no database at all. If you want to be faster, you need a second one that already has the data. So you set `replicas: 2`?
+
+**No.** Then you get two *separate, empty* databases that know nothing of each other. Kubernetes gave you a second piano. It does not play the same tune.
+
+For a real team, somebody has to do this:
+
+- **Copy.** Every change in the first database must reach the second. This is **replication**.
+- **Choose.** If the first one dies, exactly one other must take over. This is **failover**.
+- **Tell.** The apps must learn who the new leader is.
+- **Prevent two leaders.** If both accept orders, you have two different truths. This is called **split brain**, and it is the worst that can happen.
+
+<RealLife title="the piano tuner">
+
+Kubernetes is the caretaker. The caretaker puts the piano back when it has been moved. But a caretaker cannot tune it. You need somebody who knows pianos.
+
+</RealLife>
+
+This somebody is an **operator**: a program in your cluster that knows one database really well. You write "I want a PostgreSQL with three members and a backup every night", and the operator does the rest. Well-known ones are **CloudNativePG** for PostgreSQL, **Vitess** for MySQL and **Strimzi** for Kafka.
+
+<Scene id="m26-l03-who" />
+
+## A backup that you can trust
+
+You learned about snapshots of a disk. For databases there is a second way, and it is often better: the database itself writes down everything that it contains.
+
+```bash
+kubectl exec -n piano db-0 -- pg_dump -U postgres postgres > orders.sql
+grep -c "mango curry" orders.sql
+```
+
+Now the disaster. And this time a disk that survives does not help, because the *database* has obeyed a wrong command:
+
+```bash
+kubectl exec -n piano db-0 -- psql -U postgres -c "drop table orders"
+kubectl exec -i -n piano db-0 -- psql -q -U postgres < orders.sql
+kubectl exec -n piano db-0 -- psql -U postgres -c "select * from orders"
+```
+
+They are back. In real life, a CronJob does this every night and puts the file into object storage, far away from the cluster. And once a month, somebody tries the way back.
+
+Two questions show whether your plan is good enough:
+
+- **How much may be lost?** If you back up every night, it can be a whole day. This is called **RPO**.
+- **How long may it take?** Until everything runs again. This is called **RTO**.
+
+```bash
+kubectl delete namespace piano
+rm orders.sql
+```
+
+## So, yes or no?
+
+| Your situation | Good advice |
+|---|---|
+| You have a cloud, and nobody loves databases | Rent one from the cloud provider |
+| Your own hardware, or many databases | An operator on Kubernetes |
+| Development and tests | A simple StatefulSet, as above |
+| Important data and no operator | Please do not |
+
+## Mistakes people make
+
+**`replicas: 3` and thinking "now it is safe".** Without replication, you have three strangers.
+
+**Using a Deployment with a rolling update.** The new Pod starts while the old one is still running. Two databases on one disk destroy the data. Use a StatefulSet, or at least `strategy: Recreate`.
+
+**Keeping the password in the YAML file.** It belongs in a Secret, and the Secret does not belong in Git.
+
+**A memory limit that is too tight.** For a database, `OOMKilled` means a crash with open books. Give it room, and make request and limit equal.
+
+<KeyPoints>
+
+- Kubernetes brings the Pod back with its name and its disk.
+- Copying data, choosing a leader and backups are not its job.
+- For that you need an operator or a cloud service.
+- A backup counts only if you have restored it.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA">
+
+Know what an operator is: a controller plus its own object types that puts the knowledge of an expert into software. More about it comes in Advanced.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You scale the example to three replicas. What do you get?</summary>
+
+Three separate databases, each with its own empty disk. Only `db-0` has your orders. Nothing is copied.
+
+</details>
+
+<details>
+
+<summary>Somebody deletes a table by accident. Does the persistent volume help?</summary>
+
+No. The disk keeps exactly what the database wrote, and that includes the deletion. Only a backup from before helps.
+
+</details>
+
+Practise in the [storage deep dive lab](/labs/m26/). Next: StatefulSets in detail, and other ways to run work.

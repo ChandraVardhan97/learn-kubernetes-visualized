@@ -2,18 +2,18 @@
 {
   "lessonId": "m13-l03",
   "title": "Release configuration and safe delivery",
-  "description": "Define what to verify before promoting a release and what a Deployment rollback can restore.",
+  "description": "Know exactly what you are releasing, check it at every step, and be able to go back.",
   "level": "intermediate",
   "module": "m13",
   "order": 3,
-  "minutes": 18,
+  "minutes": 11,
   "prerequisites": [
     "m13-l02"
   ],
   "objectives": [
-    "Record the image, configuration, and manifest inputs needed to reproduce a release.",
-    "Check a readiness-gated rollout and measure the behavior callers actually need.",
-    "Evaluate whether the previous version can still use the current data and configuration."
+    "List everything that belongs to a release, not only the image.",
+    "Set up a Deployment that stops a bad version by itself.",
+    "Decide when going back is safe and when it is not."
   ],
   "concepts": [
     {
@@ -61,77 +61,196 @@
     }
   ],
   "lab": "m13",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-release-is-more-than-a-changed-image" aria-hidden="true" />Record what makes up a release
+## <span id="mental-model-a-release-is-more-than-a-changed-image" aria-hidden="true" />"But it worked in the test"
 
-A new API image starts and returns HTTP 200 on `/ready`, but checkout still fails because the image expects a configuration key that staging used and production lacks. A release includes the image, rendered workload, configuration, and external dependencies. Record the versions and references together. An image digest identifies the exact image contents, while a floating tag can refer to different contents later.
+The new version runs perfectly in the test cluster. You release it. The Pods become ready, everything is green, and nobody can pay any more.
 
-A Deployment revision is created when its Pod template changes. Updating an independently referenced ConfigMap does not change that template by itself. A ConfigMap mounted as a normal volume may refresh eventually, but the app must use the refreshed value. Environment variables from it are available at process startup. If your release requires a restart, a versioned config reference or another deliberate Pod template change can trigger it. Inspect the scene to see which inputs belong to a release.
+The reason: the new version needs a setting that somebody added in the test cluster by hand. Nobody wrote it down. The image was the same in both places. The *release* was not.
+
+<RealLife title="the new menu">
+
+A new dish is more than a new recipe. You need the ingredients, the pan, a line on the menu, and waiters who know what is in it. If only the recipe arrives in the branch in Oslo, the first guest who orders it will be disappointed.
+
+</RealLife>
+
+A release is made of:
+
+- the **image**, named exactly
+- the **YAML**: probes, resources, number of copies
+- the **settings**: ConfigMaps and Secrets
+- the **things outside**: the shape of the database, other services
+
+Write all of them down together, in Git. Then you can answer the most important question on a bad evening: "What has changed?"
 
 <Scene id="m13-l03-release-inputs" />
 
-## <span id="walkthrough-trade-surge-capacity-against-unavailable-replicas" aria-hidden="true" />Set the rollout budget and readiness check
+### Name the image exactly
 
-The example fragments apply to an existing Deployment and container. The rollout allows one extra Pod and aims to avoid reducing availability due to the update. New Pods have to remain ready for ten seconds before being counted as available. The readiness check must actually exist on port 8080. Give it a meaningful condition for receiving requests, and make sure capacity and quota can accommodate the extra Pod.
-
-```yaml
-# Deployment spec fragment.
-replicas: 3
-minReadySeconds: 10
-progressDeadlineSeconds: 300
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
-```
+A tag like `shop:latest` is a label on a drawer. Someone can put something else into the drawer tomorrow. Even `shop:1.4` can be pushed again with other contents. A **digest** is the fingerprint of the contents and can never mean something else:
 
 ```yaml
-# Container probe fragment; the application must implement /ready.
-readinessProbe:
-  httpGet:
-    path: /ready
-    port: 8080
-  initialDelaySeconds: 2
-  periodSeconds: 5
+image: registry.example.com/shop@sha256:9b2c...
 ```
 
-## <span id="practice-promote-only-the-behavior-you-actually-checked" aria-hidden="true" />Verify a release before promoting it
+For real releases, use at least a tag that nobody reuses. The digest is the safest.
 
-Reproduce the intended change with the same rendering inputs you plan to promote. Inspect the diff, watch the rollout, and compare the Service’s ready endpoints with the expected replica count. Run a user-level check for the operation you care about, such as one checkout or report read. Compare error rate and latency with a known baseline if your lab has instrumentation. The scene shows how passing one gate leaves the next verification to do.
+### Changed settings do not start a release
+
+This surprises people again and again. If you change a ConfigMap, the Deployment does nothing. Its Pod template is still the same. The old Pods continue with the old settings, and a Pod that is replaced by chance next week gets the new ones. Now you have a mixture.
+
+So give every new set of settings a new name, as Kustomize does, or run `kubectl rollout restart` on purpose.
+
+## <span id="walkthrough-trade-surge-capacity-against-unavailable-replicas" aria-hidden="true" />A Deployment that stops by itself
+
+A rolling update replaces the Pods step by step. You know that already. With a few lines, it also becomes careful:
+
+```yaml
+spec:
+  replicas: 3
+  minReadySeconds: 10 # Stay healthy for ten seconds before you count.
+  progressDeadlineSeconds: 120 # Report a problem if nothing moves for two minutes.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1 # One extra Pod is allowed.
+      maxUnavailable: 0 # But never fewer than three good ones.
+```
+
+And, most important of all, a readiness probe that means something. It is the gatekeeper. If the new version never becomes ready, the update stops there, and the old Pods keep working.
+
+## <span id="practice-promote-only-the-behavior-you-actually-checked" aria-hidden="true" />Try it: a release that goes wrong
+
+Save this as `careful.yaml`:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: careful
+spec:
+  replicas: 3
+  minReadySeconds: 5
+  progressDeadlineSeconds: 30
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: { app: careful }
+  template:
+    metadata:
+      labels: { app: careful }
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27.4
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 2
+```
+
+```bash
+kubectl apply -f careful.yaml
+kubectl rollout status deployment/careful --timeout=120s
+```
+
+Now release a version with a mistake: the probe asks for a page that does not exist. The same would happen with a new app version that does not work.
+
+```bash
+sed 's#path: /,#path: /ready,#' careful.yaml > careful-v2.yaml
+kubectl diff -f careful-v2.yaml
+kubectl apply -f careful-v2.yaml
+kubectl rollout status deployment/careful --timeout=60s
+kubectl get deployment,replicaset,pods -l app=careful
+```
+
+After half a minute, you read `exceeded its progress deadline`. Look at the Pods: three old ones are working, and one new one is not ready. Not a single visitor has noticed anything.
+
+Note what Kubernetes did *not* do. It stopped, but it did not go back. That is your decision:
+
+```bash
+kubectl rollout history deployment/careful
+kubectl rollout undo deployment/careful
+kubectl rollout status deployment/careful --timeout=60s
+kubectl delete deployment careful
+```
+
+## Green is not the same as good
+
+"All Pods are ready" is the first gate, not the last. After it, check what matters to your users:
+
+1. Are all the new Pods ready, and are they in the EndpointSlice?
+2. Does one real thing work from start to end, such as one test payment?
+3. Compare errors and speed with the time before. Still the same after ten minutes?
 
 <Scene id="m13-l03-delivery-gates" />
 
-```bash
-kubectl diff -k overlays/training
-kubectl apply -k overlays/training
-kubectl rollout status deployment/api -n learning --timeout=300s
-kubectl get deployment,replicaset,pod -n learning -l app=api
-kubectl get endpointslices -n learning \
-  -l kubernetes.io/service-name=api
-kubectl rollout history deployment/api -n learning
-# Only after choosing a compatible recovery action:
-# kubectl rollout undo deployment/api -n learning --to-revision=REVISION
-```
+If a machine asks these questions after every change, you have the beginning of **continuous delivery**. If a new version is first shown to one visitor in ten, that is called a **canary release**. You tried it in the first module of this level.
 
-Use the [application delivery lab](/labs/m13/) to promote a small change and document the evidence. The local overlay is intended for training. Adapt the probe fragment to a server that implements it before applying that fragment.
+## <span id="pitfalls-rollback-has-a-data-and-configuration-compatibility-boundary" aria-hidden="true" />When you cannot go back
 
-## <span id="pitfalls-rollback-has-a-data-and-configuration-compatibility-boundary" aria-hidden="true" />Check old code against new data and settings
+`kubectl rollout undo` brings back the old *Pod template*. It does not bring back:
 
-Before choosing rollback, ask whether the previous image can run with the current configuration and data format. Restoring an old Pod template cannot reverse a schema migration or restore replaced credentials. For a database column removal, plan a transition that allows both versions to run during the rollout, and keep a separate data recovery procedure.
+- a ConfigMap that you changed
+- a password that you replaced
+- **the database**, if the new version has changed its shape
+
+<RealLife title="the wall is gone">
+
+You can put the old furniture back into the dining room. But if the builders have already pulled down a wall, the old plan no longer fits the room.
+
+</RealLife>
+
+So make changes to a database in two steps that go well with both versions. First *add* the new column, and release the app that uses it. Remove the old column only when nobody will go back to the old version any more. This is known as **expand and contract**.
+
+## Mistakes people make
+
+**Changing things by hand in the test cluster.** Then you are testing something that does not exist anywhere else. All changes go through the files.
+
+**Building the image again for the real cluster.** It is no longer the one that you tested. Take the same image from one place to the next.
+
+**A readiness probe that always says yes.** Then the gatekeeper is asleep, and a broken version gets through.
+
+**Releasing on Friday at five.** Technically possible.
+
+<KeyPoints>
+
+- A release is the image, the YAML, the settings and the database together.
+- A good readiness probe and `maxUnavailable: 0` stop a bad version.
+- Kubernetes stops, but it does not go back by itself.
+- Undo does not bring back settings or data.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Know `kubectl set image`, `kubectl rollout status`, `history`, `undo` and `undo --to-revision=2`. A task may also ask you to set `maxSurge` and `maxUnavailable`. They can be numbers or percentages.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Deployment finished its rollout, but the checkout smoke test fails. What does the rollout status tell you and what do you still need to investigate?</summary>
+<summary>An update is stuck. Three old Pods work, one new Pod is not ready. Do you have to act immediately?</summary>
 
-The controller reports that the new Pods met its rollout conditions. Investigate the application paths, dependencies, and configuration that the readiness check did not exercise. Use that evidence to choose a fix or a compatible rollback.
+No. Your users are still served by the old version. You have time to read the logs of the new Pod. Then correct the release or undo it.
 
 </details>
+
+<details>
+
+<summary>You changed only a ConfigMap and ran kubectl apply. Which Pods use the new value?</summary>
+
+At first none of those that read it at the start. Every Pod that is created later does. Restart the Deployment, so that all of them have the same settings.
+
+</details>
+
+Practise in the [application delivery lab](/labs/m13/). Next, a step back: Kubernetes is one tool in a much larger world.

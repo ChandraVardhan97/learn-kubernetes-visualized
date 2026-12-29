@@ -2,18 +2,18 @@
 {
   "lessonId": "m10-l01",
   "title": "StatefulSets and stable identity",
-  "description": "Give each replica a stable name and its own claim, then see what a replacement Pod inherits.",
+  "description": "Run apps whose copies are not interchangeable, such as databases. Each one keeps its name and its own disk.",
   "level": "intermediate",
   "module": "m10",
   "order": 1,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
-    "m09-l03"
+    "m26-l03"
   ],
   "objectives": [
-    "Explain which parts of ledger-1’s identity persist when the Pod is replaced.",
-    "Connect the headless Service, per-Pod DNS record, and generated storage claim.",
-    "Predict the order of creation and rollout under the default StatefulSet policy."
+    "Explain when a Deployment is not enough.",
+    "Predict the names of the Pods and claims that a StatefulSet makes.",
+    "Replace one member and prove that it got its old disk back."
   ],
   "concepts": [
     {
@@ -48,26 +48,42 @@
     }
   ],
   "lab": "m10",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-stable-logical-identities-over-disposable-processes" aria-hidden="true" />Which parts of a replica’s identity stay stable
+## <span id="mental-model-stable-logical-identities-over-disposable-processes" aria-hidden="true" />When copies are not all the same
 
-Imagine an application with three ledger members. Each writes to its own disk and needs to find two specific peers. If the second member restarts, it needs its previous data and the other members need a familiar address to reconnect. A **StatefulSet** manages Pods with stable ordinal identities. An **ordinal** is the numbered slot in the set. Here the slots are `ledger-0`, `ledger-1`, and `ledger-2`. They share a Pod template, but each slot can represent a distinct application member.
+For a website, all copies are equal. If one goes, any other will do. That is what a Deployment is made for.
 
-When Kubernetes replaces `ledger-1`, the new Pod gets the same name and can use the same claim. It receives a new UID, runs a new process, and can receive a new IP address. In the identity scene, follow the name through the replacement and spot which state changes. Software using that name still needs to reconnect and recover its own state.
+Now think of a database with three members. The first one accepts new data. The other two copy from it. Each has its own disk. They know each other by name. Here you cannot just swap one for another. If member two disappears, you need *member two* back, with its name and its own disk.
+
+<RealLife title="waiters and tellers">
+
+The waiters at the Mango Tree are interchangeable. Any of them can bring your soup. If one goes home, another takes over.
+
+The three accountants are not. Asha keeps the books for food, Ben for wages, Chen for rent. Each has their own locked drawer. When Ben is ill, the replacement sits at **Ben's desk**, answers **Ben's phone** and opens **Ben's drawer**. A new person, but the same seat.
+
+Waiters are a Deployment. The accountants are a **StatefulSet**.
+
+</RealLife>
+
+A StatefulSet gives each Pod three things that a Deployment does not:
+
+- **A fixed name with a number.** `ledger-0`, `ledger-1`, `ledger-2`. The number is called the **ordinal**.
+- **A fixed address** in the cluster's DNS, so that others can find exactly this one.
+- **Its own disk**, which comes back to it after a restart.
+
+What does *not* stay: the Pod itself, and its IP address. It is a new person at the old desk.
 
 <Scene id="m10-l01-identity" />
 
-## <span id="walkthrough-identity-and-data-travel-together" aria-hidden="true" />Give each member a name and a claim
+## <span id="walkthrough-identity-and-data-travel-together" aria-hidden="true" />Write one
 
-A **headless Service** has `clusterIP: None`. With a selector matching the StatefulSet’s Pods, it can publish addresses for the members instead of giving callers one virtual IP. In the same namespace, a client can use a per-Pod name such as `ledger-1.ledger`. A fully qualified example is `ledger-1.ledger.default.svc.cluster.local`, assuming the default namespace and cluster domain. By default, readiness affects which addresses are published. A workload that needs to discover peers during startup can use `publishNotReadyAddresses` deliberately. Clients then need to handle peers that answer DNS but are still initializing. A cached failed lookup can also delay discovery shortly after creation.
-
-Save both objects below as `ledger.yaml`. The StatefulSet refers to its headless Service through `serviceName: ledger` and uses the cluster’s default StorageClass. The claim template named `data` creates one PVC per ordinal, including `data-ledger-1`. The writer records its hostname in the mounted volume each time it starts. This example uses the Service for stable naming and the writer for storage verification.
+Save this as `ledger.yaml`. There are two new things in it.
 
 ```yaml
 apiVersion: v1
@@ -75,22 +91,23 @@ kind: Service
 metadata:
   name: ledger
 spec:
-  clusterIP: None
-  selector: {app: ledger}
+  clusterIP: None # New: a headless Service.
+  selector: { app: ledger }
 ---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: ledger
 spec:
-  serviceName: ledger        # Matching headless Service must exist.
+  serviceName: ledger
   replicas: 3
   selector:
-    matchLabels: {app: ledger}
+    matchLabels: { app: ledger }
   template:
     metadata:
-      labels: {app: ledger}
+      labels: { app: ledger }
     spec:
+      terminationGracePeriodSeconds: 1
       containers:
         - name: writer
           image: busybox:1.37.0
@@ -98,7 +115,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-  volumeClaimTemplates:
+  volumeClaimTemplates: # New: one claim for each member.
     - metadata:
         name: data
       spec:
@@ -108,62 +125,103 @@ spec:
             storage: 1Gi
 ```
 
-Open **Inspect the storage handoff** to follow the replacement of ordinal 1. Compare the Pod UID, the PVC, and the file across the two lifetimes.
+**The headless Service.** A normal Service hides its Pods behind one number and picks one for you. Here you want to reach a certain one. With `clusterIP: None`, there is no shared number. Instead, DNS gives each member its own name: `ledger-1.ledger`. Think of a phone book instead of a switchboard.
+
+**The claim template.** In the last module you wrote one claim. Here you write a *pattern* for claims, and the StatefulSet makes one per member: `data-ledger-0`, `data-ledger-1`, `data-ledger-2`.
 
 <Scene id="m10-l01-claims" />
 
-## <span id="practice-replace-one-member-and-inspect-continuity" aria-hidden="true" />Replace one ledger member and verify its disk
-
-Run this on the [disposable kind workbench](/labs/#setup) with a working default StorageClass and a fresh `ledger-trace` namespace. The checks verify that the Pod UID changes, the same PVC uses the same PV, and the replacement appends a line to the same file.
-
-The [StatefulSet lab](/labs/m10/) compares the StatefulSet’s stable name with a DaemonSet’s node coverage and a Job’s completion.
+## <span id="practice-replace-one-member-and-inspect-continuity" aria-hidden="true" />Replace one member
 
 ```bash
-(
-  set -euo pipefail
-  k() { kubectl --context kind-kv-lab -n ledger-trace "$@"; }
-  kubectl --context kind-kv-lab create namespace ledger-trace
-  k apply -f ledger.yaml
-  k rollout status statefulset/ledger --timeout=180s
-
-  old_pod_uid=$(k get pod ledger-1 -o jsonpath='{.metadata.uid}')
-  old_claim_uid=$(k get pvc data-ledger-1 -o jsonpath='{.metadata.uid}')
-  volume=$(k get pvc data-ledger-1 -o jsonpath='{.spec.volumeName}')
-  old_line_count=$(k exec ledger-1 -- sh -c 'wc -l < /data/starts')
-  printf 'Original Pod UID: %s\nPVC UID: %s\nPV: %s\n' "$old_pod_uid" "$old_claim_uid" "$volume"
-  k exec ledger-1 -- cat /data/starts
-
-  k delete pod ledger-1 --wait=true
-  k wait --for=create pod/ledger-1 --timeout=120s
-  k wait --for=condition=Ready pod/ledger-1 --timeout=180s
-  new_pod_uid=$(k get pod ledger-1 -o jsonpath='{.metadata.uid}')
-  test "$new_pod_uid" != "$old_pod_uid"
-  test "$(k get pvc data-ledger-1 -o jsonpath='{.metadata.uid}')" = "$old_claim_uid"
-  test "$(k get pvc data-ledger-1 -o jsonpath='{.spec.volumeName}')" = "$volume"
-  test "$(k exec ledger-1 -- sh -c 'wc -l < /data/starts')" -gt "$old_line_count"
-  printf 'Replacement Pod UID: %s\n' "$new_pod_uid"
-  k exec ledger-1 -- cat /data/starts
-)
+kubectl create namespace ledger-demo
+kubectl apply -n ledger-demo -f ledger.yaml
+kubectl rollout status statefulset/ledger -n ledger-demo --timeout=180s
+kubectl get pods,pvc -n ledger-demo
 ```
 
-Remove the namespace you created for this exercise when you finish.
+If you are quick, you see the members start one after the other: 0, then 1, then 2. Now look at member 1, and send it home:
 
 ```bash
-kubectl --context kind-kv-lab delete namespace ledger-trace
+kubectl get pod ledger-1 -n ledger-demo -o jsonpath='{.metadata.uid}{"\n"}'
+kubectl exec -n ledger-demo ledger-1 -- cat /data/starts
+kubectl delete pod ledger-1 -n ledger-demo
+kubectl wait --for=create pod/ledger-1 -n ledger-demo --timeout=60s
+kubectl wait --for=condition=Ready pod/ledger-1 -n ledger-demo --timeout=120s
+kubectl get pod ledger-1 -n ledger-demo -o jsonpath='{.metadata.uid}{"\n"}'
+kubectl exec -n ledger-demo ledger-1 -- cat /data/starts
 ```
 
-## <span id="pitfalls-controller-ordering-is-not-a-database-protocol" aria-hidden="true" />Understand rollout order and application recovery
+The long number, the UID, is different: this is a new Pod. The name is the same. And the file now has *two* lines: the old one was still there. The new person opened the old drawer.
 
-With the default `OrderedReady` management policy, the controller creates from lowest ordinal upward and scales down in reverse order. The default rolling update works from highest ordinal downward and waits for each updated Pod to become ready before proceeding. In this example, a broken update can stall at `ledger-2`. Check its Pod and events first. If reverting the template leaves a failed update stuck, the supported recovery can require deleting the affected Pod after the revert so it is recreated.
+You can also call one member by name:
 
-The application remains responsible for copying records to peers, deciding which member accepts writes, and recovering from data loss. The sample writer simply appends a line to its own volume.
+```bash
+kubectl exec -n ledger-demo ledger-0 -- nslookup ledger-1.ledger.ledger-demo.svc.cluster.local
+```
+
+Open **Inspect the storage handoff** below the second drawing to see the same story step by step.
+
+Now delete the StatefulSet and look at the claims:
+
+```bash
+kubectl delete statefulset ledger -n ledger-demo
+kubectl get pvc -n ledger-demo
+```
+
+They are still there. That is on purpose. Kubernetes would rather leave a disk behind than delete your data by accident. Remove them yourself when you are sure. Here, everything goes with the namespace:
+
+```bash
+kubectl delete namespace ledger-demo
+```
+
+## <span id="pitfalls-controller-ordering-is-not-a-database-protocol" aria-hidden="true" />What it does not do for you
+
+A StatefulSet gives your members names, disks and an order. It starts them from 0 upwards and stops them from the last one down. An update goes from the highest number to the lowest, one at a time.
+
+It does **not** know anything about databases. It does not copy data between members. It does not decide who the leader is. It does not make backups. That is the job of the database itself, or of an **operator**, a helper program that knows this one database well. You will meet operators in Advanced.
+
+## Mistakes people make
+
+**Using a StatefulSet for everything that has a disk.** If your app has one copy and one disk, a Deployment with a claim is often fine. You need a StatefulSet if several copies are *different* from each other.
+
+**Expecting that three members share their data.** Each has its own disk. Without help from the database, they know nothing of each other.
+
+**Forgetting the claims.** After you scale down or delete, the disks stay, and in a cloud you keep paying for them.
+
+**An update that is stuck.** If `ledger-2` does not become ready, the update stops there. After you have corrected the file, you may have to delete the broken Pod by hand, so that it is made again.
+
+<KeyPoints>
+
+- A StatefulSet is for copies that are not interchangeable.
+- Each member keeps its name, its DNS address and its disk.
+- A headless Service is a phone book, not a switchboard.
+- The disks stay when the StatefulSet is deleted.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+There is no `kubectl create statefulset`. Create a Deployment with `--dry-run=client -o yaml`, change the `kind`, remove `strategy`, and add `serviceName` and the claim template.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>ledger-1 comes back with the same name. How can you tell it used the old disk and that Kubernetes created a new Pod?</summary>
+<summary>ledger-1 is deleted and comes back. Which of these stay the same: name, IP address, UID, disk?</summary>
 
-Confirm it references `data-ledger-1` and can read the original file. Compare Pod UIDs before and after deletion. The claim and file demonstrate storage continuity, while the UID identifies a new object lifetime.
+The name and the disk. The UID is always new, and the IP address may change. That is why others should call it by name.
 
 </details>
+
+<details>
+
+<summary>Why not call a database through a normal Service with one address?</summary>
+
+A normal Service picks any member. But only one of them may accept new data. You need a way to reach exactly that one.
+
+</details>
+
+Practise in the [workload controllers lab](/labs/m10/). Next: work that has to run on every node, and work that has an end.

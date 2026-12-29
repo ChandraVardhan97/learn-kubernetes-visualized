@@ -2,18 +2,18 @@
 {
   "lessonId": "m11-l03",
   "title": "Protecting Secrets and tenant boundaries",
-  "description": "Follow a credential from its Kubernetes Secret to the application, then reason about who can read it.",
+  "description": "Follow a password on its way through the cluster, and see what really separates teams.",
   "level": "intermediate",
   "module": "m11",
   "order": 3,
-  "minutes": 18,
+  "minutes": 10,
   "prerequisites": [
     "m11-l02"
   ],
   "objectives": [
-    "Distinguish Base64 encoding, encryption at rest, and access control.",
-    "Deliver a Secret as a read-only file and verify presence without logging its contents.",
-    "Identify the controls needed when multiple teams share a cluster."
+    "Name the places where a Secret can leak.",
+    "Hand a password to an app as a file and change it later.",
+    "Explain why a namespace alone does not separate teams."
   ],
   "concepts": [
     {
@@ -52,72 +52,165 @@
     }
   ],
   "lab": "m11",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-secret-is-sensitive-api-data-not-an-automatic-vault" aria-hidden="true" />Where a credential travels
+## <span id="mental-model-a-secret-is-sensitive-api-data-not-an-automatic-vault" aria-hidden="true" />The journey of a password
 
-A frontend needs a database password. Putting it directly in a Deployment would copy the value into every manifest and every place the manifest is reviewed. A Kubernetes **Secret** gives the credential its own API object. The workload can refer to the object by name. In a typical manifest, values in `data` use Base64 so binary values can be represented as text. Anyone who can read that field can decode it. Encryption at rest is configured separately at the API server or through the managed cluster service.
+In Foundations you learned that a Secret is a sealed envelope that anyone can open. The text inside only *looks* secret. It is written in Base64, which is a different way of writing, not a lock.
 
-Follow the password in the scene. An authorized client or deployment process writes the Secret. Kubernetes stores it as API data. A Pod specification requests it as a volume, and the kubelet writes the selected content into a mount. Every boundary has its own access checks, and every process with access to the mounted file can read it.
+So where is the protection? It is in the rules around the envelope. To see them, follow one password from start to end.
+
+<RealLife title="the envelope with the safe code">
+
+Maya writes the code of the safe on a paper and puts it in an envelope. A messenger carries it to the office. The office keeps it in a drawer. In the morning, the shift leader gets it, and it lies on the desk in the kitchen.
+
+Where could somebody read it? At the messenger's, in the drawer and on the desk. Locking only one of these places does not help.
+
+</RealLife>
+
+| Where it is | Who could read it | What helps |
+|---|---|---|
+| In a YAML file on your laptop or in Git | everybody with access to the files, forever | never put it there |
+| In etcd, the memory of the cluster | anybody who gets hold of the disk or a backup | **encryption at rest** |
+| Through the API | everybody who may `get` Secrets | tight RBAC |
+| In the Pod | the app, and anyone who can open a shell in it | fewer rights, small images |
+| In logs | everybody who reads logs | never print it |
+
+**Encryption at rest** means that the API server encrypts Secrets before it stores them. In a cluster that you build yourself, you must switch it on. Cloud providers often do it for you, but check. You will set it up in Advanced.
 
 <Scene id="m11-l03-secret-path" />
 
-## <span id="walkthrough-minimize-every-place-credentials-can-appear" aria-hidden="true" />Mount a Secret and plan its rotation
+## <span id="walkthrough-minimize-every-place-credentials-can-appear" aria-hidden="true" />Hand it over as a file
 
-The snippet goes inside a Pod spec. In the same namespace, create `application-login` with a dummy `password` key. The mount exposes that key as `/credentials/password` and is read-only inside the container. Check that the file’s mode and ownership allow the actual process identity to read it. `automountServiceAccountToken: false` avoids automatically mounting an API token in a workload that uses no API calls.
+You can give a Secret to an app as an environment variable or as a file. The file is usually better. Environment variables show up in more places: in crash reports, in child processes, in a careless `env`. And a file can be updated while the app runs.
+
+Save this as `secret-app.yaml`:
 
 ```yaml
-# Fragment: spec of a workload that does not need Kubernetes API access.
-automountServiceAccountToken: false
-containers:
-  - name: application
-    image: busybox:1.36
-    command: ["sh", "-c", "test -r /credentials/password; sleep 3600"]
-    volumeMounts:
-      - name: credential
-        mountPath: /credentials
-        readOnly: true
-volumes:
-  - name: credential
-    secret:
-      secretName: application-login
-      defaultMode: 0400   # Ensure the configured process UID can read it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: secret-app
+spec:
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false # It never calls the API server.
+  securityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sh", "-c", "sleep 3600"]
+      volumeMounts:
+        - name: login
+          mountPath: /credentials
+          readOnly: true
+  volumes:
+    - name: login
+      secret:
+        secretName: app-login
+        defaultMode: 0440 # Only the owner and the group may read it.
 ```
 
-If a Secret volume is mounted normally, kubelet updates its files eventually when the Secret changes. The application still needs to reload or reread them. Secret environment variables are set at container startup and changing the source does not change a running process’s environment. A mount using `subPath` does not receive automatic Secret volume updates.
+## <span id="practice-verify-access-presence-and-reload-without-revealing-data" aria-hidden="true" />Try it
 
-## <span id="practice-verify-access-presence-and-reload-without-revealing-data" aria-hidden="true" />Verify access without revealing the password
-
-In a lab namespace, check whether your identity is allowed to read Secrets. Check file readability with the example command so its actual value never appears in console output. If you exercise rotation, use a dummy credential and verify that the app behaves correctly with the new one. A readable file proves the mount worked. A successful login with the new credential proves the app picked it up.
+You can check nearly everything without ever printing the password:
 
 ```bash
-kubectl get secret application-login
-kubectl describe secret application-login
-# Describe lists keys and sizes, not decoded credential contents.
-kubectl auth can-i get secrets -n learning
-kubectl exec application -- sh -c 'test -r /credentials/password && echo readable'
-kubectl get pod application -o yaml
+kubectl create secret generic app-login --from-literal=password=practice-only
+kubectl apply -f secret-app.yaml
+kubectl wait --for=condition=Ready pod/secret-app --timeout=120s
+kubectl describe secret app-login
+kubectl exec secret-app -- sh -c 'test -r /credentials/password && echo readable'
+kubectl exec secret-app -- sha256sum /credentials/password
 ```
 
-Practice with dummy data in the [security lab](/labs/m11/). Try the tenant scene to see which layer controls each path.
+`describe` shows only the size. The last command prints a fingerprint, so you can see later whether the file has changed. Now change the password, which is called **rotation**:
+
+```bash
+kubectl create secret generic app-login --from-literal=password=new-practice \
+  --dry-run=client -o yaml | kubectl apply -f -
+sleep 90
+kubectl exec secret-app -- sha256sum /credentials/password
+kubectl delete pod secret-app
+kubectl delete secret app-login
+```
+
+The fingerprint is different. The file changed without a restart. It takes a minute or so. But a new file is only half of it. The app must also *read* it again. Many apps read their password once, at the start, and never look back.
+
+Three things to remember about updates:
+
+- Files are updated by themselves, after a short while.
+- Environment variables are never updated. The Pod has to be replaced.
+- Files mounted with `subPath` are never updated either.
+
+## Sharing a cluster
+
+Now several teams use one cluster. Each has its own namespace. Are they separated?
+
+Remember the picture from Foundations: a namespace is a room without a lock. By itself, it only sorts things. The lock is made of several parts, and each closes a different door:
 
 <Scene id="m11-l03-tenant-controls" />
 
-## <span id="pitfalls-shared-cluster-trust-is-a-design-decision" aria-hidden="true" />Protect the rest of the tenant boundary
+| Door | Lock |
+|---|---|
+| Team A changes the objects of team B | RBAC |
+| Team A's app calls team B's database | NetworkPolicy |
+| Team A uses up all the memory | ResourceQuota |
+| Team A starts a Pod that takes over the node | Pod Security |
 
-A namespace scopes many resources. Its boundary also depends on who may create workloads, which API permissions they hold, and which connections and runtime settings are allowed. A user who can create arbitrary Pods in a namespace can potentially mount Secrets there. Use scoped RBAC, admission rules, and enforced network policies together. For tenants requiring a stronger trust boundary, dedicated nodes or clusters may be appropriate.
+If one is missing, that door is open, no matter how good the others are.
+
+And if the teams do not trust each other at all, for example because they are customers of yours? Then even all four may not be enough, because everybody still shares the same Linux kernel. Give them separate nodes or separate clusters.
+
+## <span id="pitfalls-shared-cluster-trust-is-a-design-decision" aria-hidden="true" />Mistakes people make
+
+**Committing a Secret to Git "only for now".** Git never forgets. If it happened, the password is burnt. Change it.
+
+**Giving `list` on Secrets instead of `get`.** It sounds harmless, but a list contains the contents of all of them.
+
+**Forgetting who may create Pods.** Anyone who may create Pods in a namespace can mount every Secret in it. A tight rule on Secrets alone does not help.
+
+**Rotating the file but not checking the app.** Before you switch off the old password, prove that the app can log in with the new one.
+
+Many companies keep passwords outside the cluster, in a vault, and let a tool such as the **External Secrets Operator** bring them in. That solves the Git problem. The Secret in the cluster still needs all the rules above.
+
+<KeyPoints>
+
+- Base64 is writing, not encryption.
+- Protect every stop on the way: files, etcd, API, Pod, logs.
+- Files are updated, but the app has to read them again.
+- A namespace becomes a boundary only with RBAC, network policies, quotas and Pod Security together.
+
+</KeyPoints>
+
+<ExamTip for="CKAD, CKS">
+
+`kubectl create secret generic NAME --from-literal=key=value` is the fast way. To read a value: `kubectl get secret NAME -o jsonpath='{.data.password}' | base64 -d`. For the CKS, you must be able to switch on encryption at rest.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>You rotated a Secret mounted as a file, but the app still tries the old database password. What would you verify?</summary>
+<summary>A developer may not read Secrets, but may create Pods. Is the database password safe from them?</summary>
 
-Verify whether the file was refreshed and how the app reloads it. An ordinary volume may update after a delay, while a `subPath` mount stays unchanged. An app that reads once at startup needs a supported reload or a controlled restart.
+No. They can start a Pod that mounts the Secret, and read the file inside it.
 
 </details>
+
+<details>
+
+<summary>You changed a Secret an hour ago, and the app still uses the old password. It gets it as an environment variable. What do you do?</summary>
+
+Replace the Pods, for example with `kubectl rollout restart`. Environment variables are set once, when the container starts.
+
+</details>
+
+Practise in the [security lab](/labs/m11/). Next: something is broken, and you have to find out what.

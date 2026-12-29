@@ -2,18 +2,18 @@
 {
   "lessonId": "m12-l03",
   "title": "Metrics, logs, and traces",
-  "description": "Connect a latency spike to affected requests using metrics, logs, and traces.",
+  "description": "Use numbers, diaries and travel logs to see what your app is doing, before users complain.",
   "level": "intermediate",
   "module": "m12",
   "order": 3,
-  "minutes": 18,
+  "minutes": 11,
   "prerequisites": [
     "m12-l02"
   ],
   "objectives": [
-    "Choose a metric for a symptom and avoid labels that create a series per request.",
-    "Explain the roles of Prometheus, Grafana, and OpenTelemetry in the example.",
-    "Use a trace ID and a time window to connect related evidence safely."
+    "Choose between metrics, logs and traces for a question.",
+    "Explain how Prometheus collects numbers and how Grafana shows them.",
+    "Follow one number from an app into a query."
   ],
   "concepts": [
     {
@@ -66,64 +66,89 @@
     }
   ],
   "lab": "m12",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-ask-three-related-questions-with-three-different-signals" aria-hidden="true" />Choose the right signal for the symptom
+## <span id="mental-model-ask-three-related-questions-with-three-different-signals" aria-hidden="true" />"It is slow today"
 
-Checkout requests have become slower for the last ten minutes. You want to know how many requests are affected, which operation is slow, and what happened during one of those requests. **Metrics** are numerical measurements over time. They can show higher latency for a particular service. **Logs** are event records. Structured logs include fields you can filter, such as timestamp, route, status, and trace ID. **Traces** follow one request through its operations, represented as spans, so you can see how long checkout spent calling inventory or waiting for a database.
+A user writes: "Paying takes forever." All Pods are green. `kubectl` shows you what *exists*, but not how it *feels* to use it. For that you need to look into the app while it works. This is called **observability**.
 
-One slow example may explain a particular request. Aggregate metrics help establish how widespread the problem is. Try the metrics pipeline scene to see what happens when a scraper cannot reach the app or the app has yet to expose a metric.
+There are three kinds of information, and each answers a different question:
+
+- **Metrics** are numbers over time. *Is* there a problem, and how big is it?
+- **Logs** are lines that the app writes. *What* happened?
+- **Traces** follow one request through all the apps it touches. *Where* did the time go?
+
+<RealLife title="thermometer, diary and parcel tracking">
+
+The **thermometer** in the cold room is a metric. One look tells you that it is getting warmer, and since when. It does not tell you why.
+
+The **shift diary** is a log. "18:40, someone left the door open."
+
+**Parcel tracking** is a trace. The parcel took five days. Four of them it lay in one warehouse. Now you know whom to call.
+
+</RealLife>
+
+In practice you use them one after the other. The metric wakes you up. The trace shows you which part is slow. The log of that part tells you the reason.
+
+## <span id="walkthrough-scrape-useful-measurements-and-label-them-carefully" aria-hidden="true" />Metrics: Prometheus and Grafana
+
+The most common tool for metrics is **Prometheus**. It works in a surprisingly simple way. Your app has a page, usually `/metrics`, with its current numbers in plain text. Every few seconds, Prometheus visits the page and writes the numbers down. This visit is called a **scrape**.
+
+```text
+http_requests_total{service="shop",status="200"} 1027
+http_requests_total{service="shop",status="500"} 3
+```
+
+The words in the braces are **labels**. They let you ask for certain parts: only the errors, or only the shop.
+
+You ask Prometheus questions in its own language, PromQL. Two examples:
+
+```text
+# How many requests per second, over the last five minutes, for each service?
+sum by (service) (rate(http_requests_total[5m]))
+
+# Is the last visit to each app successful? 1 is yes, 0 is no.
+up
+```
+
+**Grafana** draws pictures from the answers. **Alertmanager** sends you a message if a number is too high for too long.
 
 <Scene id="m12-l03-metrics-pipeline" />
 
-Open **Inspect the metric scrape** to follow one sample into Prometheus and compare it with Prometheus’s own `up` metric when the next scrape fails.
+One warning about labels. Every different value makes a new series of numbers that has to be stored. `status` has a handful of values, which is good. A label with the customer number has a million, and Prometheus runs out of memory. Such details belong in the logs.
 
-## <span id="walkthrough-scrape-useful-measurements-and-label-them-carefully" aria-hidden="true" />Collect and label application metrics
+## What should you measure?
 
-**Prometheus** typically scrapes instrumented endpoints on a schedule, stores samples as time series, and supports queries over their values. The example scrapes an application metrics endpoint on port 9090 inside the cluster. Save it as part of a Prometheus configuration only after you have a reachable `api` Service and a metrics endpoint.
+You could measure thousands of things. Start with four, often called the **golden signals**:
+
+1. **Traffic:** how many requests come in?
+2. **Errors:** how many of them fail?
+3. **Latency:** how long do they take? Look at the slowest ones too, not only at the average.
+4. **Saturation:** how full are CPU, memory and disk?
+
+From these you can make a promise, such as "99.9% of the payments work". The measured value is called an **SLI**, and the goal you set yourself an **SLO**. If you promise it to customers in a contract, it is an **SLA**.
+
+## <span id="practice-follow-one-metric" aria-hidden="true" />Try it: follow one number
+
+You will build the smallest possible system: an app with one number, and a Prometheus that visits it. Save the settings as `prometheus.yml`:
 
 ```yaml
-scrape_configs:
-  - job_name: application
-    scrape_interval: 15s
-    static_configs:
-      - targets: ["api.learning.svc.cluster.local:9090"]
-        labels:
-          environment: training
-```
-
-A metric name and its label values identify a series. Using a request ID or email address as a label makes a new series for each value and can become expensive. Label by bounded dimensions such as service and operation, and keep request-specific IDs in logs and traces. The first query shows requests per second by service using a five-minute window if that counter and label exist. The second measures CPU consumption by Pod when a collector exposes the named metric. **Grafana** can plot the results from a configured data source.
-
-```text
-# Example application metric: only works if instrumentation exports it.
-sum by (service) (rate(http_requests_total[5m]))
-# A resource signal, when a suitable collector exports this metric.
-sum by (pod) (rate(container_cpu_usage_seconds_total[5m]))
-```
-
-## <span id="practice-follow-one-metric" aria-hidden="true" />Follow one metric through a real scrape
-
-Source `lab-env.sh` in the [kind lab](/labs/#setup). This exercise serves a fixed counter so the sample value is easy to recognize. Prometheus runs in an isolated namespace and uses the text fallback for this simple HTTP fixture.
-
-```bash
-kubectl --context kind-kv-lab create namespace kv-metrics-trace
-kubectl --context kind-kv-lab -n kv-metrics-trace run app --image=busybox:1.37.0 --restart=Never \
-  --command -- sh -c 'mkdir -p /www; printf "%s\n" "# TYPE app_requests_total counter" "app_requests_total 42" >/www/metrics; exec httpd -f -p 8080 -h /www'
-kubectl --context kind-kv-lab -n kv-metrics-trace expose pod app --port=8080
-kubectl --context kind-kv-lab -n kv-metrics-trace create configmap scrape --from-file=prometheus.yml=/dev/stdin <<'YAML'
 scrape_configs:
   - job_name: app
     scrape_interval: 5s
     fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ["app:8080"]
-YAML
-kubectl --context kind-kv-lab -n kv-metrics-trace apply -f - <<'YAML'
+```
+
+And this as `prometheus-pod.yaml`:
+
+```yaml
 apiVersion: v1
 kind: Pod
 metadata:
@@ -142,60 +167,99 @@ spec:
     - name: config
       configMap:
         name: scrape
-YAML
-kubectl --context kind-kv-lab -n kv-metrics-trace expose pod prometheus --port=9090
-```
-
-Run this query until it returns `42`.
-
-```bash
-kubectl --context kind-kv-lab -n kv-metrics-trace exec app -- \
-  wget -qO- 'http://prometheus:9090/api/v1/query?query=app_requests_total'
-```
-
-Remove the app Service to break the scrape path while leaving the app Pod available as a query client.
-
-```bash
-kubectl --context kind-kv-lab -n kv-metrics-trace delete service app
-```
-
-Run the next query until it returns `0` for `job="app"`.
-
-```bash
-kubectl --context kind-kv-lab -n kv-metrics-trace exec app -- \
-  wget -qO- 'http://prometheus:9090/api/v1/query?query=up'
 ```
 
 ```bash
-kubectl --context kind-kv-lab delete namespace kv-metrics-trace
+kubectl create namespace numbers
+kubectl run app -n numbers --image=busybox:1.37.0 --command -- sh -c \
+  'mkdir -p /www; printf "%s\n" "# TYPE app_requests_total counter" "app_requests_total 42" > /www/metrics; exec httpd -f -p 8080 -h /www'
+kubectl expose pod app -n numbers --port=8080
+kubectl create configmap scrape -n numbers --from-file=prometheus.yml
+kubectl apply -n numbers -f prometheus-pod.yaml
+kubectl expose pod prometheus -n numbers --port=9090
+kubectl wait -n numbers --for=condition=Ready pod/app pod/prometheus --timeout=180s
 ```
 
-## <span id="practice-correlate-one-request-without-collecting-its-payload" aria-hidden="true" />Follow a slow request across services
+First look at the page of the app, then ask Prometheus for the same number:
 
-Find the time range of the checkout spike. Pick a slow request from a trace and follow its spans to the slow dependency. If the app records the trace ID in structured logs, search that ID to find the matching error. **OpenTelemetry** provides instrumentation and context propagation so spans can share a trace across services. An OpenTelemetry Collector can receive, process, and export telemetry to the destination you configure. The second scene shows why carrying trace context across a request matters.
+```bash
+kubectl exec -n numbers app -- wget -qO- http://app:8080/metrics
+sleep 20
+kubectl exec -n numbers app -- wget -qO- 'http://prometheus:9090/api/v1/query?query=app_requests_total'
+```
+
+Both say 42. Now cut the connection, and ask Prometheus about its own visits:
+
+```bash
+kubectl delete service app -n numbers
+sleep 20
+kubectl exec -n numbers app -- wget -qO- 'http://prometheus:9090/api/v1/query?query=up'
+kubectl delete namespace numbers
+```
+
+`up` is 0. The app is fine, but Prometheus cannot reach it. This is an important lesson: **an empty graph does not mean that everything is well**. It may mean that the thermometer is broken. Open **Inspect the metric scrape** below the drawing to see it step by step.
+
+## Logs: more than kubectl logs
+
+`kubectl logs` shows one Pod, and only as long as the Pod exists. With fifty Pods on ten nodes, you want all lines in one place. A small collector runs on every node (a DaemonSet, of course) and sends the lines to a store where you can search. Well-known names are Fluent Bit for collecting, and Loki or Elasticsearch for storing.
+
+Two habits make logs much more useful. Write to the normal output, not into a file in the container. And write each line in a form that a machine can read:
+
+```json
+{"time":"2026-12-30T09:15:02Z","level":"error","route":"/pay","trace_id":"4bf92f35","msg":"bank did not answer"}
+```
+
+## <span id="practice-correlate-one-request-without-collecting-its-payload" aria-hidden="true" />Traces: where did the time go?
+
+A payment touches the shop, the cart, the bank connection and a database. A **trace** collects the time spent at each stop. One stop is called a **span**.
+
+For this to work, all the apps have to pass on the same number with the request, the **trace ID**, just like the number on a parcel. If one app forgets to pass it on, the trace breaks there. If you also write the trace ID into your logs, you can jump from the slow spot straight to the right line.
+
+The common standard for all of this is **OpenTelemetry**. It gives you libraries for your app and a collector that sends the data wherever you want.
 
 <Scene id="m12-l03-request-context" />
 
-```bash
-kubectl top pods -n learning
-kubectl logs deployment/api -n learning --since=10m --tail=100
-kubectl get events -n learning --sort-by=.metadata.creationTimestamp
-# Inspect only the telemetry components actually installed in the lab.
-kubectl get pods -A
-```
+## <span id="pitfalls-telemetry-has-its-own-failure-and-trust-boundaries" aria-hidden="true" />Mistakes people make
 
-Begin with the [debugging and observability lab](/labs/m12/). Use logs and Events on the baseline, and run `kubectl top` only if a resource metrics pipeline is installed. Prometheus and tracing require their own components and app instrumentation.
+**Trusting silence.** Set an alarm for `up == 0` too.
 
-## <span id="pitfalls-telemetry-has-its-own-failure-and-trust-boundaries" aria-hidden="true" />Check whether the telemetry pipeline works
+**An alarm for everything.** After a week, nobody reads them any more. Wake people only when users are affected and somebody can do something.
 
-Missing spans can mean sampling or missing propagation. Missing metric samples can mean a failed scrape. Inspect the telemetry pipeline before treating a blank graph as a healthy system. Keep credentials and personal data out of application output, labels, and trace attributes.
+**Logging passwords or customer data.** Logs are read by many and kept for long.
+
+**Confusing metrics-server with Prometheus.** `metrics-server` only knows the CPU and memory use of this moment, for `kubectl top` and autoscaling. It remembers nothing.
+
+<KeyPoints>
+
+- Metrics: is there a problem? Traces: where? Logs: why?
+- Prometheus visits a page with numbers. Grafana draws them.
+- Start with traffic, errors, latency and saturation.
+- No data is not the same as good data.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+The KCNA asks about these ideas and names: Prometheus, Grafana, OpenTelemetry, SLI and SLO. For the CKA and CKAD, you need `kubectl top pods --sort-by=cpu`, `kubectl top nodes`, and `kubectl logs` with `-c`, `--previous` and `--since`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Error rate doubled after a release. Which signal can help find the failing operation without reading the request payload?</summary>
+<summary>You want to know how many payments failed yesterday between 8 and 9. Metrics, logs or traces?</summary>
 
-Use metrics to locate the affected service and time range. Then find a representative failed trace or structured log entry and inspect operation names, response codes, and trace IDs. Those fields usually narrow the question without capturing the body.
+Metrics. It is a question about "how many" and "when". To find out why one certain payment failed, you would use its trace and its logs.
 
 </details>
+
+<details>
+
+<summary>The error graph has been completely flat at zero since midnight. Good news?</summary>
+
+Perhaps not. Check whether requests are still coming in and whether `up` is 1. If Prometheus gets no numbers, the graph is quiet too.
+
+</details>
+
+Practise in the [debugging lab](/labs/m12/). Next: how to deliver your app to several places without copying YAML.

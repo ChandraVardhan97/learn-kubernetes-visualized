@@ -2,18 +2,18 @@
 {
   "lessonId": "m11-l02",
   "title": "Security contexts and Pod Security",
-  "description": "Run a container with fewer privileges and verify that it can still write where the application needs to.",
+  "description": "Limit what a program can do on its machine, and refuse careless Pods before they start.",
   "level": "intermediate",
   "module": "m11",
   "order": 2,
-  "minutes": 18,
+  "minutes": 9,
   "prerequisites": [
     "m11-l01"
   ],
   "objectives": [
-    "Explain how a security context configures process identity and container privileges.",
-    "Mount a writable directory for a process while keeping the root filesystem read-only.",
-    "Use Pod Security Admission to check a manifest before a Pod starts."
+    "Run a container as a normal user, with no special powers.",
+    "Give a locked-down app the one folder it may write to.",
+    "Make a namespace refuse Pods that are not safe."
   ],
   "concepts": [
     {
@@ -56,43 +56,65 @@
     }
   ],
   "lab": "m11",
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-30",
   "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-authorization-to-create-a-pod-is-only-the-first-boundary" aria-hidden="true" />Choose what the application process can do
+## <span id="mental-model-authorization-to-create-a-pod-is-only-the-first-boundary" aria-hidden="true" />Root in a box is still root
 
-A report worker needs to write a status file to `/work`. It has no reason to alter system files or gain root privileges. A **security context** lets you set the Linux identity and privileges under which a Pod or container runs. The Pod can set defaults such as a user and group ID. Container-level settings govern details such as Linux capabilities and privilege escalation.
+A container feels like a separate machine. It is not. It is a process on the node, with some walls around it. You learned that in Foundations.
 
-The example runs as user and group 1000. It drops all Linux capabilities, which are individual privileges processes can otherwise hold. `allowPrivilegeEscalation: false` prevents the process from gaining more privileges through operations such as running a set-user-ID program. The runtime default `seccompProfile` limits available system calls. Toggle the settings in the scene and watch which parts of the process boundary they change.
+Many images run their program as **root**, the all-powerful user of Linux. Usually the walls hold. But if someone finds a hole, they stand on the node as root, and then everything on that node is theirs.
+
+So follow a simple rule: **give a program only what it needs**. Then a break-in is annoying, but not a disaster.
+
+<RealLife title="the cook does not need the master key">
+
+A cook needs a knife, a stove and a place to put the plates. A cook does not need the key to the safe, the fuse box and the front door.
+
+Nobody thinks the cook is a thief. But keys get stolen, and then it is good if the stolen key opens only the pantry.
+
+</RealLife>
+
+A **security context** is the list of what the program gets. These settings fit nearly every app:
+
+| Setting | In plain words |
+|---|---|
+| `runAsNonRoot: true` | Refuse to start if the program would run as root |
+| `runAsUser: 1000` | Run as this normal user |
+| `allowPrivilegeEscalation: false` | It may not gain more power later |
+| `capabilities: drop: [ALL]` | Take away the single powers of root, such as changing the network |
+| `readOnlyRootFilesystem: true` | It cannot change its own files, and neither can an intruder |
+| `seccompProfile: RuntimeDefault` | Block unusual requests to the Linux kernel |
 
 <Scene id="m11-l02-process-boundary" />
 
-## <span id="walkthrough-supply-the-writable-paths-the-application-actually-needs" aria-hidden="true" />Give the process a writable working directory
+## <span id="walkthrough-supply-the-writable-paths-the-application-actually-needs" aria-hidden="true" />Give it one place to write
 
-Save the manifest as `restricted-writer.yaml`. Its root filesystem is read-only, but the container mounts an `emptyDir` volume at `/work`. A writable mount on the right directory lets the process create its status file. `fsGroup: 1000` provides group-related access on supported volumes. It is worth testing the exact process UID and path because a mount that exists can still be inaccessible to the app.
+If nothing can be written, most programs complain. They need a place for temporary files. So you give them exactly one folder. Save this as `careful-writer.yaml`:
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
-  name: restricted-writer
+  name: careful-writer
 spec:
-  securityContext:
+  terminationGracePeriodSeconds: 1
+  securityContext: # For the whole Pod.
     runAsNonRoot: true
     runAsUser: 1000
     runAsGroup: 1000
-    fsGroup: 1000
+    fsGroup: 1000 # Volumes belong to this group.
     seccompProfile:
       type: RuntimeDefault
   containers:
     - name: writer
       image: busybox:1.36
       command: ["sh", "-c", "id; echo ready > /work/status; sleep 3600"]
-      securityContext:
+      securityContext: # Only for this container.
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
         capabilities:
@@ -105,46 +127,100 @@ spec:
       emptyDir: {}
 ```
 
-## Keep root in the container away from the node
+There are two places for these settings. Under `spec`, they count for the whole Pod. Under a container, they count for that container and win if both say something.
 
-Some images still have to run as root. Normally root in a container is the same user ID as root on the node, so a process that breaks out of the container has a lot of power. A **user namespace** gives the Pod its own range of user IDs. Root inside the container is then an ordinary user on the node, without privileges.
+`fsGroup` is there because a fresh volume often belongs to root. Then a normal user cannot write to it, and you see "permission denied" although the volume is fine.
 
-```yaml
-spec:
-  hostUsers: false   # This Pod gets its own range of user IDs.
-```
+## <span id="practice-reject-an-unsafe-proposal-before-it-reaches-a-node" aria-hidden="true" />A doorman for the whole namespace
 
-This is stable since Kubernetes 1.36. It needs Linux nodes with kernel 6.3 or newer and a container runtime that supports it, such as containerd 2.0. Files in volumes keep the IDs that the container sees, so you can usually switch it on without changing file ownership. The practice cluster may refuse such a Pod, because its nodes are containers themselves. Running as a normal user, as in the example above, is still the better start.
+You have been careful. But will everyone else be? Kubernetes can check every new Pod at the door. This is called **Pod Security Admission**, and it knows three levels:
 
-## <span id="practice-reject-an-unsafe-proposal-before-it-reaches-a-node" aria-hidden="true" />Test the namespace’s Pod security policy
+- **Privileged:** everything is allowed. For parts of the system itself.
+- **Baseline:** the well-known dangerous things are forbidden.
+- **Restricted:** the strict settings from above are required.
 
-**Pod Security Standards** define three levels of constraints called Privileged, Baseline, and Restricted. **Pod Security Admission** enforces, warns, or audits against a chosen level in a namespace. Label a disposable namespace to enforce Restricted at version `v1.37`. Apply the passing example, then read its status file and verify the process identity. To observe an admission denial, try a disposable copy with an unsafe field such as `privileged: true` using server-side dry run. Read the rejection to see which requirement it violated.
+You switch it on with a label on the namespace:
 
 ```bash
-# Use a new disposable namespace with no production workloads.
-kubectl create namespace security-practice
-kubectl label namespace security-practice \
-  pod-security.kubernetes.io/enforce=restricted \
-  pod-security.kubernetes.io/enforce-version=v1.37
-kubectl apply -n security-practice -f restricted-writer.yaml
-kubectl exec -n security-practice restricted-writer -- cat /work/status
-kubectl exec -n security-practice restricted-writer -- id
+kubectl create namespace safe
+kubectl label namespace safe pod-security.kubernetes.io/enforce=restricted
+kubectl apply -n safe -f careful-writer.yaml
+kubectl wait -n safe --for=condition=Ready pod/careful-writer --timeout=120s
+kubectl exec -n safe careful-writer -- id
+kubectl exec -n safe careful-writer -- cat /work/status
+```
+
+The careful Pod is welcome. Now two attempts that should fail. First, change a file of the system from the inside. Then, start a careless Pod:
+
+```bash
+kubectl exec -n safe careful-writer -- touch /etc/oops
+kubectl run careless -n safe --image=nginx:1.27.5
+kubectl delete namespace safe
+```
+
+The first says `Read-only file system`. The second is refused at once, and the message is a shopping list of what is missing:
+
+```text
+violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false,
+unrestricted capabilities, runAsNonRoot != true, seccompProfile ...
 ```
 
 <Scene id="m11-l02-admission" />
 
-Use the [workload security lab](/labs/m11/) to check access controls from the workload’s point of view.
+Besides `enforce`, there are `warn` and `audit`. They let the Pod in and only report it. That is the kind way to begin: switch on `warn` first, repair what shows up, and only then `enforce`.
 
-## <span id="pitfalls-admission-and-runtime-protection-are-complementary" aria-hidden="true" />Separate admission errors from runtime errors
+## If an app really must be root
 
-Passing admission means that the manifest met the selected checks. The application can still fail after it starts if a required cache or temporary directory is read-only. Conversely, a runtime failure writing a file gives you no evidence that Pod Security Admission rejected the Pod. Verify the Pod exists, then check its runtime identity, mounts, and permissions. A namespace’s security labels do not evict previously admitted Pods.
+Some old images only work as root. A newer feature makes that less dangerous. With a **user namespace**, the Pod gets its own numbers for users. Inside, the program is root. On the node, it is a nobody.
+
+```yaml
+spec:
+  hostUsers: false
+```
+
+This is stable since Kubernetes 1.36 and needs a fairly new Linux and container runtime. Your practice cluster may refuse it. Running as a normal user is still the better choice.
+
+## <span id="pitfalls-admission-and-runtime-protection-are-complementary" aria-hidden="true" />Mistakes people make
+
+**Using `privileged: true` because something does not work.** This removes nearly all walls. Find out what the app really needs. Often it is one folder or one capability.
+
+**Setting `runAsNonRoot` for an image that uses root.** The Pod is created but does not start: `container has runAsNonRoot and image will run as root`. Set `runAsUser` as well, or choose an image made for it.
+
+**Labelling a namespace and thinking the old Pods are safe now.** Only new Pods are checked. What already runs keeps running.
+
+**Mixing up two kinds of refusal.** If the *creation* is refused, there is no Pod, and it was the doorman. If the Pod exists and the app says "permission denied", it is a file or user problem.
+
+<KeyPoints>
+
+- Run as a normal user, drop all capabilities, and make the file system read-only.
+- Give the app one folder to write to.
+- A label on the namespace makes Kubernetes refuse careless Pods.
+- Begin with `warn`, then `enforce`.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, CKS">
+
+Know which settings belong to the Pod and which to the container. `capabilities`, `privileged`, `allowPrivilegeEscalation` and `readOnlyRootFilesystem` exist only at the container. `fsGroup` exists only at the Pod. `kubectl explain pod.spec.securityContext` shows them during the exam.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Pod was admitted, but the worker gets a permission error writing to /tmp. What would you inspect before lifting the read-only setting?</summary>
+<summary>A Deployment in a restricted namespace shows 0 of 3 Pods, and kubectl get pods shows nothing. What happened?</summary>
 
-Check the worker’s expected write paths and which volumes are mounted. If the process genuinely needs writable temporary space, mount it at `/tmp` with permissions the process can use, then verify the write.
+The Deployment was accepted, but each Pod was refused at the door. The message is in the events of the ReplicaSet. When you created the Deployment, you also got a warning.
 
 </details>
+
+<details>
+
+<summary>After you set readOnlyRootFilesystem, nginx crashes. Is the setting wrong for nginx?</summary>
+
+No. nginx wants to write temporary files. Give it an `emptyDir` for its cache and run folders, and it works.
+
+</details>
+
+Practise in the [security lab](/labs/m11/). Next: passwords, and how to share a cluster with people you do not fully trust.

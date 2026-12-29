@@ -2,18 +2,18 @@
 {
   "lessonId": "m13-l02",
   "title": "HPA, VPA, and node autoscaling",
-  "description": "Diagnose whether scaling needs more Pods, different resource requests, or more node capacity.",
+  "description": "Let Kubernetes add copies when it gets busy, and add machines when there is no room left.",
   "level": "intermediate",
   "module": "m13",
   "order": 2,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
     "m13-l01"
   ],
   "objectives": [
-    "Calculate a CPU utilization signal using usage and the requested CPU.",
-    "Explain which resource each type of autoscaler can change.",
-    "Use metrics, controller conditions, and Pod events to find where scaling is blocked."
+    "Tell the three kinds of autoscaling apart.",
+    "Calculate how many copies an autoscaler will want.",
+    "Find out why an autoscaler does nothing."
   ],
   "concepts": [
     {
@@ -61,24 +61,52 @@
     }
   ],
   "lab": "m13",
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-30",
   "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-three-actuators-solve-three-different-shortages" aria-hidden="true" />Choose what needs to scale
+## <span id="mental-model-three-actuators-solve-three-different-shortages" aria-hidden="true" />Friday evening, seven o'clock
 
-Traffic doubles and the API gets slower. You could run more copies, give each copy more CPU, or add nodes on which to run copies. Kubernetes has different mechanisms for those decisions. The **Horizontal Pod Autoscaler (HPA)** updates the desired replica count of a scalable workload based on metrics. It needs a working metrics API and application replicas that can share the load.
+On Tuesday afternoon, two copies of your app are plenty. On Friday evening, they cannot keep up. You could sit there and change the number by hand. Or you let Kubernetes do it.
 
-A **Vertical Pod Autoscaler (VPA)** is an add-on that recommends requests based on observed usage. Its configured mode determines whether it only recommends or also changes what Pods request. Applying a change may involve in-place updates or Pod replacement, depending on the mode and support. A **node autoscaler** adds or removes capacity using provider-specific mechanisms. It can add nodes when pending Pods could fit on one that it is allowed to provision. Follow how these decisions interact in the capacity scene.
+There are three things you can make bigger, and one helper for each:
+
+- **More copies:** the Horizontal Pod Autoscaler, or **HPA**.
+- **Bigger copies:** the Vertical Pod Autoscaler, or **VPA**.
+- **More machines:** a **node autoscaler**.
+
+<RealLife title="three ways to handle a full restaurant">
+
+The Mango Tree is full. Maya can call in **more cooks**. That is the HPA.
+
+She can give the cooks **bigger workstations**. That is the VPA.
+
+But if the kitchen has no room for another cook, she needs to **open another kitchen**. That is the node autoscaler.
+
+The three depend on each other. Calling in more cooks does not help if there is no counter free.
+
+</RealLife>
 
 <Scene id="m13-l02-capacity-loops" />
 
-## <span id="walkthrough-utilization-has-a-denominator" aria-hidden="true" />Calculate CPU utilization from requests
+Only the HPA is part of Kubernetes itself. VPA and node autoscalers are added. Well-known node autoscalers are the **Cluster Autoscaler** and **Karpenter**. In a cloud, they order a new machine when Pods are `Pending` because of missing room, and give it back when it is empty.
 
-Save the HPA as `api-hpa.yaml` in the example environment. It targets the `api` Deployment in the same namespace. Each relevant container needs a CPU request for CPU utilization to be calculated. If a replica uses `120m` against a request of `200m`, it is at 60% utilization. If the same usage has a request of `400m`, it reads as 30%. The denominator matters when deciding whether the current replicas appear busy. The HPA also honors the configured bounds of two and eight copies, with a five-minute scale-down stabilization window.
+## <span id="walkthrough-utilization-has-a-denominator" aria-hidden="true" />How the HPA thinks
+
+Every 15 seconds, the HPA compares two numbers: how busy the Pods are, and how busy you want them to be. "Busy" is given in percent, but percent of what? **Of the CPU request.**
+
+A Pod that requests `200m` and uses `120m` is at 60%. If you had requested `400m`, the same Pod would be at 30%. That is why the HPA cannot work without requests.
+
+Then it calculates:
+
+```text
+new number = current number x (how busy now / how busy it should be), rounded up
+```
+
+An example. You have 3 copies at 90%, and you want 60%. 3 x 90 / 60 = 4.5, so it wants 5.
 
 ```yaml
 apiVersion: autoscaling/v2
@@ -86,12 +114,12 @@ kind: HorizontalPodAutoscaler
 metadata:
   name: api
 spec:
-  scaleTargetRef:
+  scaleTargetRef: # Whom do I scale?
     apiVersion: apps/v1
     kind: Deployment
     name: api
-  minReplicas: 2
-  maxReplicas: 8
+  minReplicas: 2 # Never fewer.
+  maxReplicas: 8 # Never more.
   metrics:
     - type: Resource
       resource:
@@ -99,45 +127,115 @@ spec:
         target:
           type: Utilization
           averageUtilization: 60
-  behavior:
-    scaleDown:
-      stabilizationWindowSeconds: 300
 ```
 
 <Scene id="m13-l02-hpa-loop" />
 
-With `minReplicas: 0` an HPA can also remove the last Pod when there is nothing to do. That needs a metric that exists without any Pods, such as the length of a queue. CPU will not do, because no Pods means no CPU to measure. The API server refuses a minimum of zero if CPU and memory are the only metrics. This is on by default since Kubernetes 1.37 and still beta. [Autoscaling mechanics](/learn/advanced/m17-l02/) looks at how it wakes up again.
+Going up is quick. Going down is slow, on purpose. The HPA waits until the number has been lower for five minutes. Otherwise it would send cooks home after every quiet minute and call them back right away. Open **Inspect the scale-down decision** below the drawing to see why it still keeps six copies although two would do.
 
-Open **Inspect the scale-down decision** to see why the HPA can keep six replicas after CPU usage falls. The current sample produces a lower recommendation, but the controller considers the highest recommendation still inside the scale-down stabilization window.
+## <span id="practice-watch-all-checkpoints-not-just-the-desired-count" aria-hidden="true" />Try it
 
-## <span id="practice-watch-all-checkpoints-not-just-the-desired-count" aria-hidden="true" />Follow a scale-up through readiness
-
-Check resource metrics before generating traffic. Then watch the HPA’s metric, desired count, and conditions. Compare them with the Deployment’s actual and ready replicas. If the HPA wants six copies but two Pods are pending, their events might reveal a placement constraint or insufficient requested CPU. Adding enough suitable nodes can help the latter case. A conflict in required labels or affinities can make new capacity irrelevant.
+The HPA needs somebody who measures. That is **metrics-server**, a small add-on. On a kind cluster, install it like this. The second command is only needed for practice clusters, whose nodes have no proper certificates:
 
 ```bash
-kubectl top pods -n learning
-kubectl apply -n learning -f api-hpa.yaml
-kubectl get hpa api -n learning -w
-kubectl describe hpa api -n learning
-kubectl get deployment api -n learning
-kubectl get pods -n learning -l app=api -o wide
-kubectl get events -n learning --sort-by=.metadata.creationTimestamp
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl patch deployment metrics-server -n kube-system --type=json \
+  -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+kubectl rollout status deployment/metrics-server -n kube-system --timeout=180s
+sleep 30
+kubectl top nodes
 ```
 
-In the [application delivery lab](/labs/m13/), the baseline lets you inspect the HPA and its conditions. It does not install the Metrics API. A working CPU-based scaling experiment needs that pipeline, a resource request, and sustained traffic you can observe.
+Now an app, an HPA and a lot of guests:
 
-When metrics are available, try reducing load once the replicas are ready. Compare the current CPU metric with the desired replica count. If a higher recommendation is still in the window, `kubectl describe hpa` can report `ScaleDownStabilized` under `AbleToScale`.
+```bash
+kubectl create deployment api --image=nginx:1.27.5
+kubectl set resources deployment api --requests=cpu=20m
+kubectl expose deployment api --port=80
+kubectl autoscale deployment api --cpu=50% --min=1 --max=5
+kubectl rollout status deployment/api --timeout=120s
+kubectl run guests --image=busybox:1.36 --command -- sh -c \
+  'for i in 1 2 3 4; do while true; do wget -qO- http://api > /dev/null; done & done; wait'
+```
 
-## <span id="pitfalls-more-nodes-only-help-satisfiable-demand" aria-hidden="true" />Check whether the new Pods can help
+Wait one or two minutes, and look from time to time:
 
-An HPA reading CPU as a percentage of requests can react to VPA changes even when actual requests per second stay flat. Review the metrics and control policies before enabling both on the same workload. Adding nodes also leaves problems such as slow startup or an unavailable dependency untouched. Inspect where new copies stop becoming usable.
+```bash
+kubectl get hpa api
+kubectl get pods -l app=api
+```
+
+`TARGETS` shows something like `cpu: 240%/50%`, and the number of copies climbs. Now send the guests home:
+
+```bash
+kubectl delete pod guests --now
+kubectl describe hpa api | tail -n 12
+```
+
+The CPU goes down within a minute, but the copies stay for about five more. That is the slow way down.
+
+```bash
+kubectl delete hpa,deployment,service api
+```
+
+## When nothing happens
+
+Follow the chain, as in the last module:
+
+| What you see | Reason |
+|---|---|
+| `TARGETS` says `<unknown>` | No metrics-server, or the Pods have no CPU request |
+| It wants more, but the Pods are `Pending` | No room on the nodes. Here a node autoscaler would help |
+| It stays at the maximum | `maxReplicas` is reached. Is it enough? |
+| More copies, but the app is not faster | CPU is not the problem. Perhaps the database is |
+
+## Other numbers than CPU
+
+CPU is not always the right thermometer. For an app that works through a queue, the length of the queue is much better. The HPA can use such numbers if an adapter delivers them. A popular tool for this is **KEDA**, which can also scale down to zero when there is nothing to do.
+
+Newer versions of Kubernetes allow `minReplicas: 0` in the HPA itself, but not with CPU or memory alone. Without a Pod, there is no CPU to measure, so nothing could ever wake it up. [Autoscaling mechanics](/learn/advanced/m17-l02/) goes deeper.
+
+## <span id="pitfalls-more-nodes-only-help-satisfiable-demand" aria-hidden="true" />Mistakes people make
+
+**HPA and VPA on the same number.** The VPA changes the CPU request, so the percentage changes, so the HPA reacts, although not one guest more has come. Do not let both work with CPU.
+
+**Writing `replicas` in the file and using an HPA.** Each `kubectl apply` sets the number back. Leave `replicas` out of the file.
+
+**Scaling an app that starts slowly.** If it takes three minutes to start, help comes three minutes late. Keep more copies ready.
+
+**Expecting a new machine at once.** It takes a minute or more until a new node is there.
+
+<KeyPoints>
+
+- HPA: more copies. VPA: bigger copies. Node autoscaler: more machines.
+- The HPA measures in percent of the *request*.
+- Up quickly, down slowly.
+- `<unknown>` means that nobody is measuring, or that the request is missing.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+`kubectl autoscale deployment web --cpu=60% --min=2 --max=8` is all you need for most tasks. If you must set a scale-down window, add `behavior.scaleDown.stabilizationWindowSeconds` to the YAML.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The HPA wants eight replicas, but only five are ready. The other three have FailedScheduling events. Which component made progress and which decision is blocked?</summary>
+<summary>4 copies run at 30% CPU, and the target is 60%. How many does the HPA want?</summary>
 
-The HPA calculated a higher desired count. The scheduler has not found eligible nodes for the remaining copies. Read the scheduling events to see whether providing capacity with the right labels and limits can unblock them.
+4 x 30 / 60 = 2. It goes down to 2, but only after the waiting time, and never below `minReplicas`.
 
 </details>
+
+<details>
+
+<summary>The HPA wants 8 copies, 5 run and 3 are Pending with "Insufficient cpu". Who can solve this?</summary>
+
+A node autoscaler, or you, by adding a node. You could also check whether the CPU request is higher than the app needs.
+
+</details>
+
+Practise in the [application delivery lab](/labs/m13/). Next: how to release a new version without holding your breath.

@@ -2,18 +2,18 @@
 {
   "lessonId": "m09-l02",
   "title": "Dynamic provisioning and CSI",
-  "description": "Follow a storage claim from the class that provisions it to the node where a Pod mounts it.",
+  "description": "See how Kubernetes orders a disk for you, and why a claim is sometimes right to wait.",
   "level": "intermediate",
   "module": "m09",
   "order": 2,
-  "minutes": 18,
+  "minutes": 11,
   "prerequisites": [
     "m09-l01"
   ],
   "objectives": [
-    "Read a StorageClass’s provisioner, binding mode, and expansion setting.",
-    "Explain why some claims wait for a consumer Pod before binding.",
-    "Identify which stage to investigate when provisioning, attachment, mounting, or expansion fails."
+    "Explain what a StorageClass does.",
+    "Tell a claim that waits on purpose from a claim that is broken.",
+    "Name the steps between \"I need a disk\" and \"the folder is there\"."
   ],
   "concepts": [
     {
@@ -56,42 +56,72 @@
     }
   ],
   "lab": "m09",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-the-claim-describes-demand-the-class-selects-a-supply-mechanism" aria-hidden="true" />How Kubernetes provides a volume
+## <span id="mental-model-the-claim-describes-demand-the-class-selects-a-supply-mechanism" aria-hidden="true" />Somebody has to build the locker
 
-A worker in zone A needs a disk, but a disk provisioned in zone B cannot attach there. A **StorageClass** describes how volumes should be provided. It names a provisioner and can set parameters, a reclaim policy for dynamically provisioned volumes, binding behavior, and whether expansion is allowed. When a claim names a class that supports **dynamic provisioning**, Kubernetes and the provisioner can create a matching volume when needed.
+In the last lesson you asked for a disk, and there it was. Who made it?
 
-With `Immediate` binding, the decision can happen as soon as the claim is created. With **WaitForFirstConsumer**, provisioning or binding waits until a Pod uses the claim so the scheduler can consider both Pod placement rules and storage topology. The class in your cluster may use either behavior. In the scene, change the consumer’s node constraints and see why an early decision could create a disk in the wrong place.
+In the old days, an administrator prepared a pile of disks by hand, and people picked one. Today the disk is made at the moment you ask. This is called **dynamic provisioning**, and the recipe for it is a **StorageClass**.
+
+<RealLife title="the furniture catalogue">
+
+Maya's staff do not build lockers. They order them from a catalogue: "standard", "extra fast" or "fireproof". Each page of the catalogue says which company builds that locker and how. The cook only writes the page name on the order form.
+
+Each catalogue page is a **StorageClass**. The company that builds it is the **provisioner**.
+
+</RealLife>
+
+See what your cluster offers:
+
+```bash
+kubectl get storageclass
+```
+
+The one marked `(default)` is used when a claim names none. The columns tell you the rest of the recipe: who builds it, what happens after you delete the claim, *when* it is built, and whether it can grow.
+
+## <span id="walkthrough-delay-a-decision-until-workload-topology-is-known" aria-hidden="true" />Why waiting can be right
+
+The column `VOLUMEBINDINGMODE` has two possible values, and it confuses everybody once.
+
+`Immediate` builds the disk as soon as you ask. That sounds good, but there is a trap. The disk may be built in building A. Later the scheduler finds that the Pod only fits into building B. The disk cannot follow, and the Pod is stuck.
+
+`WaitForFirstConsumer` waits until a Pod wants to use the disk. Then the scheduler first chooses the place, and the disk is built right there.
+
+<RealLife title="do not deliver yet">
+
+"Do not build my locker before I know which kitchen I will work in." Sensible, isn't it? Until then, the order form just says: waiting.
+
+</RealLife>
 
 <Scene id="m09-l02-binding" />
 
-Open **Inspect a Pending claim** to compare two claims with the same phase. One waits for a Pod so the provisioner can create storage on the right node. The other names a StorageClass that does not exist. Check the claim’s events before deciding whether it needs a repair.
-
-## <span id="walkthrough-delay-a-decision-until-workload-topology-is-known" aria-hidden="true" />Wait for the Pod before choosing storage
-
-Save the example as `report-data.yaml`. Use a real class from `kubectl get storageclass` and record its `volumeBindingMode`. This claim requests 2 GiB and single-node read-write access. A pending claim waiting for a first consumer can be healthy. Inspect its events to distinguish that state from an unknown class or a provisioning error.
+So a claim that says `Pending` can be perfectly healthy. Save this as `report-data.yaml` and see for yourself:
 
 ```yaml
-# Inspect the existing class; do not substitute an invented driver name.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: report-data
 spec:
-  storageClassName: standard  # Replace with an actual lab class.
+  storageClassName: standard # A name from kubectl get storageclass.
   accessModes: [ReadWriteOnce]
   resources:
     requests:
       storage: 2Gi
 ```
 
-In the [disposable kind lab cluster](/labs/#setup), `standard` uses `WaitForFirstConsumer`. Save this Pod as `report-reader.yaml`. Apply the claim by itself first and look for `WaitForFirstConsumer` in its events. Then apply the Pod and watch the claim become Bound.
+```bash
+kubectl apply -f report-data.yaml
+kubectl describe pvc report-data
+```
+
+The event says `waiting for first consumer to be created before binding`. Nothing is wrong. Give it a consumer. Save this as `report-reader.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -114,50 +144,95 @@ spec:
 ```
 
 ```bash
-kubectl --context kind-kv-lab get namespace kv-lab >/dev/null 2>&1 || \
-  kubectl --context kind-kv-lab create namespace kv-lab
-kubectl --context kind-kv-lab -n kv-lab apply -f report-data.yaml
-kubectl --context kind-kv-lab -n kv-lab describe pvc report-data
+kubectl apply -f report-reader.yaml
+kubectl wait --for=condition=Ready pod/report-reader --timeout=90s
+kubectl get pvc report-data
+kubectl get pv
 ```
+
+Now it is `Bound`, and a PV with a long random name has appeared.
+
+Open **Inspect a Pending claim** below the first drawing to compare this healthy wait with a real mistake. There, the claim asks for a class that does not exist, and it will wait forever. The status is the same word. Only the event tells you which one you have.
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab apply -f report-reader.yaml
-kubectl --context kind-kv-lab -n kv-lab wait --for=condition=Ready pod/report-reader --timeout=90s
-kubectl --context kind-kv-lab -n kv-lab get pvc report-data
-kubectl --context kind-kv-lab -n kv-lab delete pod report-reader
-kubectl --context kind-kv-lab -n kv-lab delete pvc report-data
+kubectl delete pod report-reader
+kubectl delete pvc report-data
 ```
 
-Compare that sequence with the [missing StorageClass lab](/labs/p03/). The claim there stays Pending even after you create its consumer. Its events identify which class cannot be found.
+## <span id="practice-read-the-lifecycle-in-order" aria-hidden="true" />From order to folder
 
-## <span id="practice-read-the-lifecycle-in-order" aria-hidden="true" />Follow provisioning, attachment, and mounting
+There are many kinds of storage, and Kubernetes cannot know them all. So there is a standard, the **Container Storage Interface**, or **CSI**. Whoever makes a storage system writes one small program for it, a CSI driver, and Kubernetes can use it. You met the same idea with CNI for networks.
 
-The **Container Storage Interface (CSI)** standardizes how Kubernetes integrates external storage drivers. Depending on the driver, controller-side operations can create and attach a volume. The node plugin prepares and mounts it for the Pod. Some volumes have no separate attachment operation. This gives you stages to check. An unbound claim points toward binding or provisioning. A bound claim with a Pod still waiting can point toward scheduling, attachment, or mounting. Follow these stages in the scene.
+Between your request and a working folder, up to four things happen:
+
+1. **Provision:** build the disk.
+2. **Attach:** plug it into the node. Some kinds of storage skip this.
+3. **Mount:** prepare it on the node and show it as a folder.
+4. **Start** the container.
 
 <Scene id="m09-l02-csi-path" />
 
-```bash
-kubectl get storageclass
-kubectl get storageclass standard -o yaml
-kubectl apply -f report-data.yaml
-kubectl describe pvc report-data
-# After creating the lab consumer Pod:
-kubectl get pvc report-data -w
-kubectl describe pod report-writer
+If something hangs, find out at which step. Two commands are enough:
+
+| What you see | Stuck at | Ask |
+|---|---|---|
+| Claim is `Pending` | provision | `kubectl describe pvc` |
+| Claim is `Bound`, Pod is waiting | placing, attaching or mounting | `kubectl describe pod` |
+| Pod runs, app says "permission denied" | after all of that | check the user and the folder |
+
+## Making it bigger
+
+If the class says `ALLOWVOLUMEEXPANSION true`, you can ask for more space. Change the size in the claim, and the driver makes the disk grow:
+
+```yaml
+  resources:
+    requests:
+      storage: 5Gi # It was 2Gi.
 ```
 
-After creating a consumer that references `report-data`, compare its events with the claim’s events. If you bind to a topology-limited volume and later move the consumer, it still needs a compatible node. Use the [persistent storage lab](/labs/m09/) to observe what your local class actually does.
+It only goes up. You cannot shrink a volume. The simple storage in a kind cluster cannot grow at all.
 
-## <span id="pitfalls-local-storage-is-still-local" aria-hidden="true" />Check expansion and node placement
+## <span id="pitfalls-local-storage-is-still-local" aria-hidden="true" />Mistakes people make
 
-A class can set `allowVolumeExpansion: true`. With a compatible driver you request a larger size on the PVC. The driver may also need to resize the filesystem. Verify reported capacity and conditions before using the extra space. Kubernetes generally supports expanding volumes rather than shrinking them. A local volume can remain tied to its node even when both the PVC and PV are healthy, so persistence through Pod replacement proves little about node loss.
+**Panicking at `Pending`.** Read the event first. It may only be waiting for a Pod.
+
+**Copying a class name from the internet.** `gp3` or `standard-rwo` only exist in certain clouds. Use a name that *your* cluster lists.
+
+**Changing the class of an existing claim.** That is not possible. Make a new claim and copy the data.
+
+**Trusting a local disk too much.** In a practice cluster, the disk is a folder on one node. It survives a new Pod, but not the loss of that node. And the Pod can only ever run there.
+
+<KeyPoints>
+
+- A StorageClass is the recipe for making disks on request.
+- `WaitForFirstConsumer` waits for a Pod, so the disk is built in the right place.
+- CSI is the standard that connects storage systems with Kubernetes.
+- The events of the claim and of the Pod tell you which step is stuck.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+You may have to create a StorageClass and make it the default. The default is only an annotation: `storageclass.kubernetes.io/is-default-class: "true"`. Take care that not two classes have it.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A new claim is Pending and the event says it is waiting for a first consumer. What should you create or inspect next?</summary>
+<summary>A claim is Pending, and there is no Pod that uses it. Is it broken?</summary>
 
-Create or inspect the Pod that references the claim. Check whether the scheduler can place the Pod on any node that also satisfies the storage constraints. That combined decision is what the binding mode is waiting for.
+You cannot tell yet. If its class uses WaitForFirstConsumer, this is normal. The events of the claim say whether it is waiting or whether something failed.
 
 </details>
+
+<details>
+
+<summary>A claim is Bound, but the Pod hangs in ContainerCreating. Which command helps?</summary>
+
+`kubectl describe pod`. The disk exists. So the problem is attaching or mounting it, and those messages are shown at the Pod.
+
+</details>
+
+Practise in the [storage lab](/labs/m09/), or repair a claim in the [missing StorageClass lab](/labs/p03/). Next: how do you keep a copy, for the day when something goes wrong?

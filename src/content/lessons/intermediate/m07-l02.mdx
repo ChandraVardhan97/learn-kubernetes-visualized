@@ -2,18 +2,18 @@
 {
   "lessonId": "m07-l02",
   "title": "Scheduling constraints",
-  "description": "Use labels, affinity, and taints to control which nodes a workload can run on.",
+  "description": "Send Pods to certain nodes, keep them away from others, and place them near or far from each other.",
   "level": "intermediate",
   "module": "m07",
   "order": 2,
-  "minutes": 18,
+  "minutes": 10,
   "prerequisites": [
     "m07-l01"
   ],
   "objectives": [
-    "Predict which nodes survive the scheduler’s required placement rules.",
-    "Use Pod affinity and anti-affinity to express relationships between workloads.",
-    "Pair a label requirement with a toleration on a dedicated worker."
+    "Send a Pod to nodes with a certain label.",
+    "Keep Pods away from a node with a taint, and let some in with a toleration.",
+    "Place Pods close to each other or apart from each other."
   ],
   "concepts": [
     {
@@ -47,88 +47,201 @@
     }
   ],
   "lab": "m07",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-first-eligibility-then-preference" aria-hidden="true" />Which nodes can run this Pod
+## <span id="mental-model-first-eligibility-then-preference" aria-hidden="true" />Not every kitchen is the same
 
-A cluster shares workers between ordinary web apps and maintenance tools. You want the tools to run on one labeled worker and ordinary apps to stay off it. Kubernetes has a way to express the Pod’s requirements and a separate way for the node to repel workloads.
+So far you did not care which node your Pod landed on. Most of the time, that is right. But some nodes are special. One has a fast disk. One has an expensive graphics card. One is reserved for the tools team.
 
-A **node selector** requires matching node labels. **Node affinity** also evaluates node labels and can express alternatives and preferences. Required rules remove nodes from consideration. Preferred rules influence the scheduler’s scoring of eligible nodes. In the scene, find which nodes are still eligible before the scheduler compares preference scores.
+There are three questions you may want to answer:
 
-**Pod affinity** evaluates where other Pods with selected labels run. For example, a worker could prefer the same zone as a cache it calls frequently. **Pod anti-affinity** can keep matching web replicas apart by hostname so one node failure affects fewer replicas. The topology key defines what “together” or “apart” means. A hard one-per-node requirement for three replicas needs at least three eligible nodes.
+1. Which nodes does my Pod **want**?
+2. Which Pods does my node **refuse**?
+3. Which other Pods should mine be **near**, or **far away from**?
 
-Open **Inspect the placement** to compare three workers. Watch one fail a required label check, then see how the cache’s location breaks the tie between the two eligible workers.
+Kubernetes has one tool for each. Beginners mix them up, so take them one by one.
+
+<RealLife title="wishes, a sign on the door, and neighbours">
+
+A pizza cook needs a kitchen with a stone oven. That is a **wish of the cook**. In Kubernetes: node affinity.
+
+One kitchen has a sign on the door: "Allergy-safe. Trained staff only." That is a **refusal by the kitchen**. In Kubernetes: a taint. A cook with the training has a pass that opens the door. That is a toleration.
+
+And the two soup cooks should not both stand in the same kitchen, in case it has to close. That is about the **neighbours**. In Kubernetes: Pod anti-affinity.
+
+</RealLife>
+
+## What the Pod wants
+
+You know labels as sticky notes. Nodes have them too. The easiest wish is a **node selector**: "only nodes with this label".
+
+```yaml
+spec:
+  nodeSelector:
+    disk: fast
+```
+
+**Node affinity** says the same, but it knows more words. It can say "one of these values", and it can tell a must from a nice-to-have:
+
+```yaml
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution: # A must.
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: disk
+                operator: In
+                values: [fast, faster]
+      preferredDuringSchedulingIgnoredDuringExecution: # Nice to have.
+        - weight: 50
+          preference:
+            matchExpressions:
+              - key: zone
+                operator: In
+                values: [north]
+```
+
+Those two names are the longest in Kubernetes, but they simply say what they do. "Required during scheduling": without it, the Pod is not placed. "Ignored during execution": once the Pod runs, nobody checks again. Taking the label off the node does not throw the Pod out.
+
+The scheduler works in two rounds. First it crosses out every node that breaks a must. Then it gives points to the ones that are left, and wishes add points.
 
 <Scene id="m07-l02-affinity" />
 
-## <span id="walkthrough-dedicate-capacity-with-two-independent-controls" aria-hidden="true" />Reserve one worker for maintenance tools
+## <span id="walkthrough-dedicate-capacity-with-two-independent-controls" aria-hidden="true" />What the node refuses
 
-A **taint** is a node setting that repels Pods without a matching **toleration**. `NoSchedule` blocks new placements that do not tolerate it. It leaves already-running Pods in place. `PreferNoSchedule` is a soft preference. `NoExecute` can also evict existing Pods without a matching toleration. A toleration gives a Pod permission to run on a tainted node when other rules allow it.
+A **taint** is the sign on the door. It has a name, a value and an effect:
 
-Save this manifest as `tools-client.yaml`. The Pod needs a node labeled `workload=tools` and tolerates `dedicated=tools:NoSchedule`. Put both settings on the same disposable worker. The label requirement guides the tools there, and the taint protects the worker from ordinary new Pods. Try each setting on its own in the scene.
+| Effect | What it does |
+|---|---|
+| `NoSchedule` | No new Pods without a pass. Those already inside may stay. |
+| `PreferNoSchedule` | Please go elsewhere if you can. |
+| `NoExecute` | No new Pods, and those inside without a pass have to leave. |
+
+A **toleration** is the pass. It is written in the Pod.
+
+Now the part that nearly everyone gets wrong at first. **A pass opens a door. It does not send you there.** A Pod with a toleration *may* go to the special node, but it can just as well land on any other. If it must go there, you need both: a toleration to get in, and a node selector to be sent there.
+
+Save this as `tools-client.yaml`. It has both:
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
   name: tools-client
-  labels:
-    app: tools-client
 spec:
   nodeSelector:
-    workload: tools          # Requires this label on the chosen node.
-  tolerations:
+    workload: tools # Send me to this node.
+  tolerations: # And let me in.
     - key: dedicated
       operator: Equal
       value: tools
-      effect: NoSchedule    # Allows this taint; does not select the node.
+      effect: NoSchedule
   containers:
     - name: client
       image: busybox:1.36
       command: ["sleep", "3600"]
-      resources:
-        requests:
-          cpu: 25m
-          memory: 16Mi
 ```
 
 <Scene id="m07-l02-taints" />
 
-## <span id="practice-prove-every-filter-before-adding-another" aria-hidden="true" />Read the scheduling event
+## <span id="practice-prove-every-filter-before-adding-another" aria-hidden="true" />Try it
 
-Before applying, confirm the context points to the lab and choose a worker name from the node listing. After scheduling, read the `NODE` column in `kubectl get pod -o wide`. If it stays Pending, inspect the `FailedScheduling` event. It can point to an unmatched selector, an untolerated taint, or insufficient resources. Delete the Pod and remove the training settings after the experiment.
+Pick one worker of your practice cluster. Replace `LAB_WORKER` with its name.
 
 ```bash
-# Substitute a disposable lab worker name obtained from the first command.
 kubectl get nodes --show-labels
 kubectl label node LAB_WORKER workload=tools
 kubectl taint node LAB_WORKER dedicated=tools:NoSchedule
 kubectl apply -f tools-client.yaml
+kubectl wait --for=condition=Ready pod/tools-client --timeout=120s
 kubectl get pod tools-client -o wide
-kubectl describe pod tools-client
-# Undo only the training changes after deleting the Pod.
+```
+
+The `NODE` column shows your worker. If you take the toleration out and create the Pod again, it stays `Pending`. `kubectl describe pod` then tells you why, node by node:
+
+```text
+0/3 nodes are available: 1 node(s) had untolerated taint(s),
+2 node(s) didn't match Pod's node affinity/selector.
+```
+
+Read such a message like a list of rejections. Every node said no, and each one gave its reason.
+
+Clean up. A minus sign at the end removes a taint or a label:
+
+```bash
 kubectl delete pod tools-client
 kubectl taint node LAB_WORKER dedicated=tools:NoSchedule-
 kubectl label node LAB_WORKER workload-
 ```
 
-The [placement lab](/labs/m07/) uses constrained capacity and labels to help you see why a Pod remains pending.
+You have met a taint before, by the way. The nodes of the management office have one, so your apps are not placed next to the API server.
 
-## <span id="pitfalls-hard-constraints-compose-into-an-empty-set" aria-hidden="true" />Check all the hard requirements together
+## Near or far from other Pods
 
-Required constraints apply together. A labeled node can be rejected for a taint or for lack of CPU. A toleration can leave several nodes eligible, and adding a preference still leaves their final scores to the scheduler. Read the event summary and check the actual labels and taints on each candidate before relaxing constraints.
+**Pod affinity** looks at the Pods that are already there, not at the node. "Put me near the cache, I talk to it all day." **Pod anti-affinity** is the opposite. "Do not put me where another copy of me is."
+
+What does "near" mean? On the same node? In the same building? You say so with a **topology key**. That is the name of a node label. All nodes with the same value for it count as one place.
+
+```yaml
+spec:
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: web
+          topologyKey: kubernetes.io/hostname # One place = one node.
+```
+
+This says: never two `web` Pods on one node. With three nodes and four copies, the fourth one stays `Pending` forever. If that is not what you want, use the "preferred" form.
+
+## <span id="pitfalls-hard-constraints-compose-into-an-empty-set" aria-hidden="true" />Mistakes people make
+
+**Using only a toleration.** The Pod may enter the special node, but it is not sent there.
+
+**Using only a node selector.** Your Pod goes to the special node, but so does everyone else's.
+
+**Stacking up musts.** Fast disk, and zone north, and not next to a copy, and 4 free cores. Each one sounds fair, and together no node is left. Prefer wishes, and keep musts for real musts.
+
+**Writing the name of a node into every Pod.** Nodes come and go. Use labels that say what a node *can do*, not what it is called.
+
+<KeyPoints>
+
+- Node selector and node affinity: the Pod chooses nodes by label.
+- Taint: the node refuses Pods. Toleration: a pass, not a ticket.
+- For a reserved node you need a label with a selector, and a taint with a toleration.
+- Pod affinity and anti-affinity are about neighbours.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Learn `kubectl taint node NAME key=value:NoSchedule` and the minus sign that removes it. The YAML for affinity is long, so copy it from the page "Assigning Pods to Nodes" in the documentation, which you may open during the exam.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A tools Pod tolerates the dedicated worker’s taint. An ordinary worker also has room. Can the Pod land on the ordinary worker?</summary>
+<summary>A Pod tolerates the taint of the tools node. There is also room on a normal node. Can it land on the normal one?</summary>
 
-Yes, if the Pod has no other requirement that rules it out. Add a node selector or required affinity matching the dedicated worker’s label to make that placement mandatory.
+Yes. The toleration only opens a door. To send the Pod to the tools node, add a node selector or a required node affinity.
 
 </details>
+
+<details>
+
+<summary>You add a NoSchedule taint to a node that already runs five Pods. What happens to them?</summary>
+
+Nothing. `NoSchedule` only stops new ones. `NoExecute` would have sent away those without a toleration.
+
+</details>
+
+Practise in the [resources and scheduling lab](/labs/m07/). Next: spreading copies evenly, and giving every team a fair budget.

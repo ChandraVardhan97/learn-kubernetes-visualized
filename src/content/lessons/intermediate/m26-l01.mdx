@@ -1,0 +1,193 @@
+---
+{
+  "lessonId": "m26-l01",
+  "title": "Block, file and object storage",
+  "description": "Three kinds of storage, what each is good for, and how to choose the right one for your app.",
+  "level": "intermediate",
+  "module": "m26",
+  "order": 1,
+  "minutes": 10,
+  "prerequisites": [
+    "m09-l03"
+  ],
+  "objectives": [
+    "Tell block, file and object storage apart.",
+    "Choose a kind of storage for a database, for shared files and for photos.",
+    "Name what makes storage fast or slow."
+  ],
+  "concepts": [
+    {
+      "id": "m26-l01-block",
+      "title": "Block storage",
+      "scene": "m26-l01-kinds"
+    },
+    {
+      "id": "m26-l01-file",
+      "title": "File storage",
+      "scene": "m26-l01-kinds"
+    },
+    {
+      "id": "m26-l01-object",
+      "title": "Object storage",
+      "scene": "m26-l01-kinds"
+    },
+    {
+      "id": "m26-l01-performance",
+      "title": "IOPS, throughput and latency",
+      "scene": "m26-l01-speed"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Volumes",
+      "url": "https://kubernetes.io/docs/concepts/storage/volumes/"
+    },
+    {
+      "title": "Persistent volumes, access modes",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes"
+    },
+    {
+      "title": "Raw block volume support",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/#raw-block-volume-support"
+    },
+    {
+      "title": "Container Object Storage Interface",
+      "url": "https://container-object-storage-interface.sigs.k8s.io/"
+    }
+  ],
+  "lab": "m26",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "I need storage" is not enough
+
+You know how to ask for a disk. But what kind of disk? If you choose badly, your app may be slow, or expensive, or it cannot run in two places at once. The choice is hard to change later, because the data has to move.
+
+There are three big families. You already use all three at home.
+
+<RealLife title="desk drawer, office shelf, warehouse">
+
+Your **desk drawer** is quick to reach, and you arrange it as you like. But only you can use it, because it is in your desk. That is **block storage**.
+
+The **shelf in the hall** has folders, and everybody can reach it. If two people want the same folder at once, they have to agree. That is **file storage**.
+
+The **warehouse** outside town is endless and cheap. You hand in a box and get a number. With the number, you get the box back. You cannot change one page inside, only exchange the whole box. That is **object storage**.
+
+</RealLife>
+
+| | Block | File | Object |
+|---|---|---|---|
+| Looks like | an empty disk | a shared folder | a web address for each thing |
+| Who can use it | normally one node | many at the same time | anyone with the key |
+| Good for | databases | uploads, shared documents | photos, videos, backups, logs |
+| Examples | EBS, Persistent Disk, Ceph RBD | NFS, EFS, CephFS | S3, Cloud Storage, MinIO |
+| In Kubernetes | PVC with `ReadWriteOnce` | PVC with `ReadWriteMany` | no volume. The app calls it |
+
+<Scene id="m26-l01-kinds" />
+
+## Block: an empty disk
+
+The system gives you a row of numbered blocks and nothing else. Before use, somebody puts a **file system** on it, for example ext4 or xfs. Kubernetes does that for you when the disk is first mounted.
+
+It is the fastest kind, because there is little in between. And it can be plugged into only one machine, just like a real disk. That is where `ReadWriteOnce` comes from.
+
+Some databases want the bare disk without a file system. For that there is `volumeMode: Block` in the claim. You will rarely need it.
+
+## File: a shared folder
+
+Here, a server looks after the files, and many machines use the folder over the network. The classic is **NFS**. So ten Pods on ten nodes can work with the same files. That is `ReadWriteMany`.
+
+The price is speed. Each access goes over the network, and if two write to the same file, somebody has to keep order. Do not put a normal database on it. Many of them warn you about that.
+
+## Object: a warehouse with numbers
+
+Object storage is not a disk, and you do not mount it. Your app talks to it over HTTP: "Store this", "Give me number 4711". There are no real folders. A name such as `2026/12/photo.jpg` only looks like one.
+
+It is by far the cheapest, practically endless, and usually copied to several places automatically. For photos, videos, backups and old logs it is almost always the right choice.
+
+People ask: "How do I mount S3 as a volume?" There are drivers for it. But the better question is usually: "Can my app talk to S3 directly?"
+
+## What does "fast" mean?
+
+There are three different kinds of speed, and they get mixed up:
+
+- **Latency:** how long does one single access take?
+- **IOPS:** how many small accesses are possible per second?
+- **Throughput:** how many megabytes per second flow in one large stream?
+
+<RealLife title="motorbike and truck">
+
+A motorbike courier brings one letter in ten minutes. A truck needs three hours, but it carries ten thousand parcels. Which one is faster? That depends on whether you have one letter or a house to move.
+
+</RealLife>
+
+A database makes thousands of tiny accesses, so it needs low latency and many IOPS. A backup is one big stream and needs throughput. In a cloud, the speed often grows with the size of the disk or is ordered separately. So a database that is slow may simply sit on a disk that is too small.
+
+<Scene id="m26-l01-speed" />
+
+You can get a feeling for the difference. The first command writes one big block, the second a thousand small ones, each of which must really reach the disk:
+
+```bash
+kubectl run disk --image=nginx:1.27.5
+kubectl wait --for=condition=Ready pod/disk --timeout=60s
+kubectl exec disk -- dd if=/dev/zero of=/tmp/big bs=100M count=1 conv=fsync
+kubectl exec disk -- dd if=/dev/zero of=/tmp/small bs=4k count=1000 oflag=dsync
+kubectl delete pod disk --now
+```
+
+Compare the MB/s at the end. It is the same disk, and still the second number is far smaller.
+
+## And a disk in the node itself?
+
+Some nodes have very fast disks built in. You can use them with a **local** volume. There is no network, so it is as fast as it gets. But if the node dies, the data dies too. This only suits databases that keep copies on several nodes themselves.
+
+There is also **hostPath**. It simply opens a folder of the node to the Pod. In a real cluster, keep away from it. It opens a door from the container to the machine, and on another node there will be different files.
+
+## Mistakes people make
+
+**Storing photos in a database.** It grows, gets slow, and every backup takes longer. Put the photos into object storage and only their names into the database.
+
+**`ReadWriteMany` as the easy way out.** People choose it so that they never have to think about nodes. Then everything runs over the slow shared folder.
+
+**Buying by size only.** 100 GB sounds like enough for the database. But is a disk of this size fast enough?
+
+**Giving every app the keys to the whole warehouse.** Each app gets access to its own box of object storage and nothing else.
+
+<KeyPoints>
+
+- Block: fast, for one node. Databases.
+- File: shared by many, slower. Common documents.
+- Object: endless and cheap, over HTTP. Photos and backups.
+- Many small accesses and one big stream are two different kinds of speed.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA">
+
+Know which access mode belongs to which kind. If several Pods on *different* nodes must write to the same volume, only `ReadWriteMany` fits, so file storage.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Users upload profile pictures, and your app runs with five copies on five nodes. Where do the pictures go?</summary>
+
+Into object storage. All copies can reach it, it is cheap, and it grows by itself. A shared folder would work too, but it is slower and more expensive.
+
+</details>
+
+<details>
+
+<summary>A database is slow. Its disk reaches only 100 IOPS, but the throughput looks fine. Does a disk with more MB/s help?</summary>
+
+No. A database makes many small accesses. It needs a disk with more IOPS and lower latency.
+
+</details>
+
+Practise in the [storage deep dive lab](/labs/m26/). Next: what happens to a disk that nobody claims any more.

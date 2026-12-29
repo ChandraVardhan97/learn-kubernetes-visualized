@@ -1,0 +1,266 @@
+---
+{
+  "lessonId": "m26-l02",
+  "title": "Rescue a volume",
+  "description": "Make a volume by hand, tie it to a claim, and get the data back after somebody has deleted the claim.",
+  "level": "intermediate",
+  "module": "m26",
+  "order": 2,
+  "minutes": 13,
+  "prerequisites": [
+    "m26-l01"
+  ],
+  "objectives": [
+    "Create a PersistentVolume by hand and bind a certain claim to it.",
+    "Explain the states Available, Bound and Released.",
+    "Bring back the data of a volume whose claim was deleted."
+  ],
+  "concepts": [
+    {
+      "id": "m26-l02-static",
+      "title": "Static provisioning",
+      "scene": "m26-l02-states"
+    },
+    {
+      "id": "m26-l02-binding",
+      "title": "Matching claims and volumes",
+      "scene": "m26-l02-states"
+    },
+    {
+      "id": "m26-l02-released",
+      "title": "Recovering a Released volume",
+      "scene": "m26-l02-rescue"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Persistent volumes",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
+    },
+    {
+      "title": "Change the reclaim policy of a PersistentVolume",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/change-pv-reclaim-policy/"
+    },
+    {
+      "title": "Storage object in use protection",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/#storage-object-in-use-protection"
+    }
+  ],
+  "lab": "m26",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "I deleted the claim. Is everything gone?"
+
+It is a message that nobody likes to get. Somebody has tidied up and removed a claim that was still needed. Whether the data can be saved depends on one word that was set long before.
+
+In this lesson you make that accident happen on purpose, and then you repair it. If you have done it once in peace, you will not panic later.
+
+## A volume made by hand
+
+Until now, the StorageClass built the disk for you. You can also describe an existing disk yourself. This is called **static provisioning**. You need it when the storage is already there, such as a shared folder from your company, or a disk that you want to rescue.
+
+<RealLife title="an old locker gets a number">
+
+Most lockers are built to order. But in the hall there is an old one, and it is full. Nobody built it for this list. So you stick a number on it and write it into the book: "Locker 7, one metre, belongs to nobody yet." From now on it can be handed out like any other.
+
+</RealLife>
+
+Save this as `old-disk.yaml`. In the practice cluster, the "disk" is a folder on a node:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: old-disk
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain # Keep it, whatever happens to the claim.
+  storageClassName: by-hand # Just a word. It must be the same in the claim.
+  hostPath:
+    path: /var/old-disk
+    type: DirectoryOrCreate
+  nodeAffinity: # The folder is on one node only.
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [kv-lab-worker]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: orders
+spec:
+  storageClassName: by-hand
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 500Mi
+```
+
+And this as `clerk.yaml`, a Pod that uses the claim:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: clerk
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: shell
+      image: busybox:1.36
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - { name: orders, mountPath: /orders }
+  volumes:
+    - name: orders
+      persistentVolumeClaim: { claimName: orders }
+```
+
+```bash
+kubectl apply -f old-disk.yaml
+kubectl get pv old-disk
+kubectl get pvc orders
+kubectl apply -f clerk.yaml
+kubectl wait --for=condition=Ready pod/clerk --timeout=60s
+kubectl exec clerk -- sh -c 'echo "order 1: mango curry" > /orders/list.txt'
+```
+
+## When do a claim and a volume match?
+
+Kubernetes compares four things:
+
+1. **The class.** The word must be exactly the same.
+2. **The access mode.** The volume must offer what the claim wants.
+3. **The size.** The volume must be at least as big. A claim for 500Mi may well get a volume with 1Gi. The rest is not shared, it is just spare.
+4. **The volume must be free.**
+
+If nothing fits, the claim stays `Pending`. To insist on one certain volume, write its name into the claim: `volumeName: old-disk`.
+
+## The life of a volume
+
+| State | Meaning |
+|---|---|
+| `Available` | free, waiting for a claim |
+| `Bound` | tied to one claim |
+| `Released` | its claim is gone, but the data is still here. **Not free for others** |
+| `Failed` | cleaning up did not work |
+
+<Scene id="m26-l02-states" />
+
+## The accident
+
+```bash
+kubectl delete pod clerk
+kubectl delete pvc orders
+kubectl get pv old-disk
+```
+
+The volume says `Released`. Because the policy was `Retain`, nothing was deleted. With `Delete`, this story would be over now.
+
+So make the claim again, and all is well?
+
+```bash
+kubectl apply -f old-disk.yaml
+sleep 5
+kubectl get pvc orders
+kubectl get pv old-disk
+```
+
+No. The claim is `Pending`, and the volume is still `Released`. Kubernetes has written down who owned the volume, including the unique ID of the old claim. Your new claim has the same name, but it is somebody else. This is a protection: a stranger should not get old data just because of a name.
+
+## The rescue
+
+You look after the cluster, and you know that it is fine. So you remove the note about the old owner. It is called `claimRef`:
+
+```bash
+kubectl patch pv old-disk --type=json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+sleep 10
+kubectl get pv,pvc
+kubectl apply -f clerk.yaml
+kubectl wait --for=condition=Ready pod/clerk --timeout=60s
+kubectl exec clerk -- cat /orders/list.txt
+```
+
+`order 1: mango curry`. Everything is back.
+
+<Scene id="m26-l02-rescue" />
+
+Clean up. Because of `Retain`, you have to remove the folder yourself:
+
+```bash
+kubectl delete pod clerk
+kubectl delete pvc orders
+kubectl delete pv old-disk
+docker exec kv-lab-worker rm -r /var/old-disk
+```
+
+## Before you do something risky
+
+You can change the policy at any time, even while the volume is in use. Do this with important data *before* you move or delete anything:
+
+```bash
+kubectl patch pv NAME -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+```
+
+With this and the trick from above, you can also move a volume to another namespace. Set `Retain`, delete the old claim, remove `claimRef`, and make a new claim with `volumeName` in the other namespace.
+
+## A claim that does not want to go
+
+Sometimes a deleted claim stays in the state `Terminating`. That is a protection too. A Pod is still using it, and nobody should pull a disk out from under a running program. End the Pod, and the claim goes by itself.
+
+Do not force it by removing the finalizer. You would only switch off the alarm, not put out the fire.
+
+## Mistakes people make
+
+**Trusting the default.** Volumes made on request normally have the policy `Delete`. Look at it before you need it.
+
+**Leaving `storageClassName` out.** Then the claim gets the default class and orders a brand-new, empty disk instead of taking yours. If you want no class at all, write `storageClassName: ""`.
+
+**Two Pods for the rescue.** Make sure that the old Pod is really gone before a new one writes to the same disk.
+
+**Forgetting `Released` volumes.** In a cloud, you keep paying for them. Look for them from time to time.
+
+<KeyPoints>
+
+- You can describe existing storage by hand as a PersistentVolume.
+- Class, access mode and size must fit.
+- `Retain` keeps the data. The volume is then `Released`, not free.
+- Remove `claimRef`, and it can be claimed again.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+Often asked: "A PV exists with old data. Make a PVC that uses exactly this one, and mount it in the Deployment." Compare class, mode and size, remove an old `claimRef` if there is one, and check that both say `Bound`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A claim for 2Gi is Pending, and there is a free volume with 1Gi of the same class. Why do they not match?</summary>
+
+The volume is too small. It must have at least the size that the claim asks for.
+
+</details>
+
+<details>
+
+<summary>Why does a Released volume not simply go to the next claim that fits?</summary>
+
+Because somebody's data is still on it. A person has to decide whether it may be handed on.
+
+</details>
+
+Practise in the [storage deep dive lab](/labs/m26/). Next: the hardest guest of all, a database.

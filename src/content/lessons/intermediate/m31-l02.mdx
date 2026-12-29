@@ -1,0 +1,226 @@
+---
+{
+  "lessonId": "m31-l02",
+  "title": "What cloud native means",
+  "description": "The ideas behind Kubernetes. Why small services, throwaway servers and automation belong together, and when not to use them.",
+  "level": "intermediate",
+  "module": "m31",
+  "order": 2,
+  "minutes": 11,
+  "prerequisites": [
+    "m31-l01"
+  ],
+  "objectives": [
+    "Explain cloud native in your own words.",
+    "Check an app against the rules that make it run well on Kubernetes.",
+    "Name the people who work on such a platform, and what each does."
+  ],
+  "concepts": [
+    {
+      "id": "m31-l02-principles",
+      "title": "Cloud native principles",
+      "scene": "m31-l02-pets"
+    },
+    {
+      "id": "m31-l02-twelve-factor",
+      "title": "The twelve-factor app",
+      "scene": "m31-l02-pets"
+    },
+    {
+      "id": "m31-l02-microservices",
+      "title": "Monoliths and microservices",
+      "scene": "m31-l02-split"
+    },
+    {
+      "id": "m31-l02-serverless",
+      "title": "Serverless on Kubernetes",
+      "scene": "m31-l02-split"
+    },
+    {
+      "id": "m31-l02-roles",
+      "title": "Roles around the platform",
+      "scene": "m31-l02-split"
+    }
+  ],
+  "sources": [
+    {
+      "title": "CNCF Cloud Native Definition",
+      "url": "https://github.com/cncf/toc/blob/main/DEFINITION.md"
+    },
+    {
+      "title": "The Twelve-Factor App",
+      "url": "https://12factor.net/"
+    },
+    {
+      "title": "Configuration best practices",
+      "url": "https://kubernetes.io/docs/concepts/configuration/overview/"
+    },
+    {
+      "title": "Knative",
+      "url": "https://knative.dev/docs/"
+    },
+    {
+      "title": "Site Reliability Engineering, table of contents",
+      "url": "https://sre.google/sre-book/table-of-contents/"
+    }
+  ],
+  "lab": "m31",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Why all this effort?
+
+You could put your app on one big server and look after it well. Many good companies did that for years. So why containers, Pods, probes and all the rest?
+
+Because of a different attitude. It is called **cloud native**, and Kubernetes is only a tool for it. In one sentence: *build your system so that any part may fail or be replaced at any moment, and nobody has to get up at night.*
+
+<RealLife title="the famous cook, or a good kitchen">
+
+Restaurant A has a famous cook. Everything is in his head. The food is wonderful, until he is ill. Then the restaurant is closed.
+
+Restaurant B has written recipes, equal workstations and trained staff. No single person is a star. If somebody is missing, somebody else steps in, and the guest does not notice.
+
+Restaurant B can also open a second branch. Restaurant A cannot.
+
+</RealLife>
+
+## The ideas, one by one
+
+You have already used all of them. Now they get names:
+
+- **Say what you want, not how.** You write "three copies", not "start one, then another". This is called *declarative*.
+- **Replace, do not repair.** A server with problems is thrown away and built again from the same image. Nobody logs in and turns a screw. This is called *immutable infrastructure*.
+- **Expect failure.** Disks break and nodes disappear. Everything has a second copy, a probe and a way back.
+- **Automate.** What a person does by hand three times, a machine should do.
+- **Keep parts loose.** Each part can be changed without all the others.
+- **Look inside.** Metrics, logs and traces belong to the app from the first day.
+
+People sometimes say *cattle, not pets*. A pet has a name, and you nurse it when it is ill. In a large herd, no single animal matters. It sounds a bit rough, but nobody forgets it.
+
+<Scene id="m31-l02-pets" />
+
+## Try it: replace, do not repair
+
+Repair something by hand and see how long it lasts:
+
+```bash
+kubectl create deployment herd --image=nginx:1.27.5
+kubectl rollout status deployment/herd --timeout=60s
+kubectl exec deployment/herd -- sh -c 'echo "repaired by hand" > /usr/share/nginx/html/index.html'
+kubectl exec deployment/herd -- curl -s localhost
+kubectl delete pod -l app=herd
+kubectl rollout status deployment/herd --timeout=60s
+kubectl exec deployment/herd -- curl -s localhost | head -n 4
+kubectl delete deployment herd
+```
+
+The new Pod comes from the image, and your repair is gone. If a change should last, it has to go into the image or the YAML.
+
+## Is my app ready?
+
+There is a well-known list for this, the **twelve-factor app**. It was written in 2011, before Kubernetes existed, and it still fits remarkably well. These are the points that matter most here:
+
+| Question | If the answer is no |
+|---|---|
+| Does it take its settings from outside? | You need a new image for each environment |
+| Does it keep nothing important in the container? | Data is lost with every new Pod |
+| Does it write its logs to the normal output? | `kubectl logs` stays empty |
+| Does it start in seconds and stop politely? | Updates are slow and visitors are thrown out |
+| Can two copies run side by side? | You cannot scale it |
+| Is everything it needs in the image? | "But it works on my computer" |
+
+You can also bring an app to Kubernetes that fails some of these. But each "no" costs you something, and now you know what.
+
+## One big app or many small ones?
+
+A **monolith** is one app that does everything. With **microservices**, each job is an app of its own: one for the cart, one for payment, one for sending mail. They talk over the network.
+
+| | Monolith | Microservices |
+|---|---|---|
+| Start | easy | hard |
+| Find a mistake | in one place | across many places. You need traces |
+| Release a change | everything together | each on its own |
+| Scale | everything together | only the busy part |
+| Fits | small teams, new products | many teams that get in each other's way |
+
+Many people think that Kubernetes means microservices. That is not true. A tidy monolith with three copies runs very well on it. Split it when you have a reason, such as a part that needs far more machines, or teams that keep waiting for each other. And not because it is modern.
+
+<Scene id="m31-l02-split" />
+
+If you do have many small services, a **service mesh** can take over the traffic between them: encrypt it, measure it, and try again after errors. You will meet it in Advanced.
+
+## Serverless: only when somebody comes
+
+**Serverless** goes one step further. You hand over a small piece of code. It runs when a request comes, and otherwise nothing runs and nothing costs. There are still servers, of course. You just do not see them.
+
+On Kubernetes, **Knative** can do this, and **KEDA** can scale to zero. The price is the **cold start**: the first visitor has to wait until something is running.
+
+<RealLife title="the food truck">
+
+Why pay for a kitchen for a party that takes place twice a year? You call a food truck. It comes when you need it. But the first guest has to wait until the stove is hot.
+
+</RealLife>
+
+## Who does what?
+
+In a small company, one person does everything. In a larger one, you will meet these names:
+
+- **Developers** build the apps.
+- **DevOps** is not really a job. It is an agreement: those who build it also help to run it, and both sides work together.
+- **SRE**, site reliability engineers, make sure that it keeps running. They measure, set goals (you remember SLOs), and automate boring work.
+- **Platform engineers** build the platform that others use: clusters, templates, a way to release with one click. Their customers are the developers.
+- **Security engineers** set the rules and check them. If that begins early, while the code is being written, it is called **DevSecOps**.
+- **FinOps** looks at the bill, and asks why there are twenty idle nodes.
+
+## When Kubernetes is not the answer
+
+You are becoming an expert. A part of that is saying no.
+
+One small website with few visitors? A simple web host is enough. A team of two with one app? Look at a managed container service first. Kubernetes pays off when you have several apps, several teams, or high demands on reliability. Otherwise you spend your time looking after the cluster instead of your product.
+
+## Mistakes people make
+
+**Lift and shift, and done.** Putting an old app into a container does not make it cloud native. If it keeps files locally and has to be stopped by hand, it will do so in a Pod too.
+
+**A distributed monolith.** Twenty services that can only be released together. You have all the disadvantages of both worlds.
+
+**Automating a mess.** First make it clear, then automate it.
+
+<KeyPoints>
+
+- Cloud native means: any part may fail, and it goes on.
+- Say what you want, replace instead of repairing, automate, and look inside.
+- Microservices are a choice, not a duty.
+- A good engineer also knows when Kubernetes is too much.
+
+</KeyPoints>
+
+<ExamTip for="KCNA">
+
+Typical questions: What is the advantage of immutable infrastructure? What does an SRE do? What does serverless mean? If two answers sound right, take the one with more automation and less work by hand.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>An app stores uploaded files in a folder in its container. Which rule does it break, and what happens?</summary>
+
+It keeps something important in the container. The files are gone with the next new Pod, and with several copies, each one would have different files. Use object storage or a volume.
+
+</details>
+
+<details>
+
+<summary>A server behaves strangely. A colleague wants to log in and repair it by hand. What would a cloud native team do?</summary>
+
+Take it out of service, replace it with a new one from the same template, and then find the reason in the logs. If the template is wrong, correct the template.
+
+</details>
+
+Take an app that you know and ask it the six questions from the table. After the next lesson, the [speed and exam lab](/labs/m31/) brings you back to the terminal. Next: how to become fast with `kubectl`, and how to pass the exams.
