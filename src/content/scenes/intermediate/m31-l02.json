@@ -1,0 +1,502 @@
+[
+  {
+    "id": "m31-l02-pets",
+    "title": "Repair it, or take a new one?",
+    "kind": "lifecycle",
+    "description": "See two ways to deal with a server that has a problem.",
+    "assumption": "The app keeps its data somewhere else.",
+    "frames": [
+      {
+        "title": "A server with a name",
+        "narration": "Somebody set it up by hand over many years. Nobody knows all the steps any more.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Special server",
+            "type": "node",
+            "state": "warning",
+            "detail": "Set up by hand"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "s",
+            "label": "turn a screw",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "It breaks at night",
+        "narration": "You have to get up and repair it. If you cannot, the app is gone.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Special server",
+            "type": "node",
+            "state": "failed",
+            "detail": "Set up by hand"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "s",
+            "label": "how was it set up?",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The other way: write it down",
+        "narration": "Everything about the app is in an image and in YAML files.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Image and YAML",
+            "type": "object",
+            "state": "ready",
+            "detail": "In Git"
+          },
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "From the image"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "p",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Replace it",
+        "narration": "The Pod breaks, and a new one starts from the same recipe. You can stay in bed.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Image and YAML",
+            "type": "object",
+            "state": "ready",
+            "detail": "In Git"
+          },
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "failed",
+            "detail": "From the image"
+          },
+          {
+            "id": "p",
+            "label": "New Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "From the same image"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "p",
+            "label": "start a new one",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "A quick repair by hand",
+        "description": "You change something inside a running container.",
+        "frames": [
+          {
+            "title": "It works",
+            "narration": "You open a shell in the Pod and fix a file. The customers are happy.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "From the image"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "p",
+                "label": "fix by hand",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The next Pod has the old mistake",
+            "narration": "The Pod is replaced, and your fix is gone.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "failed",
+                "detail": "From the image"
+              },
+              {
+                "id": "p",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": "From the same image"
+              },
+              {
+                "id": "g",
+                "label": "Image and YAML",
+                "type": "object",
+                "state": "idle",
+                "detail": "In Git"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "p",
+                "label": "without your fix",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Fix the recipe",
+            "narration": "Change the image or the YAML. Then every new Pod has the fix.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "Image and YAML",
+                "type": "object",
+                "state": "ready",
+                "detail": "In Git"
+              },
+              {
+                "id": "p",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "From the same image"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "g",
+                "label": "fix",
+                "state": "active"
+              },
+              {
+                "from": "g",
+                "to": "p",
+                "label": "with your fix",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m31-l02-split",
+    "title": "One big kitchen or many small ones?",
+    "kind": "cluster",
+    "description": "See what changes when one app is split into several.",
+    "assumption": "A small online shop.",
+    "frames": [
+      {
+        "title": "One app does everything",
+        "narration": "It is easy to build, to test and to understand. For many shops this is enough.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitors",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "One app",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Cart, payment and mail"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only one part is busy",
+        "narration": "Everybody fills their cart, but you have to copy the whole app.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitors",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "One app",
+            "type": "pod",
+            "state": "warning",
+            "detail": "10 copies of everything"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "m",
+            "label": "many visitors",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Split it",
+        "narration": "Each job is an app of its own. You give more copies only to the cart.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitors",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Cart",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Payment",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Mail",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "c",
+            "label": "many visitors",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "There is a price",
+        "narration": "The parts talk over the network now. Calls can fail, and a mistake is harder to find. You need traces.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitors",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Cart",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Payment",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Mail",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "slow",
+            "state": "blocked"
+          },
+          {
+            "from": "p",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Start a part only when it is needed",
+        "description": "Mail is sent only a few times a day.",
+        "frames": [
+          {
+            "title": "Nothing runs",
+            "narration": "The mail app has zero copies and costs nothing.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Payment",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Mail",
+                "type": "pod",
+                "state": "idle",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "An order arrives",
+            "narration": "A tool such as Knative or KEDA starts a copy.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Payment",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Mail",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "e",
+                "label": "please send a mail",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The first one has to wait",
+            "narration": "Starting takes a moment. This is called a cold start. Later the app goes back to zero.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Payment",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Mail",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "e",
+                "label": "one moment",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

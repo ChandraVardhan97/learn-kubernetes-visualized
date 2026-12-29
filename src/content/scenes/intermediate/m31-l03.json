@@ -1,0 +1,522 @@
+[
+  {
+    "id": "m31-l03-loop",
+    "title": "Four steps for every task",
+    "kind": "flow",
+    "description": "Let kubectl write the YAML, change it, apply it, and check it.",
+    "assumption": "You have a terminal and a cluster.",
+    "frames": [
+      {
+        "title": "Let kubectl write it",
+        "narration": "The dry run prints the YAML and does not create anything. You save it in a file.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Task",
+            "type": "object",
+            "state": "active",
+            "detail": "Read it twice"
+          },
+          {
+            "id": "k",
+            "label": "kubectl create",
+            "type": "actor",
+            "state": "active",
+            "detail": "--dry-run=client -o yaml"
+          },
+          {
+            "id": "f",
+            "label": "File",
+            "type": "object",
+            "state": "active",
+            "detail": "pod.yaml"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "f",
+            "label": "write",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Add what is missing",
+        "narration": "You forgot the name of a field? kubectl explain tells you.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "kubectl explain",
+            "type": "object",
+            "state": "active",
+            "detail": "Names of the fields"
+          },
+          {
+            "id": "f",
+            "label": "File",
+            "type": "object",
+            "state": "active",
+            "detail": "pod.yaml"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "f",
+            "label": "runAsUser",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Apply it",
+        "narration": "Now the cluster gets the file.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "File",
+            "type": "object",
+            "state": "ready",
+            "detail": "pod.yaml"
+          },
+          {
+            "id": "c",
+            "label": "Cluster",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "c",
+            "label": "kubectl apply",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Check it",
+        "narration": "Look at the result. Is the Pod running? Is it in the right namespace? Only then is the task done.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Cluster",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Result",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Task",
+            "type": "object",
+            "state": "ready",
+            "detail": "Read it twice"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "t",
+            "label": "does it fit the task?",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "\"Forbidden: pod updates may not change\"",
+        "description": "Some fields of a running Pod cannot be changed.",
+        "frames": [
+          {
+            "title": "You edit a running Pod",
+            "narration": "You want to add a volume with kubectl edit.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "kubectl create",
+                "type": "actor",
+                "state": "active",
+                "detail": "--dry-run=client -o yaml"
+              },
+              {
+                "id": "c",
+                "label": "Cluster",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "c",
+                "label": "change the Pod",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The cluster refuses",
+            "narration": "kubectl saves your version in a file and shows you its name.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Cluster",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "f",
+                "label": "File",
+                "type": "object",
+                "state": "active",
+                "detail": "pod.yaml"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "f",
+                "label": "not allowed",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Replace the Pod",
+            "narration": "kubectl replace --force -f deletes the old Pod and creates the new one.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "File",
+                "type": "object",
+                "state": "ready",
+                "detail": "pod.yaml"
+              },
+              {
+                "id": "c",
+                "label": "Cluster",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Result",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "c",
+                "label": "replace --force",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "r",
+                "label": "new Pod",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m31-l03-time",
+    "title": "Two hours, one question at a time",
+    "kind": "chart",
+    "description": "Plan the two hours of a practical exam.",
+    "assumption": "About 16 tasks in 120 minutes. The exact number changes.",
+    "frames": [
+      {
+        "title": "Read, then connect",
+        "narration": "Read the whole task. Copy the command that connects you to the right machine. Look at the namespace.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "The clock",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Easy tasks",
+            "type": "object",
+            "state": "active",
+            "detail": "2 to 4 minutes each"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "e",
+            "label": "first round",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Collect the easy points",
+        "narration": "Do what you can do quickly, and check each result.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Easy tasks",
+            "type": "object",
+            "state": "ready",
+            "detail": "2 to 4 minutes each"
+          },
+          {
+            "id": "p",
+            "label": "Points",
+            "type": "object",
+            "state": "active",
+            "detail": "You do not need all of them"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "p",
+            "label": "check it, then go on",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Stuck? Mark it and go on",
+        "narration": "After eight minutes, go to the next task. One hard task is worth no more than two easy ones.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Normal tasks",
+            "type": "object",
+            "state": "ready",
+            "detail": "6 to 8 minutes each"
+          },
+          {
+            "id": "h",
+            "label": "Hard tasks",
+            "type": "object",
+            "state": "warning",
+            "detail": "Marked for later"
+          },
+          {
+            "id": "p",
+            "label": "Points",
+            "type": "object",
+            "state": "active",
+            "detail": "You do not need all of them"
+          },
+          {
+            "id": "c",
+            "label": "The clock",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "h",
+            "to": "c",
+            "label": "come back later",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Keep the last ten minutes",
+        "narration": "Go back to the marked tasks. Half a solution can also give points.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Hard tasks",
+            "type": "object",
+            "state": "active",
+            "detail": "Marked for later"
+          },
+          {
+            "id": "p",
+            "label": "Points",
+            "type": "object",
+            "state": "ready",
+            "detail": "You do not need all of them"
+          },
+          {
+            "id": "c",
+            "label": "The clock",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "p",
+            "label": "what you can",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Stuck on the first task",
+        "description": "A hard task comes first.",
+        "frames": [
+          {
+            "title": "Twenty minutes are gone",
+            "narration": "You want to finish it, and the clock is running.",
+            "nodes": [
+              {
+                "id": "h",
+                "label": "Hard tasks",
+                "type": "object",
+                "state": "failed",
+                "detail": "Marked for later"
+              },
+              {
+                "id": "c",
+                "label": "The clock",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "h",
+                "to": "c",
+                "label": "20 minutes",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The easy ones have to wait",
+            "narration": "In the end there is no time for tasks that you can do.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Easy tasks",
+                "type": "object",
+                "state": "warning",
+                "detail": "2 to 4 minutes each"
+              },
+              {
+                "id": "m",
+                "label": "Normal tasks",
+                "type": "object",
+                "state": "warning",
+                "detail": "6 to 8 minutes each"
+              },
+              {
+                "id": "c",
+                "label": "The clock",
+                "type": "actor",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "e",
+                "label": "no time",
+                "state": "blocked"
+              },
+              {
+                "from": "c",
+                "to": "m",
+                "label": "no time",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Practise to let go",
+            "narration": "Use a timer when you do the labs. Learn to stop after eight minutes.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "The clock",
+                "type": "actor",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Easy tasks",
+                "type": "object",
+                "state": "ready",
+                "detail": "2 to 4 minutes each"
+              },
+              {
+                "id": "p",
+                "label": "Points",
+                "type": "object",
+                "state": "ready",
+                "detail": "You do not need all of them"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "e",
+                "label": "next one",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

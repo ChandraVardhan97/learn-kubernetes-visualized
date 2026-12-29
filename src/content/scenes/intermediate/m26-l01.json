@@ -1,0 +1,542 @@
+[
+  {
+    "id": "m26-l01-kinds",
+    "title": "Drawer, shelf or warehouse?",
+    "kind": "storage",
+    "description": "See which kind of storage fits which kind of data.",
+    "assumption": "One typical example for each kind.",
+    "frames": [
+      {
+        "title": "The drawer: block storage",
+        "narration": "The database gets a disk of its own. It is fast, and only one node uses it.",
+        "nodes": [
+          {
+            "id": "db",
+            "label": "Database",
+            "type": "pod",
+            "state": "active",
+            "detail": "Many small changes"
+          },
+          {
+            "id": "b",
+            "label": "Block storage",
+            "type": "storage",
+            "state": "ready",
+            "detail": "One node, very fast"
+          }
+        ],
+        "edges": [
+          {
+            "from": "db",
+            "to": "b",
+            "label": "ReadWriteOnce",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The shelf: file storage",
+        "narration": "Two copies of the website on two nodes need the same files. They share a folder over the network.",
+        "nodes": [
+          {
+            "id": "w1",
+            "label": "Website, copy 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "w2",
+            "label": "Website, copy 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "File storage",
+            "type": "storage",
+            "state": "ready",
+            "detail": "A shared folder"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w1",
+            "to": "f",
+            "label": "ReadWriteMany",
+            "state": "active"
+          },
+          {
+            "from": "w2",
+            "to": "f",
+            "label": "ReadWriteMany",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The warehouse: object storage",
+        "narration": "The photo app stores each photo under a name. It is not a disk. The app talks to it over HTTP.",
+        "nodes": [
+          {
+            "id": "ph",
+            "label": "Photo app",
+            "type": "pod",
+            "state": "active",
+            "detail": "Many big files"
+          },
+          {
+            "id": "o",
+            "label": "Object storage",
+            "type": "service",
+            "state": "ready",
+            "detail": "Reached over HTTP"
+          }
+        ],
+        "edges": [
+          {
+            "from": "ph",
+            "to": "o",
+            "label": "PUT photo.jpg",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Choose by the way you use it",
+        "narration": "Ask: who needs it, and how? Moving the data later is hard work.",
+        "nodes": [
+          {
+            "id": "db",
+            "label": "Database",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Many small changes"
+          },
+          {
+            "id": "b",
+            "label": "Block storage",
+            "type": "storage",
+            "state": "ready",
+            "detail": "One node, very fast"
+          },
+          {
+            "id": "w1",
+            "label": "Website, copy 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "File storage",
+            "type": "storage",
+            "state": "ready",
+            "detail": "A shared folder"
+          },
+          {
+            "id": "ph",
+            "label": "Photo app",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Many big files"
+          },
+          {
+            "id": "o",
+            "label": "Object storage",
+            "type": "service",
+            "state": "ready",
+            "detail": "Reached over HTTP"
+          }
+        ],
+        "edges": [
+          {
+            "from": "db",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "w1",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "ph",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "A database on the shelf",
+        "description": "Somebody puts the database on a shared folder.",
+        "frames": [
+          {
+            "title": "It seems to work",
+            "narration": "The database starts and saves its files over the network.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "active",
+                "detail": "Many small changes"
+              },
+              {
+                "id": "f",
+                "label": "File storage",
+                "type": "storage",
+                "state": "active",
+                "detail": "A shared folder"
+              }
+            ],
+            "edges": [
+              {
+                "from": "db",
+                "to": "f",
+                "label": "every small change",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It gets slow",
+            "narration": "Every tiny change travels over the network. Some databases can even damage their files there.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Many small changes"
+              },
+              {
+                "id": "f",
+                "label": "File storage",
+                "type": "storage",
+                "state": "warning",
+                "detail": "A shared folder"
+              }
+            ],
+            "edges": [
+              {
+                "from": "db",
+                "to": "f",
+                "label": "slow",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Give it its own disk",
+            "narration": "Use block storage for databases and keep the shared folder for files.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Many small changes"
+              },
+              {
+                "id": "b",
+                "label": "Block storage",
+                "type": "storage",
+                "state": "ready",
+                "detail": "One node, very fast"
+              }
+            ],
+            "edges": [
+              {
+                "from": "db",
+                "to": "b",
+                "label": "fast",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m26-l01-speed",
+    "title": "A motorbike and a truck",
+    "kind": "chart",
+    "description": "Two apps use the same disk and need a different kind of speed.",
+    "assumption": "The numbers are examples. Look at the page of your storage for the real ones.",
+    "frames": [
+      {
+        "title": "The letter: latency",
+        "narration": "How long does one small write take? For a database this matters most.",
+        "nodes": [
+          {
+            "id": "db",
+            "label": "Database",
+            "type": "pod",
+            "state": "active",
+            "detail": "Thousands of small writes"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "active",
+            "detail": "3000 small steps each second"
+          },
+          {
+            "id": "m",
+            "label": "What you measure",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "db",
+            "to": "d",
+            "label": "one write",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "m",
+            "label": "1 millisecond",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Many letters: IOPS",
+        "narration": "How many small writes can the disk do in one second?",
+        "nodes": [
+          {
+            "id": "db",
+            "label": "Database",
+            "type": "pod",
+            "state": "active",
+            "detail": "Thousands of small writes"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "active",
+            "detail": "3000 small steps each second"
+          },
+          {
+            "id": "m",
+            "label": "What you measure",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "db",
+            "to": "d",
+            "label": "many writes",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "m",
+            "label": "3000 each second",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The truck: throughput",
+        "narration": "How many megabytes go through in one second? For a backup this matters most.",
+        "nodes": [
+          {
+            "id": "bk",
+            "label": "Backup",
+            "type": "pod",
+            "state": "active",
+            "detail": "One big file"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "active",
+            "detail": "3000 small steps each second"
+          },
+          {
+            "id": "m",
+            "label": "What you measure",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "bk",
+            "to": "d",
+            "label": "one big stream",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "m",
+            "label": "125 MB each second",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One number is not enough",
+        "narration": "\"Fast disk\" says nothing. Ask which kind of speed your app needs.",
+        "nodes": [
+          {
+            "id": "db",
+            "label": "Database",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Thousands of small writes"
+          },
+          {
+            "id": "bk",
+            "label": "Backup",
+            "type": "pod",
+            "state": "ready",
+            "detail": "One big file"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "ready",
+            "detail": "3000 small steps each second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "db",
+            "to": "d",
+            "label": "small steps",
+            "state": "active"
+          },
+          {
+            "from": "bk",
+            "to": "d",
+            "label": "big stream",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The disk that was too small",
+        "description": "The database is slow, but the disk is half empty.",
+        "frames": [
+          {
+            "title": "Free space, and still slow",
+            "narration": "The app waits for the disk. There is enough room on it.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Thousands of small writes"
+              },
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "warning",
+                "detail": "3000 small steps each second"
+              }
+            ],
+            "edges": [
+              {
+                "from": "db",
+                "to": "d",
+                "label": "waiting",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The speed limit is reached",
+            "narration": "In many clouds a small disk is also a slow disk. The 3000 steps are used up.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Thousands of small writes"
+              },
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "failed",
+                "detail": "3000 small steps each second"
+              },
+              {
+                "id": "m",
+                "label": "What you measure",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "m",
+                "label": "3000 of 3000",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Buy speed, not space",
+            "narration": "Take a faster class or a bigger disk. Then measure again.",
+            "nodes": [
+              {
+                "id": "db",
+                "label": "Database",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Thousands of small writes"
+              },
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "ready",
+                "detail": "3000 small steps each second"
+              }
+            ],
+            "edges": [
+              {
+                "from": "db",
+                "to": "d",
+                "label": "no more waiting",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

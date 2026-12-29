@@ -1,0 +1,653 @@
+[
+  {
+    "id": "m25-l03-entry",
+    "title": "Three doors that build on each other",
+    "kind": "flow",
+    "description": "See which callers each type of Service lets in.",
+    "assumption": "The cluster runs at a cloud company that can make load balancers.",
+    "frames": [
+      {
+        "title": "ClusterIP: only inside",
+        "narration": "Only apps in the cluster can use this address. Visitors from outside cannot reach it.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "App in the cluster",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "ClusterIP",
+            "type": "service",
+            "state": "ready",
+            "detail": "An inside number"
+          },
+          {
+            "id": "p",
+            "label": "Your Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Visitor outside",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "x",
+            "to": "c",
+            "label": "no way in",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "NodePort: a door on every node",
+        "narration": "Now every node has the same open port. Whoever can reach a node can come in.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Visitor outside",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "Port 31234",
+            "type": "node",
+            "state": "active",
+            "detail": "Open on every node"
+          },
+          {
+            "id": "c",
+            "label": "ClusterIP",
+            "type": "service",
+            "state": "ready",
+            "detail": "An inside number"
+          },
+          {
+            "id": "p",
+            "label": "Your Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "n",
+            "label": "any node",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "LoadBalancer: a real address",
+        "narration": "The cloud adds a public address in front and sends visitors to the nodes.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Visitor outside",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Load balancer",
+            "type": "service",
+            "state": "ready",
+            "detail": "Public address"
+          },
+          {
+            "id": "n",
+            "label": "Port 31234",
+            "type": "node",
+            "state": "ready",
+            "detail": "Open on every node"
+          },
+          {
+            "id": "c",
+            "label": "ClusterIP",
+            "type": "service",
+            "state": "ready",
+            "detail": "An inside number"
+          },
+          {
+            "id": "p",
+            "label": "Your Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everything is still there",
+        "narration": "A LoadBalancer has a NodePort, and a NodePort has a ClusterIP. Apps inside still use the inside number.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "App in the cluster",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "ClusterIP",
+            "type": "service",
+            "state": "ready",
+            "detail": "An inside number"
+          },
+          {
+            "id": "p",
+            "label": "Your Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Load balancer",
+            "type": "service",
+            "state": "ready",
+            "detail": "Public address"
+          },
+          {
+            "id": "n",
+            "label": "Port 31234",
+            "type": "node",
+            "state": "ready",
+            "detail": "Open on every node"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The address is always \"pending\"",
+        "description": "You ask for a LoadBalancer on your own laptop.",
+        "frames": [
+          {
+            "title": "Please give me an address",
+            "narration": "Kubernetes asks for a load balancer.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "active",
+                "detail": "Public address"
+              },
+              {
+                "id": "c",
+                "label": "ClusterIP",
+                "type": "service",
+                "state": "ready",
+                "detail": "An inside number"
+              }
+            ],
+            "edges": [
+              {
+                "from": "l",
+                "to": "c",
+                "label": "waiting for an address",
+                "state": "idle"
+              }
+            ]
+          },
+          {
+            "title": "Nobody answers",
+            "narration": "There is no cloud here. EXTERNAL-IP shows <pending> forever. Your YAML is right.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Visitor outside",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "warning",
+                "detail": "Public address"
+              },
+              {
+                "id": "c",
+                "label": "ClusterIP",
+                "type": "service",
+                "state": "ready",
+                "detail": "An inside number"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "l",
+                "label": "no address",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Use another way",
+            "narration": "Use port-forward for a test, or install a program that gives out addresses, such as MetalLB.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Visitor outside",
+                "type": "actor",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "ClusterIP",
+                "type": "service",
+                "state": "ready",
+                "detail": "An inside number"
+              },
+              {
+                "id": "p",
+                "label": "Your Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "c",
+                "label": "port-forward",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m25-l03-policy",
+    "title": "Who called me?",
+    "kind": "flow",
+    "description": "See why the app sometimes sees the address of a node and not of the visitor.",
+    "assumption": "The Pod runs on Node 2 only.",
+    "frames": [
+      {
+        "title": "The visitor comes to Node 1",
+        "narration": "Node 1 has no Pod of this app, but it takes the call.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitor",
+            "type": "actor",
+            "state": "active",
+            "detail": "203.0.113.7"
+          },
+          {
+            "id": "n1",
+            "label": "Node 1",
+            "type": "node",
+            "state": "active",
+            "detail": "Has no Pod"
+          },
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "idle",
+            "detail": "Has the Pod"
+          },
+          {
+            "id": "p",
+            "label": "App",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Writes down who called"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "n1",
+            "label": "from 203.0.113.7",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Node 1 passes it on",
+        "narration": "It writes its own address on it, so that the answer comes back.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitor",
+            "type": "actor",
+            "state": "ready",
+            "detail": "203.0.113.7"
+          },
+          {
+            "id": "n1",
+            "label": "Node 1",
+            "type": "node",
+            "state": "active",
+            "detail": "Has no Pod"
+          },
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "active",
+            "detail": "Has the Pod"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "from Node 1",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The app sees the wrong caller",
+        "narration": "In the log you find the address of Node 1. The visitor is lost.",
+        "nodes": [
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "Has the Pod"
+          },
+          {
+            "id": "p",
+            "label": "App",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Writes down who called"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n2",
+            "to": "p",
+            "label": "from Node 1",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only accept your own calls",
+        "narration": "With externalTrafficPolicy: Local, a node only takes calls for its own Pods. The address of the visitor stays.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitor",
+            "type": "actor",
+            "state": "active",
+            "detail": "203.0.113.7"
+          },
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "Has the Pod"
+          },
+          {
+            "id": "p",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Writes down who called"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "n2",
+            "label": "from 203.0.113.7",
+            "state": "active"
+          },
+          {
+            "from": "n2",
+            "to": "p",
+            "label": "from 203.0.113.7",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "A node without a Pod",
+        "description": "The price of the setting Local.",
+        "frames": [
+          {
+            "title": "Nobody at home",
+            "narration": "A visitor calls Node 1 directly. There is no Pod, and the node may not pass it on.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Visitor",
+                "type": "actor",
+                "state": "warning",
+                "detail": "203.0.113.7"
+              },
+              {
+                "id": "n1",
+                "label": "Node 1",
+                "type": "node",
+                "state": "failed",
+                "detail": "Has no Pod"
+              }
+            ],
+            "edges": [
+              {
+                "from": "v",
+                "to": "n1",
+                "label": "no answer",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The load balancer checks",
+            "narration": "It asks every node if it has a Pod.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "n1",
+                "label": "Node 1",
+                "type": "node",
+                "state": "warning",
+                "detail": "Has no Pod"
+              },
+              {
+                "id": "n2",
+                "label": "Node 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "Has the Pod"
+              }
+            ],
+            "edges": [
+              {
+                "from": "l",
+                "to": "n1",
+                "label": "no Pod",
+                "state": "blocked"
+              },
+              {
+                "from": "l",
+                "to": "n2",
+                "label": "has a Pod",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Visitors go to the right node",
+            "narration": "The load balancer uses only nodes that have a Pod.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Visitor",
+                "type": "actor",
+                "state": "active",
+                "detail": "203.0.113.7"
+              },
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "n2",
+                "label": "Node 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "Has the Pod"
+              },
+              {
+                "id": "p",
+                "label": "App",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Writes down who called"
+              }
+            ],
+            "edges": [
+              {
+                "from": "v",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "l",
+                "to": "n2",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "n2",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,551 @@
+[
+  {
+    "id": "m27-l01-cpu",
+    "title": "Two cooks and one oven",
+    "kind": "chart",
+    "description": "See what a CPU request does, and what a CPU limit does.",
+    "assumption": "One CPU core. Linux counts in slices of a tenth of a second.",
+    "frames": [
+      {
+        "title": "Ben has nothing to do",
+        "narration": "Asha’s app may use the whole core. A request is not a limit.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha’s app",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Request 200m"
+          },
+          {
+            "id": "b",
+            "label": "Ben’s app",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Request 100m"
+          },
+          {
+            "id": "o",
+            "label": "One CPU core",
+            "type": "node",
+            "state": "active",
+            "detail": "The oven"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "o",
+            "label": "all of it",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Both want it",
+        "narration": "Now the requests count. Asha asked for twice as much, so she gets twice as much time.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha’s app",
+            "type": "pod",
+            "state": "active",
+            "detail": "Request 200m"
+          },
+          {
+            "id": "b",
+            "label": "Ben’s app",
+            "type": "pod",
+            "state": "active",
+            "detail": "Request 100m"
+          },
+          {
+            "id": "o",
+            "label": "One CPU core",
+            "type": "node",
+            "state": "warning",
+            "detail": "The oven"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "o",
+            "label": "two parts",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "o",
+            "label": "one part",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Now there is a limit",
+        "narration": "A limit of 500m means half of every slice. When the half is used up, the app has to stop.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha’s app",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Request 200m"
+          },
+          {
+            "id": "l",
+            "label": "CPU limit",
+            "type": "control",
+            "state": "active",
+            "detail": "Half of every slice"
+          },
+          {
+            "id": "o",
+            "label": "One CPU core",
+            "type": "node",
+            "state": "idle",
+            "detail": "The oven"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "l",
+            "label": "time used up",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Waiting in front of an empty oven",
+        "narration": "Nobody else uses the core, and still the app waits for the next slice. This is called throttling.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha’s app",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Request 200m"
+          },
+          {
+            "id": "l",
+            "label": "CPU limit",
+            "type": "control",
+            "state": "warning",
+            "detail": "Half of every slice"
+          },
+          {
+            "id": "o",
+            "label": "One CPU core",
+            "type": "node",
+            "state": "ready",
+            "detail": "The oven"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "l",
+            "label": "wait",
+            "state": "blocked"
+          },
+          {
+            "from": "l",
+            "to": "o",
+            "label": "free",
+            "state": "idle"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Slow, but the average looks fine",
+        "description": "The app uses 30% on average, but some requests are slow.",
+        "frames": [
+          {
+            "title": "A short burst",
+            "narration": "A request arrives, and eight threads start to work at once.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Asha’s app",
+                "type": "pod",
+                "state": "active",
+                "detail": "Request 200m"
+              },
+              {
+                "id": "o",
+                "label": "One CPU core",
+                "type": "node",
+                "state": "active",
+                "detail": "The oven"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "o",
+                "label": "8 threads",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The slice is empty at once",
+            "narration": "They use up the whole share in a few milliseconds. Then all of them wait.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Asha’s app",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Request 200m"
+              },
+              {
+                "id": "l",
+                "label": "CPU limit",
+                "type": "control",
+                "state": "warning",
+                "detail": "Half of every slice"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "l",
+                "label": "stopped",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Look at the right number",
+            "narration": "Look for throttled periods, not only for the average. Raise or remove the limit if it does not help anybody.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Asha’s app",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Request 200m"
+              },
+              {
+                "id": "l",
+                "label": "CPU limit",
+                "type": "control",
+                "state": "idle",
+                "detail": "Half of every slice"
+              },
+              {
+                "id": "o",
+                "label": "One CPU core",
+                "type": "node",
+                "state": "active",
+                "detail": "The oven"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "o",
+                "label": "works through",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m27-l01-memory",
+    "title": "Two ways to run out of memory",
+    "kind": "lifecycle",
+    "description": "A container can hit its own limit, or the whole node can run out.",
+    "assumption": "The kubelet looks at use, priority and requests to choose.",
+    "frames": [
+      {
+        "title": "Case 1: your own limit",
+        "narration": "The node has enough memory, but App A needs more than its limit.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node",
+            "type": "node",
+            "state": "ready",
+            "detail": "Plenty of memory"
+          },
+          {
+            "id": "a",
+            "label": "App A",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Over its own limit"
+          },
+          {
+            "id": "x",
+            "label": "Linux",
+            "type": "control",
+            "state": "active",
+            "detail": "Guards the limits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "x",
+            "label": "more, please",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Linux stops the app",
+        "narration": "The container is stopped. You see OOMKilled and exit code 137. Then it starts again on the same node.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node",
+            "type": "node",
+            "state": "ready",
+            "detail": "Plenty of memory"
+          },
+          {
+            "id": "a",
+            "label": "App A",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Over its own limit"
+          },
+          {
+            "id": "x",
+            "label": "Linux",
+            "type": "control",
+            "state": "active",
+            "detail": "Guards the limits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "a",
+            "label": "OOMKilled",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Case 2: the node is full",
+        "narration": "All apps together use too much. Now the kubelet has to choose somebody.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node",
+            "type": "node",
+            "state": "warning",
+            "detail": "Almost no memory left"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Looks after the node"
+          },
+          {
+            "id": "b",
+            "label": "App B",
+            "type": "pod",
+            "state": "active",
+            "detail": "Uses more than it asked for"
+          },
+          {
+            "id": "c",
+            "label": "App C",
+            "type": "pod",
+            "state": "active",
+            "detail": "Uses less than it asked for"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "k",
+            "label": "memory is low",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Who took more than they asked for?",
+        "narration": "App B uses more than its request, so it has to leave. App C stays. The whole Pod B is gone, with the status Evicted.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node",
+            "type": "node",
+            "state": "active",
+            "detail": "Almost no memory left"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Looks after the node"
+          },
+          {
+            "id": "b",
+            "label": "App B",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Uses more than it asked for"
+          },
+          {
+            "id": "c",
+            "label": "App C",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Uses less than it asked for"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "b",
+            "label": "Evicted",
+            "state": "blocked"
+          },
+          {
+            "from": "k",
+            "to": "c",
+            "label": "may stay",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Your request protects you",
+        "description": "The same app with an honest request.",
+        "frames": [
+          {
+            "title": "It asks for what it needs",
+            "narration": "App B now has a higher request.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "App B",
+                "type": "pod",
+                "state": "active",
+                "detail": "Uses more than it asked for"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "idle",
+                "detail": "Looks after the node"
+              },
+              {
+                "id": "n",
+                "label": "Node",
+                "type": "node",
+                "state": "idle",
+                "detail": "Plenty of memory"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The node is full again",
+            "narration": "The kubelet looks for Pods that use more than they asked for. App B is not one of them any more.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Node",
+                "type": "node",
+                "state": "warning",
+                "detail": "Almost no memory left"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "active",
+                "detail": "Looks after the node"
+              },
+              {
+                "id": "c",
+                "label": "App C",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Uses less than it asked for"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "k",
+                "label": "memory is low",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "c",
+                "label": "within its request",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Somebody else goes first",
+            "narration": "A Pod without any request is an easy choice. An honest memory request is your insurance.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "active",
+                "detail": "Looks after the node"
+              },
+              {
+                "id": "a",
+                "label": "App A",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Over its own limit"
+              },
+              {
+                "id": "c",
+                "label": "App C",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Uses less than it asked for"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "a",
+                "label": "goes first",
+                "state": "blocked"
+              },
+              {
+                "from": "k",
+                "to": "c",
+                "label": "stays",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

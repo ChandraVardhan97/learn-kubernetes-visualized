@@ -26,7 +26,7 @@ for(const scene of scenes){
  }
 }
 // Levels whose lessons follow the current format. The others join this list when they are rewritten.
-const storyLevels=new Set(['foundations']);
+const storyLevels=new Set(['foundations','intermediate']);
 const lessonIds=new Set<string>();const conceptIds=new Set<string>();
 for(const {data:d,text,file} of lessons){
  if(lessonIds.has(d.lessonId))errors.push(`Duplicate lesson ID: ${d.lessonId}`);lessonIds.add(d.lessonId);
