@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-Learn Kubernetes by seeing it work. 78 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 39 labs run on your own laptop.
+Learn Kubernetes by seeing it work. 90 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 44 labs run on your own laptop.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
