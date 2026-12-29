@@ -1,53 +1,53 @@
 [
   {
-    "title": "Remove one indirection from the failing request",
+    "title": "Skip one step at a time",
     "kind": "flow",
-    "description": "Compare DNS, ClusterIP and direct endpoint traffic from one diagnostic client.",
-    "assumption": "One healthy-looking backend; actual provider may transform packet addresses at different points.",
+    "description": "Test the same call in four ways and find the broken part.",
+    "assumption": "One Pod behind the Service. Details differ between network add-ons.",
     "frames": [
       {
-        "title": "Test resolution",
-        "narration": "Resolve the Service name from the same client and inspect resolver configuration if this fails.",
+        "title": "Does the name work?",
+        "narration": "Ask DNS for the name of the Service. If this fails, look at DNS first.",
         "nodes": [
           {
             "id": "0",
             "label": "Client Pod",
-            "detail": "Keep source constant",
+            "detail": "Always test from the same Pod",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
             "label": "DNS",
-            "detail": "Resolve api Service name",
+            "detail": "Knows the name api",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Service VIP",
-            "detail": "ClusterIP:80",
+            "label": "Service address",
+            "detail": "Port 80",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "EndpointSlice",
-            "detail": "Ready Pod address",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Backend Pod",
+            "label": "App Pod",
             "detail": "Listens on 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Data plane / policy",
-            "detail": "Implementation-specific forwarding",
+            "label": "Rules and policies",
+            "detail": "Forward or block",
             "type": "node",
             "state": "idle"
           }
@@ -56,55 +56,55 @@
           {
             "from": "0",
             "to": "1",
-            "label": "DNS query",
+            "label": "what is the address?",
             "state": "active"
           }
         ],
         "code": "kubectl exec client -- nslookup api"
       },
       {
-        "title": "Check usable selection",
-        "narration": "Inspect selector labels and readiness conditions. A Service with no usable backend can still resolve successfully.",
+        "title": "Is anybody ready?",
+        "narration": "Look at the EndpointSlice. An empty list means a wrong label or no ready Pod. The name still works in that case.",
         "nodes": [
           {
             "id": "0",
             "label": "Client Pod",
-            "detail": "Keep source constant",
+            "detail": "Always test from the same Pod",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "DNS",
-            "detail": "Resolve api Service name",
+            "detail": "Knows the name api",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Service VIP",
-            "detail": "ClusterIP:80",
+            "label": "Service address",
+            "detail": "Port 80",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "EndpointSlice",
-            "detail": "Ready Pod address",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Backend Pod",
+            "label": "App Pod",
             "detail": "Listens on 8080",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Data plane / policy",
-            "detail": "Implementation-specific forwarding",
+            "label": "Rules and policies",
+            "detail": "Forward or block",
             "type": "node",
             "state": "idle"
           }
@@ -113,54 +113,54 @@
           {
             "from": "3",
             "to": "4",
-            "label": "address + ready",
+            "label": "in the list and ready",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Probe the Service path",
-        "narration": "Send to ClusterIP and Service port. This tests virtual-address forwarding plus the remaining backend path.",
+        "title": "Does the Service address work?",
+        "narration": "Call the IP address of the Service. This skips DNS.",
         "nodes": [
           {
             "id": "0",
             "label": "Client Pod",
-            "detail": "Keep source constant",
+            "detail": "Always test from the same Pod",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "DNS",
-            "detail": "Resolve api Service name",
+            "detail": "Knows the name api",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Service VIP",
-            "detail": "ClusterIP:80",
+            "label": "Service address",
+            "detail": "Port 80",
             "type": "service",
             "state": "active"
           },
           {
             "id": "3",
             "label": "EndpointSlice",
-            "detail": "Ready Pod address",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Backend Pod",
+            "label": "App Pod",
             "detail": "Listens on 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Data plane / policy",
-            "detail": "Implementation-specific forwarding",
+            "label": "Rules and policies",
+            "detail": "Forward or block",
             "type": "node",
             "state": "active"
           }
@@ -169,7 +169,7 @@
           {
             "from": "0",
             "to": "2",
-            "label": "ClusterIP:80",
+            "label": "call the Service",
             "state": "active"
           },
           {
@@ -181,54 +181,54 @@
           {
             "from": "5",
             "to": "4",
-            "label": "targetPort 8080",
+            "label": "port 8080",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Compare direct endpoint traffic",
-        "narration": "Bypass DNS and Service selection using the ready Pod address and target port from the same client. A difference narrows the failing boundary.",
+        "title": "Does the Pod itself answer?",
+        "narration": "Call the Pod directly on its own port. This skips DNS and the Service. The first test that works shows you where the problem is.",
         "nodes": [
           {
             "id": "0",
             "label": "Client Pod",
-            "detail": "Keep source constant",
+            "detail": "Always test from the same Pod",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "DNS",
-            "detail": "Resolve api Service name",
+            "detail": "Knows the name api",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Service VIP",
-            "detail": "ClusterIP:80",
+            "label": "Service address",
+            "detail": "Port 80",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "EndpointSlice",
-            "detail": "Ready Pod address",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Backend Pod",
+            "label": "App Pod",
             "detail": "Listens on 8080",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Data plane / policy",
-            "detail": "Implementation-specific forwarding",
+            "label": "Rules and policies",
+            "detail": "Forward or block",
             "type": "node",
             "state": "idle"
           }
@@ -237,7 +237,7 @@
           {
             "from": "0",
             "to": "4",
-            "label": "PodIP:8080",
+            "label": "call the Pod directly",
             "state": "active"
           }
         ]
@@ -246,52 +246,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "DNS egress is blocked",
-        "description": "The client cannot resolve names but direct address traffic is permitted.",
+        "label": "When a policy blocks DNS",
+        "description": "The app works, but its name cannot be found.",
         "frames": [
           {
-            "title": "Name lookup times out",
-            "narration": "An egress-isolated client has no suitable DNS allow rule.",
+            "title": "The name gets no answer",
+            "narration": "A policy locks the way out of the client, also for DNS.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client Pod",
-                "detail": "Keep source constant",
+                "detail": "Always test from the same Pod",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "1",
                 "label": "DNS",
-                "detail": "Resolve api Service name",
+                "detail": "Knows the name api",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "2",
-                "label": "Service VIP",
-                "detail": "ClusterIP:80",
+                "label": "Service address",
+                "detail": "Port 80",
                 "type": "service",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "EndpointSlice",
-                "detail": "Ready Pod address",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Backend Pod",
+                "label": "App Pod",
                 "detail": "Listens on 8080",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Data plane / policy",
-                "detail": "Implementation-specific forwarding",
+                "label": "Rules and policies",
+                "detail": "Forward or block",
                 "type": "node",
                 "state": "idle"
               }
@@ -300,54 +300,54 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "DNS blocked",
+                "label": "blocked",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Direct address request works",
-            "narration": "The application path can work when discovery is bypassed; this does not prove DNS is healthy.",
+            "title": "The direct call works",
+            "narration": "With the IP address the app answers. So the app is fine, and DNS is the problem.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client Pod",
-                "detail": "Keep source constant",
+                "detail": "Always test from the same Pod",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "DNS",
-                "detail": "Resolve api Service name",
+                "detail": "Knows the name api",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Service VIP",
-                "detail": "ClusterIP:80",
+                "label": "Service address",
+                "detail": "Port 80",
                 "type": "service",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "EndpointSlice",
-                "detail": "Ready Pod address",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Backend Pod",
+                "label": "App Pod",
                 "detail": "Listens on 8080",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "5",
-                "label": "Data plane / policy",
-                "detail": "Implementation-specific forwarding",
+                "label": "Rules and policies",
+                "detail": "Forward or block",
                 "type": "node",
                 "state": "idle"
               }
@@ -356,54 +356,54 @@
               {
                 "from": "0",
                 "to": "4",
-                "label": "direct IP succeeds",
+                "label": "the direct call works",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Repair DNS access deliberately",
-            "narration": "Verify DNS workload health and actual labels, then allow the required UDP/TCP DNS path rather than opening every egress destination.",
+            "title": "Open only the way to DNS",
+            "narration": "Allow UDP and TCP on port 53 to the DNS Pods. Do not open everything.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client Pod",
-                "detail": "Keep source constant",
+                "detail": "Always test from the same Pod",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "DNS",
-                "detail": "Resolve api Service name",
+                "detail": "Knows the name api",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Service VIP",
-                "detail": "ClusterIP:80",
+                "label": "Service address",
+                "detail": "Port 80",
                 "type": "service",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "EndpointSlice",
-                "detail": "Ready Pod address",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Backend Pod",
+                "label": "App Pod",
                 "detail": "Listens on 8080",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Data plane / policy",
-                "detail": "Implementation-specific forwarding",
+                "label": "Rules and policies",
+                "detail": "Forward or block",
                 "type": "node",
                 "state": "active"
               }
@@ -412,7 +412,7 @@
               {
                 "from": "0",
                 "to": "5",
-                "label": "narrow DNS policy",
+                "label": "allow only DNS",
                 "state": "active"
               }
             ],
@@ -424,47 +424,47 @@
     "id": "m12-l02-network-ladder"
   },
   {
-    "title": "Follow claim, attach, mount and file access separately",
+    "title": "Bought, delivered, plugged in, readable?",
     "kind": "storage",
-    "description": "Classify storage errors using PVC status, Pod events and process permissions.",
-    "assumption": "A CSI driver with attachment is illustrated; some drivers skip that checkpoint.",
+    "description": "Four steps for a disk, and a different error at each one.",
+    "assumption": "This storage uses all four steps. Some kinds skip the delivery.",
     "frames": [
       {
-        "title": "Check binding first",
-        "narration": "A Pending claim needs class, provisioner and consumer-topology evidence. A Bound claim has passed that checkpoint.",
+        "title": "Step 1: is there a disk?",
+        "narration": "If the claim is Pending, look at the StorageClass and the events of the claim.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC",
-            "detail": "Pending or Bound",
+            "detail": "Pending or Bound?",
             "type": "object",
             "state": "active"
           },
           {
             "id": "1",
             "label": "Provisioner",
-            "detail": "Class and topology",
+            "detail": "Makes the disk",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Attachment",
-            "detail": "Backend → selected worker",
+            "label": "Attach",
+            "detail": "Disk connected to the node",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node mount",
-            "detail": "Publish filesystem into Pod",
+            "label": "Mount",
+            "detail": "Disk becomes a folder",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "App process",
-            "detail": "UID/GID accesses /data",
+            "label": "App",
+            "detail": "Opens files in /data",
             "type": "pod",
             "state": "idle"
           }
@@ -473,47 +473,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "provision or bind",
+            "label": "make a disk",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check attachment ownership",
-        "narration": "An attachment error can reflect topology or another active node attachment. Establish writer ownership before forcing detach.",
+        "title": "Step 2: is it on the right node?",
+        "narration": "FailedAttachVolume often means that the disk is still connected to another node. Find out who uses it before you force anything.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC",
-            "detail": "Pending or Bound",
+            "detail": "Pending or Bound?",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Provisioner",
-            "detail": "Class and topology",
+            "detail": "Makes the disk",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Attachment",
-            "detail": "Backend → selected worker",
+            "label": "Attach",
+            "detail": "Disk connected to the node",
             "type": "storage",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Node mount",
-            "detail": "Publish filesystem into Pod",
+            "label": "Mount",
+            "detail": "Disk becomes a folder",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "App process",
-            "detail": "UID/GID accesses /data",
+            "label": "App",
+            "detail": "Opens files in /data",
             "type": "pod",
             "state": "idle"
           }
@@ -522,47 +522,47 @@
           {
             "from": "1",
             "to": "2",
-            "label": "attach request",
+            "label": "connect it",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check node publication",
-        "narration": "FailedMount points to a later checkpoint such as backend connectivity, mount options, credentials or filesystem setup.",
+        "title": "Step 3: is the folder there?",
+        "narration": "FailedMount means that the node cannot open the disk. The event shows the reason.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC",
-            "detail": "Pending or Bound",
+            "detail": "Pending or Bound?",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Provisioner",
-            "detail": "Class and topology",
+            "detail": "Makes the disk",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Attachment",
-            "detail": "Backend → selected worker",
+            "label": "Attach",
+            "detail": "Disk connected to the node",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node mount",
-            "detail": "Publish filesystem into Pod",
+            "label": "Mount",
+            "detail": "Disk becomes a folder",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "App process",
-            "detail": "UID/GID accesses /data",
+            "label": "App",
+            "detail": "Opens files in /data",
             "type": "pod",
             "state": "idle"
           }
@@ -571,47 +571,47 @@
           {
             "from": "2",
             "to": "3",
-            "label": "node publication",
+            "label": "show it as a folder",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check application permission",
-        "narration": "A running container with permission denied may have a healthy mount but incompatible UID, group, mode or read-only settings.",
+        "title": "Step 4: may the app write?",
+        "narration": "\"Permission denied\" means that the folder is there, but this user may not write in it.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC",
-            "detail": "Pending or Bound",
+            "detail": "Pending or Bound?",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Provisioner",
-            "detail": "Class and topology",
+            "detail": "Makes the disk",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Attachment",
-            "detail": "Backend → selected worker",
+            "label": "Attach",
+            "detail": "Disk connected to the node",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node mount",
-            "detail": "Publish filesystem into Pod",
+            "label": "Mount",
+            "detail": "Disk becomes a folder",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "App process",
-            "detail": "UID/GID accesses /data",
+            "label": "App",
+            "detail": "Opens files in /data",
             "type": "pod",
             "state": "active"
           }
@@ -620,7 +620,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "open /data",
+            "label": "open a file",
             "state": "active"
           }
         ],
@@ -630,45 +630,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Filesystem permission denied after mount",
-        "description": "The claim is Bound and mounted but the process cannot write its intended directory.",
+        "label": "The folder is there, but locked",
+        "description": "The storage works. The rights do not fit.",
         "frames": [
           {
-            "title": "Infrastructure checkpoints pass",
-            "narration": "The backend attaches and the filesystem appears in the Pod.",
+            "title": "All steps worked",
+            "narration": "The disk is connected, and the folder is in the Pod.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC",
-                "detail": "Pending or Bound",
+                "detail": "Pending or Bound?",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "1",
                 "label": "Provisioner",
-                "detail": "Class and topology",
+                "detail": "Makes the disk",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Attachment",
-                "detail": "Backend → selected worker",
+                "label": "Attach",
+                "detail": "Disk connected to the node",
                 "type": "storage",
                 "state": "ready"
               },
               {
                 "id": "3",
-                "label": "Node mount",
-                "detail": "Publish filesystem into Pod",
+                "label": "Mount",
+                "detail": "Disk becomes a folder",
                 "type": "node",
                 "state": "ready"
               },
               {
                 "id": "4",
-                "label": "App process",
-                "detail": "UID/GID accesses /data",
+                "label": "App",
+                "detail": "Opens files in /data",
                 "type": "pod",
                 "state": "idle"
               }
@@ -677,47 +677,47 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "mounted",
+                "label": "folder is there",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Application write fails",
-            "narration": "The process UID/group lacks write permission, or the mounted path is intentionally read-only.",
+            "title": "Writing is refused",
+            "narration": "The app runs as a user who may not write here, or the folder is read only.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC",
-                "detail": "Pending or Bound",
+                "detail": "Pending or Bound?",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Provisioner",
-                "detail": "Class and topology",
+                "detail": "Makes the disk",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Attachment",
-                "detail": "Backend → selected worker",
+                "label": "Attach",
+                "detail": "Disk connected to the node",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Node mount",
-                "detail": "Publish filesystem into Pod",
+                "label": "Mount",
+                "detail": "Disk becomes a folder",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "App process",
-                "detail": "UID/GID accesses /data",
+                "label": "App",
+                "detail": "Opens files in /data",
                 "type": "pod",
                 "state": "warning"
               }
@@ -732,41 +732,41 @@
             ]
           },
           {
-            "title": "Fix the precise access requirement",
-            "narration": "Inspect ownership, mount flags and the security context. Recreating the PVC risks data without addressing the demonstrated access mismatch.",
+            "title": "Fix the rights",
+            "narration": "Look at the user, the group and fsGroup. A new claim would not help and could cost you your data.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC",
-                "detail": "Pending or Bound",
+                "detail": "Pending or Bound?",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Provisioner",
-                "detail": "Class and topology",
+                "detail": "Makes the disk",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Attachment",
-                "detail": "Backend → selected worker",
+                "label": "Attach",
+                "detail": "Disk connected to the node",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Node mount",
-                "detail": "Publish filesystem into Pod",
+                "label": "Mount",
+                "detail": "Disk becomes a folder",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "App process",
-                "detail": "UID/GID accesses /data",
+                "label": "App",
+                "detail": "Opens files in /data",
                 "type": "pod",
                 "state": "active"
               }
@@ -775,7 +775,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "compatible permissions",
+                "label": "may write now",
                 "state": "active"
               }
             ],

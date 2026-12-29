@@ -1,0 +1,620 @@
+[
+  {
+    "id": "m24-l03-helpers",
+    "title": "The prep cook, the cook and the dishwasher",
+    "kind": "lifecycle",
+    "description": "Follow three containers that share one Pod and one folder.",
+    "assumption": "All three are in the same Pod. Only the app is called by visitors.",
+    "frames": [
+      {
+        "title": "The prep cook comes first",
+        "narration": "It writes the first page into the shared folder. The others have to wait.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Prep cook",
+            "type": "pod",
+            "state": "active",
+            "detail": "Init container"
+          },
+          {
+            "id": "f",
+            "label": "Shared folder",
+            "type": "storage",
+            "state": "active",
+            "detail": "emptyDir"
+          },
+          {
+            "id": "s",
+            "label": "Helper",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Sidecar, stays the whole time"
+          },
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "idle",
+            "detail": "nginx, serves the page"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "f",
+            "label": "write the first page",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The prep cook goes home",
+        "narration": "It has finished. Now the helper starts, before the app.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Prep cook",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Init container"
+          },
+          {
+            "id": "s",
+            "label": "Helper",
+            "type": "pod",
+            "state": "active",
+            "detail": "Sidecar, stays the whole time"
+          },
+          {
+            "id": "f",
+            "label": "Shared folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "emptyDir"
+          },
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "idle",
+            "detail": "nginx, serves the page"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "f",
+            "label": "write a new page",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The app opens",
+        "narration": "The app serves what is in the folder. It does not know who writes there.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Helper",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Sidecar, stays the whole time"
+          },
+          {
+            "id": "f",
+            "label": "Shared folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "emptyDir"
+          },
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "nginx, serves the page"
+          },
+          {
+            "id": "v",
+            "label": "Visitor",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "f",
+            "to": "a",
+            "label": "read",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "a",
+            "label": "visit",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "They work side by side",
+        "narration": "The helper changes the page every five seconds. The app is not changed at all.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Helper",
+            "type": "pod",
+            "state": "active",
+            "detail": "Sidecar, stays the whole time"
+          },
+          {
+            "id": "f",
+            "label": "Shared folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "emptyDir"
+          },
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "nginx, serves the page"
+          },
+          {
+            "id": "v",
+            "label": "Visitor",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "f",
+            "label": "every 5 seconds",
+            "state": "active"
+          },
+          {
+            "from": "f",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "When the prep cook does not finish",
+        "description": "The init container fails.",
+        "frames": [
+          {
+            "title": "It does not work",
+            "narration": "The init container stops with an error. Kubernetes starts it again.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Prep cook",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Init container"
+              },
+              {
+                "id": "s",
+                "label": "Helper",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Sidecar, stays the whole time"
+              },
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "idle",
+                "detail": "nginx, serves the page"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Everybody waits",
+            "narration": "The Pod shows Init:CrashLoopBackOff. The app has not started, so it has no logs.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Prep cook",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Init container"
+              },
+              {
+                "id": "s",
+                "label": "Helper",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Sidecar, stays the whole time"
+              },
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "warning",
+                "detail": "nginx, serves the page"
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "s",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "s",
+                "to": "a",
+                "label": "waits",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Read the right logs",
+            "narration": "Ask for the logs of the init container with -c and its name.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Prep cook",
+                "type": "pod",
+                "state": "active",
+                "detail": "Init container"
+              },
+              {
+                "id": "s",
+                "label": "Helper",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Sidecar, stays the whole time"
+              },
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "idle",
+                "detail": "nginx, serves the page"
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "s",
+                "label": "then this",
+                "state": "idle"
+              },
+              {
+                "from": "s",
+                "to": "a",
+                "label": "then this",
+                "state": "idle"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m24-l03-sources",
+    "title": "Everything ready at the workstation",
+    "kind": "flow",
+    "description": "See how one folder can hold settings, a password and the name badge of the Pod.",
+    "assumption": "The folder is a projected volume.",
+    "frames": [
+      {
+        "title": "Settings from the notice board",
+        "narration": "The ConfigMap gives one file to the folder.",
+        "nodes": [
+          {
+            "id": "cm",
+            "label": "ConfigMap",
+            "type": "object",
+            "state": "active",
+            "detail": "Settings"
+          },
+          {
+            "id": "v",
+            "label": "One folder",
+            "type": "storage",
+            "state": "active",
+            "detail": "Projected volume"
+          }
+        ],
+        "edges": [
+          {
+            "from": "cm",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A password from the safe",
+        "narration": "The Secret adds a second file to the same folder.",
+        "nodes": [
+          {
+            "id": "cm",
+            "label": "ConfigMap",
+            "type": "object",
+            "state": "ready",
+            "detail": "Settings"
+          },
+          {
+            "id": "se",
+            "label": "Secret",
+            "type": "object",
+            "state": "active",
+            "detail": "A password"
+          },
+          {
+            "id": "v",
+            "label": "One folder",
+            "type": "storage",
+            "state": "active",
+            "detail": "Projected volume"
+          }
+        ],
+        "edges": [
+          {
+            "from": "cm",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "se",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "And the name badge",
+        "narration": "The downward API adds the labels of this Pod. The app does not have to ask the API server.",
+        "nodes": [
+          {
+            "id": "cm",
+            "label": "ConfigMap",
+            "type": "object",
+            "state": "ready",
+            "detail": "Settings"
+          },
+          {
+            "id": "se",
+            "label": "Secret",
+            "type": "object",
+            "state": "ready",
+            "detail": "A password"
+          },
+          {
+            "id": "me",
+            "label": "Facts about the Pod",
+            "type": "object",
+            "state": "active",
+            "detail": "Name, node, labels"
+          },
+          {
+            "id": "v",
+            "label": "One folder",
+            "type": "storage",
+            "state": "active",
+            "detail": "Projected volume"
+          }
+        ],
+        "edges": [
+          {
+            "from": "cm",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "se",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "me",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The app opens one folder",
+        "narration": "Everything is there, and the app does not care where it came from.",
+        "nodes": [
+          {
+            "id": "cm",
+            "label": "ConfigMap",
+            "type": "object",
+            "state": "ready",
+            "detail": "Settings"
+          },
+          {
+            "id": "se",
+            "label": "Secret",
+            "type": "object",
+            "state": "ready",
+            "detail": "A password"
+          },
+          {
+            "id": "me",
+            "label": "Facts about the Pod",
+            "type": "object",
+            "state": "ready",
+            "detail": "Name, node, labels"
+          },
+          {
+            "id": "v",
+            "label": "One folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Projected volume"
+          },
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Reads files"
+          }
+        ],
+        "edges": [
+          {
+            "from": "cm",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "se",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "me",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "a",
+            "label": "read",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Files change, variables do not",
+        "description": "The same setting can arrive as a file or as a variable.",
+        "frames": [
+          {
+            "title": "You change the ConfigMap",
+            "narration": "It gets a new value.",
+            "nodes": [
+              {
+                "id": "cm",
+                "label": "ConfigMap",
+                "type": "object",
+                "state": "active",
+                "detail": "Settings"
+              },
+              {
+                "id": "v",
+                "label": "One folder",
+                "type": "storage",
+                "state": "idle",
+                "detail": "Projected volume"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The file follows after a while",
+            "narration": "The kubelet updates the file. The app can read it again.",
+            "nodes": [
+              {
+                "id": "cm",
+                "label": "ConfigMap",
+                "type": "object",
+                "state": "ready",
+                "detail": "Settings"
+              },
+              {
+                "id": "v",
+                "label": "One folder",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Projected volume"
+              },
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Reads files"
+              }
+            ],
+            "edges": [
+              {
+                "from": "cm",
+                "to": "v",
+                "label": "new value",
+                "state": "active"
+              },
+              {
+                "from": "v",
+                "to": "a",
+                "label": "read again",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A variable keeps the old value",
+            "narration": "Variables are set once, at the start. The Pod must restart to see the new value.",
+            "nodes": [
+              {
+                "id": "cm",
+                "label": "ConfigMap",
+                "type": "object",
+                "state": "ready",
+                "detail": "Settings"
+              },
+              {
+                "id": "env",
+                "label": "App",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Reads variables"
+              }
+            ],
+            "edges": [
+              {
+                "from": "cm",
+                "to": "env",
+                "label": "only at the start",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

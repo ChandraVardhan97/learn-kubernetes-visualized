@@ -1,0 +1,645 @@
+[
+  {
+    "id": "m26-l03-restart",
+    "title": "The piano comes back to its place",
+    "kind": "lifecycle",
+    "description": "See what Kubernetes does when a database Pod is gone.",
+    "assumption": "One database Pod with its own claim on storage that still works.",
+    "frames": [
+      {
+        "title": "Two orders are saved",
+        "narration": "The database writes them to its disk and not into the container.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Apps",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "postgres-0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Saves the orders"
+          },
+          {
+            "id": "c",
+            "label": "Claim",
+            "type": "object",
+            "state": "ready",
+            "detail": "data-postgres-0"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Two orders"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "p",
+            "label": "order",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "c",
+            "label": "write",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The Pod is gone",
+        "narration": "The apps cannot reach the database now. The disk is not touched.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Apps",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "postgres-0",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Saves the orders"
+          },
+          {
+            "id": "c",
+            "label": "Claim",
+            "type": "object",
+            "state": "ready",
+            "detail": "data-postgres-0"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Two orders"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "p",
+            "label": "no answer",
+            "state": "blocked"
+          },
+          {
+            "from": "c",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Same name, same disk",
+        "narration": "The StatefulSet starts a new postgres-0. It gets the same claim.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "StatefulSet",
+            "type": "control",
+            "state": "active",
+            "detail": "Wants postgres-0"
+          },
+          {
+            "id": "p",
+            "label": "postgres-0",
+            "type": "pod",
+            "state": "active",
+            "detail": "A new Pod"
+          },
+          {
+            "id": "c",
+            "label": "Claim",
+            "type": "object",
+            "state": "ready",
+            "detail": "data-postgres-0"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Two orders"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "p",
+            "label": "start again",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "c",
+            "label": "same claim",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The database cleans up",
+        "narration": "PostgreSQL reads its own notes and repairs what was half finished. Both orders are there.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Apps",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "postgres-0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "A new Pod"
+          },
+          {
+            "id": "d",
+            "label": "Disk",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Two orders"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "p",
+            "label": "answers again",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "d",
+            "label": "2 orders",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "A wrong command",
+        "description": "Here a disk that survives does not help.",
+        "frames": [
+          {
+            "title": "Somebody deletes the table",
+            "narration": "The database does what it is told.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Apps",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "postgres-0",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Saves the orders"
+              },
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "warning",
+                "detail": "Two orders"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "p",
+                "label": "DROP TABLE",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "d",
+                "label": "deleted",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A restart changes nothing",
+            "narration": "The new Pod reads the same disk. The orders are gone there too.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "StatefulSet",
+                "type": "control",
+                "state": "active",
+                "detail": "Wants postgres-0"
+              },
+              {
+                "id": "p",
+                "label": "postgres-0",
+                "type": "pod",
+                "state": "warning",
+                "detail": "A new Pod"
+              },
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Two orders"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "p",
+                "label": "start again",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "d",
+                "label": "no orders",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Only a backup helps",
+            "narration": "You load the file from last night. That is why you need backups even with good disks.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Disk",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Two orders"
+              },
+              {
+                "id": "p",
+                "label": "postgres-0",
+                "type": "pod",
+                "state": "ready",
+                "detail": "A new Pod"
+              },
+              {
+                "id": "a",
+                "label": "Apps",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "p",
+                "label": "load the backup",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "d",
+                "label": "orders are back",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m26-l03-who",
+    "title": "The caretaker and the piano tuner",
+    "kind": "ownership",
+    "description": "See why two copies of a database need more than Kubernetes alone.",
+    "assumption": "One leader takes all writes. The other member copies them.",
+    "frames": [
+      {
+        "title": "Two Pods are not a team",
+        "narration": "With replicas: 2, Kubernetes gives you two databases. They do not know each other.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "active",
+            "detail": "Starts Pods, keeps disks"
+          },
+          {
+            "id": "a",
+            "label": "Database 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Leader"
+          },
+          {
+            "id": "b",
+            "label": "Database 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Empty, knows nobody"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "a",
+            "label": "start",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "b",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Somebody has to copy",
+        "narration": "An operator sets up the copying. Every change goes from the leader to the second one.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Operator",
+            "type": "control",
+            "state": "active",
+            "detail": "Knows this database"
+          },
+          {
+            "id": "a",
+            "label": "Database 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Leader"
+          },
+          {
+            "id": "b",
+            "label": "Database 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Copies the leader"
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "b",
+            "label": "set up",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "b",
+            "label": "every change",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The leader is gone",
+        "narration": "The operator sees it and chooses the second one. There must never be two leaders.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Operator",
+            "type": "control",
+            "state": "active",
+            "detail": "Knows this database"
+          },
+          {
+            "id": "a",
+            "label": "Database 1",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Leader"
+          },
+          {
+            "id": "b",
+            "label": "Database 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "The new leader"
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "a",
+            "label": "no answer",
+            "state": "blocked"
+          },
+          {
+            "from": "o",
+            "to": "b",
+            "label": "you are the leader now",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The apps follow",
+        "narration": "The operator points the Service to the new leader. Kubernetes brings back the first Pod, and it joins as a copy.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Apps",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Database 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "The new leader"
+          },
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "active",
+            "detail": "Starts Pods, keeps disks"
+          },
+          {
+            "id": "a",
+            "label": "Database 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Leader"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "b",
+            "label": "orders",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "a",
+            "label": "start again",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "every change",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Two leaders at once",
+        "description": "The worst thing that can happen to a database.",
+        "frames": [
+          {
+            "title": "The network breaks in two",
+            "narration": "The two databases cannot see each other, and each one thinks that the other is dead.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Database 1",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Leader"
+              },
+              {
+                "id": "b",
+                "label": "Database 2",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Copies the leader"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "no contact",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Both take orders",
+            "narration": "Now there are two different truths. This is called split brain.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Apps",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Database 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Leader"
+              },
+              {
+                "id": "b",
+                "label": "Database 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": "The new leader"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "a",
+                "label": "order 7",
+                "state": "active"
+              },
+              {
+                "from": "x",
+                "to": "b",
+                "label": "another order 7",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Only a majority may decide",
+            "narration": "Good operators need more than half of the votes for a new leader. That is why there are often three members.",
+            "nodes": [
+              {
+                "id": "o",
+                "label": "Operator",
+                "type": "control",
+                "state": "ready",
+                "detail": "Knows this database"
+              },
+              {
+                "id": "a",
+                "label": "Database 1",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Leader"
+              },
+              {
+                "id": "b",
+                "label": "Database 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Copies the leader"
+              }
+            ],
+            "edges": [
+              {
+                "from": "o",
+                "to": "a",
+                "label": "one leader",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "b",
+                "label": "every change",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -68,22 +68,22 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
   const id = 'm07-l02-affinity';
   await page.goto(`/learn/intermediate/m07-l02/#scene-${id}`);
   const scene = page.locator(`#scene-${id}`);
-  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: 'First, cross out' })).toBeVisible();
   await scene.getByRole('button', { name: 'Next step' }).click();
-  await expect(scene.getByRole('heading', { name: 'Resolve Pod affinity' })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: 'Then, look at the wishes' })).toBeVisible();
   await scene.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: 'First, cross out' })).toBeVisible();
   await scene.getByRole('button', { name: /^Step 4:/ }).press('Enter');
   await expect(scene.getByRole('button', { name: 'Start again' })).toBeVisible();
   await page.keyboard.press('ArrowLeft');
   await expect(scene.getByRole('button', { name: /^Step 3:/ })).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(scene.getByRole('heading', { name: 'Read node labels' })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: 'First, cross out' })).toBeVisible();
   await page.keyboard.press('ArrowLeft');
   await expect(scene.getByRole('button', { name: /^Step 1:/ })).toHaveAttribute('aria-current', 'step');
 
   await page.goto(`/learn/intermediate/m07-l02/?scene=${id}&variant=failure&step=1#scene-${id}`);
-  await expect(scene.getByRole('heading', { name: 'Second replica waits' })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: 'The second copy waits' })).toBeVisible();
 });
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {

@@ -2,18 +2,18 @@
 {
   "lessonId": "m09-l01",
   "title": "Volumes and persistent claims",
-  "description": "Decide which files should survive a container restart, Pod replacement, or storage release.",
+  "description": "Find out which files survive when a container restarts or a Pod is replaced, and keep the important ones.",
   "level": "intermediate",
   "module": "m09",
   "order": 1,
-  "minutes": 18,
+  "minutes": 11,
   "prerequisites": [
-    "m08-l03"
+    "m25-l03"
   ],
   "objectives": [
-    "Match container files, emptyDir, and claims to the lifetime the application needs.",
-    "Trace a mount from its container directory to a bound PersistentVolume.",
-    "Predict the effects of access modes and reclaim policy before changing a workload."
+    "Say which files are lost when a container or a Pod goes away.",
+    "Ask for a disk with a PersistentVolumeClaim and use it in a Pod.",
+    "Choose an access mode, and know what happens to the data when a claim is deleted."
   ],
   "concepts": [
     {
@@ -48,24 +48,54 @@
     }
   ],
   "lab": "m09",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-name-the-lifetime-of-every-file" aria-hidden="true" />Which files survive a restart or replacement
+## <span id="mental-model-name-the-lifetime-of-every-file" aria-hidden="true" />Where did my file go?
 
-A report generator writes a scratch file and a finished report. The scratch file belongs to the current run. The report should still exist if Kubernetes replaces the Pod. Start by picking the lifetime each file needs. A container’s writable image layer can be lost when the container is recreated. An **emptyDir** volume starts with a Pod and is available through container restarts within that Pod. When the Pod goes away, its `emptyDir` goes with it.
+You start a database in a Pod. You store some orders. The Pod is replaced, as Pods are. The orders are gone.
 
-A **PersistentVolumeClaim (PVC)** is a request for storage in a namespace. A **PersistentVolume (PV)** represents a specific piece of storage the cluster can provide. A claim binds to a volume that satisfies requirements such as capacity, storage class, and access mode. The Pod refers to the claim by name and mounts the storage in a container. Work through the first scene with both a container restart and a Pod replacement.
+That is not a bug. A container can write files, but they live in the container. When a new container takes its place, it starts from the image again, clean and empty. For a web server that is fine. For a database it is a disaster.
+
+So for every file, ask one question: **how long does it have to live?**
+
+<RealLife title="the counter, the shelf and the locker">
+
+A cook has three places to put things.
+
+The **counter** is wiped clean at every shift change. Anything left there is gone. That is the container's own file system.
+
+The **shelf** at the workstation stays as long as the workstation is there. The next cook at this station finds everything. But if the station is taken down, the shelf goes too. That is an **emptyDir** volume.
+
+And there are **lockers** in the hall. A locker does not belong to a station at all. Today's cook has the key, and tomorrow somebody else can have it. What is inside stays. That is a **PersistentVolume**.
+
+</RealLife>
+
+| Place | Survives a container restart | Survives a new Pod |
+|---|---|---|
+| Container file system | no | no |
+| `emptyDir` | yes | no |
+| Persistent volume | yes | yes |
 
 <Scene id="m09-l01-lifetime" />
 
-## <span id="walkthrough-a-claim-is-a-contract-not-a-directory-copied-between-pods" aria-hidden="true" />Connect a claim to a container directory
+## A locker and a request for a locker
 
-The example asks for a 1 GiB volume. The first document is a complete PVC. The second is a fragment for a Pod’s `spec`. The Pod-level volume named `data` refers to claim `app-data`. The container-level mount exposes that volume at `/data`. The writer appends a line every time the container starts, which makes it easy to see whether a later Pod found the old file.
+There are two objects, and people mix them up all the time.
+
+A **PersistentVolume**, or PV, is the locker: a real piece of storage.
+
+A **PersistentVolumeClaim**, or PVC, is your request: "I need a locker, at least this big." Kubernetes finds or creates a matching PV and ties the two together. This is called **binding**. From then on, the two belong to each other.
+
+Why two objects? Because you should not have to care where storage comes from. You ask for a gigabyte. Whether that is a disk in a cloud, a network share or a folder on a node is somebody else's business.
+
+## <span id="walkthrough-a-claim-is-a-contract-not-a-directory-copied-between-pods" aria-hidden="true" />Write a claim and use it
+
+Save this as `visits.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -78,48 +108,120 @@ spec:
     requests:
       storage: 1Gi
 ---
-# Fragment: a Pod spec mounting the claim in one container.
-containers:
-  - name: writer
-    image: busybox:1.36
-    command: ["sh", "-c", "echo marker >> /data/visits; sleep 3600"]
-    volumeMounts:
-      - name: data
-        mountPath: /data
-volumes:
-  - name: data
-    persistentVolumeClaim:
-      claimName: app-data
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: writer
+      image: busybox:1.36
+      command: ["sh", "-c", "echo \"$(date) I was here\" >> /data/visits; sleep 3600"]
+      volumeMounts:
+        - name: data # Put the volume called data...
+          mountPath: /data # ...at this folder in the container.
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: app-data # The volume is whatever this claim got.
 ```
 
-**ReadWriteOnce** allows mounting read-write from a single node. Multiple Pods on that one node may share the mount if the driver supports it. **ReadWriteMany** allows read-write mounts from multiple nodes with a compatible provider. **ReadWriteOncePod** restricts read-write use to a single Pod for supported CSI volumes. Access modes constrain placement and binding. Use an explicit read-only mount or appropriate filesystem permissions where the workload must be prevented from writing.
+Follow the names: the container mounts `data`, `data` is the claim `app-data`, and the claim is tied to a real disk. Each time the container starts, it writes one line.
+
+## <span id="practice-replace-the-pod-without-deleting-the-claim" aria-hidden="true" />Try it
+
+```bash
+kubectl apply -f visits.yaml
+kubectl wait --for=condition=Ready pod/writer --timeout=120s
+kubectl exec writer -- cat /data/visits
+kubectl get pvc,pv
+```
+
+One line, and the claim is `Bound`. Now throw the Pod away and make a new one:
+
+```bash
+kubectl delete pod writer
+kubectl apply -f visits.yaml
+kubectl wait --for=condition=Ready pod/writer --timeout=120s
+kubectl exec writer -- cat /data/visits
+```
+
+Two lines. The Pod is new, but the locker is the same.
+
+## Who may use it at the same time?
+
+The **access mode** says how the storage may be used:
+
+| Mode | Short | Meaning |
+|---|---|---|
+| `ReadWriteOnce` | RWO | Read and write, from **one node** |
+| `ReadWriteOncePod` | RWOP | Read and write, from **one Pod** only |
+| `ReadOnlyMany` | ROX | Only read, from many nodes |
+| `ReadWriteMany` | RWX | Read and write, from many nodes |
+
+The first one surprises people. `ReadWriteOnce` does not mean one Pod. Two Pods on the *same node* can both use it. If you need a strict "only one", take `ReadWriteOncePod`.
+
+`ReadWriteMany` sounds the most useful, but not every storage can do it. A normal cloud disk can only be plugged into one machine, just like a real one. For RWX you need a shared file system.
 
 <Scene id="m09-l01-access" />
 
-## <span id="practice-replace-the-pod-without-deleting-the-claim" aria-hidden="true" />Replace the Pod and read the old file
+## <span id="pitfalls-persistent-does-not-mean-backed-up" aria-hidden="true" />What if I delete the claim?
 
-In the [persistent storage lab](/labs/m09/), use the supplied writer manifest to create a complete Pod. Inspect the claim and the bound PV. Record the content of `/data/visits`, delete only the writer Pod, and recreate it with the same claim. After it starts, look for both the old and new marker. Compare the claim’s bound volume before and after.
+Then the **reclaim policy** of the volume decides:
+
+- `Delete`: the locker is emptied and removed. The data is gone. This is normal for storage that was created on request.
+- `Retain`: the locker stays, with everything in it, until a person takes care of it.
+
+Look before you delete. The column is called `RECLAIM POLICY`:
 
 ```bash
-kubectl get pvc app-data
-kubectl describe pvc app-data
 kubectl get pv
-kubectl exec writer -- cat /data/visits
-# Follow the lab instructions to delete and recreate only the writer Pod.
-kubectl get pod writer -o wide
-kubectl describe pod writer
+kubectl delete pod writer
+kubectl delete pvc app-data
 ```
 
-## <span id="pitfalls-persistent-does-not-mean-backed-up" aria-hidden="true" />Check what happens when a claim is deleted
+## Mistakes people make
 
-Deleting a claim releases its volume when no object is protecting it from deletion. The PV’s **reclaim policy** controls what happens next. `Delete` normally asks the provisioner to delete the backing storage. `Retain` leaves the storage for manual recovery or cleanup. Before deleting a claim, check the PV policy and verify you can restore important data from an independent copy.
+**Thinking that "persistent" means "backed up".** A persistent disk survives a new Pod. It does not survive a wrong command, a bug in your app or a fire. You still need a copy somewhere else.
+
+**Deleting a claim to "restart" the storage.** With the policy `Delete`, that destroys the data.
+
+**Putting a claim into a Deployment with several copies.** All copies share the *same* disk. For one disk per copy, use a StatefulSet.
+
+**Mounting over a folder that has files in it.** The volume covers what the image had there. The files seem to have vanished.
+
+<KeyPoints>
+
+- Files in a container are temporary. An `emptyDir` lives as long as the Pod.
+- A PVC is your request, and a PV is the real storage.
+- ReadWriteOnce means one node, not one Pod.
+- The reclaim policy decides whether your data survives the claim.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+You will be asked to create a PVC and mount it in a Pod. There is no `kubectl create pvc`, so copy the YAML from the documentation. If a claim stays `Pending`, compare its size, access mode and class with what is available.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The writer was replaced and its report survived. Would the same test establish that the report survives deletion of the PVC?</summary>
+<summary>A container writes a report to /tmp and then crashes. The kubelet restarts it. Is the report still there?</summary>
 
-It establishes persistence across a Pod replacement with the same claim. Deleting the claim exercises the volume’s reclaim behavior. Inspect the PV policy and use a separate disposable copy to test that path.
+No, unless `/tmp` is a volume. The new container starts from the image. An `emptyDir` mounted there would have kept the file, because the Pod is still the same.
 
 </details>
+
+<details>
+
+<summary>Two Pods use the same ReadWriteOnce claim, and both run. How can that be?</summary>
+
+They are on the same node. ReadWriteOnce limits the storage to one node. If the second Pod had been placed on another node, it could not have started.
+
+</details>
+
+Practise in the [storage lab](/labs/m09/). Next: who creates the disk when you ask for one?

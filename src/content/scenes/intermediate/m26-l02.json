@@ -1,0 +1,427 @@
+[
+  {
+    "id": "m26-l02-states",
+    "title": "The life of a locker",
+    "kind": "lifecycle",
+    "description": "Follow a volume from \"free\" to \"whose is this?\".",
+    "assumption": "The rule of this volume is Retain, so nothing is deleted by itself.",
+    "frames": [
+      {
+        "title": "Free",
+        "narration": "The locker has a number and waits for somebody.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Available"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "It belongs to somebody",
+        "narration": "A claim fits: same class, right access mode, and big enough. Now they belong together.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Bound"
+          },
+          {
+            "id": "c",
+            "label": "Claim",
+            "type": "object",
+            "state": "active",
+            "detail": "Wants 500 MiB"
+          },
+          {
+            "id": "p",
+            "label": "App",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes orders"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "c",
+            "label": "uses",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "v",
+            "label": "Bound",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The owner has left",
+        "narration": "The claim was deleted. The volume is Released: the data is still inside, but the locker is not free.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "warning",
+            "detail": "Released"
+          },
+          {
+            "id": "c",
+            "label": "Claim",
+            "type": "object",
+            "state": "failed",
+            "detail": "Deleted"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "v",
+            "label": "gone",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "A new owner may not open it",
+        "narration": "A new claim with the same name is somebody else for Kubernetes. It stays Pending.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "warning",
+            "detail": "Released"
+          },
+          {
+            "id": "n",
+            "label": "New claim",
+            "type": "object",
+            "state": "warning",
+            "detail": "Same name as before"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "v",
+            "label": "not yours",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "With the rule Delete",
+        "description": "Most disks from a StorageClass have this rule.",
+        "frames": [
+          {
+            "title": "The same start",
+            "narration": "The claim and the disk belong together.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Bound"
+              },
+              {
+                "id": "c",
+                "label": "Claim",
+                "type": "object",
+                "state": "active",
+                "detail": "Wants 500 MiB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "v",
+                "label": "Bound",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The claim is deleted",
+            "narration": "Kubernetes now follows the rule of the volume.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "warning",
+                "detail": "Bound"
+              },
+              {
+                "id": "c",
+                "label": "Claim",
+                "type": "object",
+                "state": "failed",
+                "detail": "Deleted"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "v",
+                "label": "Delete",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The disk is deleted too",
+            "narration": "Nothing is left. Set important volumes to Retain before you clean up.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Bound"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m26-l02-rescue",
+    "title": "Get your things out of the old locker",
+    "kind": "storage",
+    "description": "Bring back the data after somebody deleted the claim.",
+    "assumption": "The volume has the rule Retain, and you are sure that it is yours.",
+    "frames": [
+      {
+        "title": "Do not panic",
+        "narration": "The volume is Released. The data is still inside. There is only a note with the old owner on the door.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "warning",
+            "detail": "Released, data inside"
+          },
+          {
+            "id": "r",
+            "label": "Note: old owner",
+            "type": "object",
+            "state": "warning",
+            "detail": "claimRef"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "v",
+            "label": "locks it",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Remove the note",
+        "narration": "You delete the field claimRef. Do this only when you know whose data it is.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": "Look after the cluster"
+          },
+          {
+            "id": "r",
+            "label": "Note: old owner",
+            "type": "object",
+            "state": "active",
+            "detail": "claimRef"
+          },
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "warning",
+            "detail": "Released, data inside"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "r",
+            "label": "remove",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The locker is free again",
+        "narration": "The volume is Available, and the data is still inside.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Available, data inside"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Give it to the new claim",
+        "narration": "The new claim fits and gets the volume. The app starts and finds the old orders.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Bound, data inside"
+          },
+          {
+            "id": "c",
+            "label": "New claim",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Finds its orders again"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "v",
+            "label": "Bound",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "c",
+            "label": "uses",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The wrong claim is faster",
+        "description": "Another team is waiting for a disk too.",
+        "frames": [
+          {
+            "title": "The note is gone",
+            "narration": "The volume is free, and everybody can have it.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "warning",
+                "detail": "Available, data inside"
+              },
+              {
+                "id": "a",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": "Look after the cluster"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Somebody else gets it",
+            "narration": "Another claim fits and takes the volume with your data.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Bound, data inside"
+              },
+              {
+                "id": "c",
+                "label": "New claim",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "v",
+                "label": "wrong owner",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Say who may have it",
+            "narration": "Write the name of the claim into claimRef, or the name of the volume into the claim, before you free it.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Bound, data inside"
+              },
+              {
+                "id": "r",
+                "label": "Note: old owner",
+                "type": "object",
+                "state": "active",
+                "detail": "claimRef"
+              },
+              {
+                "id": "c",
+                "label": "New claim",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "c",
+                "label": "only this one",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "v",
+                "label": "Bound",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

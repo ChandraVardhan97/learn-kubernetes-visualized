@@ -51,11 +51,28 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "run.sh",
     "cleanup.sh"
   ],
+  "m24": [
+    "README.md",
+    "_common.sh",
+    "Dockerfile",
+    "menu.html",
+    "blue.yaml",
+    "green.yaml",
+    "cleanup.sh"
+  ],
   "m07": [
     "README.md",
     "_common.sh",
     "resources.yaml",
     "run.sh",
+    "cleanup.sh"
+  ],
+  "m27": [
+    "README.md",
+    "_common.sh",
+    "resources.yaml",
+    "priority.yaml",
+    "start.sh",
     "cleanup.sh"
   ],
   "m08": [
@@ -67,6 +84,14 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "deny.yaml",
     "allow.yaml"
   ],
+  "m25": [
+    "README.md",
+    "_common.sh",
+    "resources.yaml",
+    "policy.yaml",
+    "allow-dns.yaml",
+    "cleanup.sh"
+  ],
   "m09": [
     "README.md",
     "_common.sh",
@@ -74,6 +99,15 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "run.sh",
     "cleanup.sh",
     "consumer.yaml"
+  ],
+  "m26": [
+    "README.md",
+    "_common.sh",
+    "claim.yaml",
+    "reader.yaml",
+    "new-claim.yaml",
+    "start.sh",
+    "cleanup.sh"
   ],
   "m10": [
     "README.md",
@@ -103,6 +137,13 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "run.sh",
     "cleanup.sh",
     "kustomization.yaml"
+  ],
+  "m31": [
+    "README.md",
+    "_common.sh",
+    "pods.yaml",
+    "start.sh",
+    "cleanup.sh"
   ],
   "m14": [
     "README.md",

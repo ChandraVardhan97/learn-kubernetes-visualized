@@ -1,0 +1,238 @@
+---
+{
+  "lessonId": "m31-l03",
+  "title": "Fast hands and a calm exam",
+  "description": "Work quickly with kubectl, find anything in the documentation, and make a plan for exam day.",
+  "level": "intermediate",
+  "module": "m31",
+  "order": 3,
+  "minutes": 13,
+  "prerequisites": [
+    "m31-l02"
+  ],
+  "objectives": [
+    "Write YAML in seconds instead of typing it by hand.",
+    "Pull exactly the information you need out of the cluster.",
+    "Make a plan for the KCNA, CKAD, CKA or CKS."
+  ],
+  "concepts": [
+    {
+      "id": "m31-l03-generate",
+      "title": "Generating manifests with kubectl",
+      "scene": "m31-l03-loop"
+    },
+    {
+      "id": "m31-l03-query",
+      "title": "JSONPath, custom columns and sorting",
+      "scene": "m31-l03-loop"
+    },
+    {
+      "id": "m31-l03-exam",
+      "title": "Exam strategy",
+      "scene": "m31-l03-time"
+    }
+  ],
+  "sources": [
+    {
+      "title": "kubectl quick reference",
+      "url": "https://kubernetes.io/docs/reference/kubectl/quick-reference/"
+    },
+    {
+      "title": "JSONPath support",
+      "url": "https://kubernetes.io/docs/reference/kubectl/jsonpath/"
+    },
+    {
+      "title": "kubectl usage conventions",
+      "url": "https://kubernetes.io/docs/reference/kubectl/conventions/"
+    },
+    {
+      "title": "CNCF exam curricula",
+      "url": "https://github.com/cncf/curriculum"
+    },
+    {
+      "title": "Resources allowed in the exams",
+      "url": "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed"
+    }
+  ],
+  "lab": "m31",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Knowing it is not the same as doing it
+
+You know what a Deployment is. Can you write one in 20 seconds? In daily work, it is nice. In the CKA, CKAD and CKS, it decides whether you pass. You have two hours and about 15 to 20 tasks in a real terminal. That is six to eight minutes for each.
+
+<RealLife title="mise en place">
+
+Watch a professional cook. They are not hectic. They look calm. But every knife is in its place, the onions are already chopped, and their hands know what to do.
+
+This lesson puts your knives in their place.
+
+</RealLife>
+
+## Never type YAML from an empty page
+
+Let `kubectl` write it for you. The trick is `--dry-run=client -o yaml`. It means "do not send it, just show me":
+
+```bash
+kubectl run web --image=nginx:1.27.5 --dry-run=client -o yaml > pod.yaml
+kubectl create deployment api --image=nginx:1.27.5 --replicas=3 --dry-run=client -o yaml > deployment.yaml
+kubectl create configmap settings --from-literal=GREETING=hello --dry-run=client -o yaml
+kubectl create job once --image=busybox:1.36 --dry-run=client -o yaml -- echo hi
+kubectl create role reader --verb=get,list --resource=pods --dry-run=client -o yaml
+```
+
+Then add the few lines that are missing, and apply the file. These can be created directly: Deployment, Job, CronJob, Service, Ingress, ConfigMap, Secret, ServiceAccount, Role, RoleBinding, quota, PDB and PriorityClass.
+
+These cannot: PVC, NetworkPolicy, StatefulSet, DaemonSet and HTTPRoute. Copy an example from the documentation, and change it.
+
+## Ask the cluster how it is written
+
+You do not remember whether it is `runAsUser` or `userID`? Do not search the web. The cluster knows:
+
+```bash
+kubectl explain pod.spec.containers.securityContext
+kubectl explain pod.spec --recursive | grep -i -A 3 toleration
+kubectl api-resources | grep -i networkpol
+```
+
+The last one also shows the short names. `po`, `deploy`, `svc`, `cm`, `ns`, `pvc`, `netpol`, `sa`. They save a lot of typing.
+
+## Get exactly what you want
+
+A task says: "Write the names of all Pods on this node into a file." Do not count by eye.
+
+```bash
+kubectl get pods -A --field-selector spec.nodeName=kv-lab-worker
+kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail -n 3
+kubectl get nodes -o custom-columns='NAME:.metadata.name,CPU:.status.allocatable.cpu'
+kubectl get nodes -o jsonpath='{.items[*].metadata.name}{"\n"}'
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[0].image}{"\n"}{end}' | head -n 5
+```
+
+**JSONPath** looks frightening, but there is a simple recipe. First look at the object with `-o yaml`. Then follow the indentation from the outside to the inside, with a dot at each step. `items[*]` means "all of them", and `items[0]` means "the first".
+
+## Change something that runs
+
+```bash
+kubectl create deployment demo --image=nginx:1.27.4 --replicas=2
+kubectl set image deployment/demo nginx=nginx:1.27.5
+kubectl set env deployment/demo MODE=test
+kubectl set resources deployment/demo --requests=cpu=50m
+kubectl scale deployment/demo --replicas=1
+kubectl label deployment demo team=kitchen
+kubectl delete deployment demo
+rm pod.yaml deployment.yaml
+```
+
+For everything else there is `kubectl edit`. Some fields of a running Pod cannot be changed. Then `kubectl` saves your version in a file and tells you its name. `kubectl replace --force -f THAT-FILE` deletes the old Pod and makes the new one.
+
+<Scene id="m31-l03-loop" />
+
+## Prepare the workstation
+
+In the exam, `k` is usually already set up as a short form of `kubectl`, and the Tab key completes names. On your own computer, you can do the same. These lines are for bash:
+
+```bash
+alias k=kubectl
+source <(kubectl completion bash)
+complete -o default -F __start_kubectl k
+export do="--dry-run=client -o yaml"   # Then: k run web --image=nginx $do
+```
+
+You will edit files with `vim` or `nano`. In vim, three lines in `~/.vimrc` keep the indentation of YAML in order:
+
+```text
+set expandtab
+set tabstop=2
+set shiftwidth=2
+```
+
+And learn these keys: `i` to write, `Esc` to stop writing, `dd` to delete a line, `u` to undo, `:wq` to save and leave.
+
+## Which exam, and in what order?
+
+| Exam | For whom | How | This course |
+|---|---|---|---|
+| **KCNA** | beginners | 90 minutes, multiple choice | Foundations and Intermediate |
+| **CKAD** | people who build apps | 2 hours, practical | Foundations and Intermediate |
+| **CKA** | people who run clusters | 2 hours, practical | plus Advanced |
+| **CKS** | security | 2 hours, practical. You need the CKA first | everything |
+
+A good way is KCNA, then CKAD or CKA, and CKS last. The [exam map](/exams/) shows the lesson for each topic, and also what is still missing.
+
+## Exam day
+
+<Scene id="m31-l03-time" />
+
+**Read the whole task first.** Then read it again. Which cluster? Which namespace? What exact name? Many points are lost here, although the person knew everything.
+
+**Go to the right machine.** Each task tells you which host to connect to. Copy that command *first*, every time.
+
+**Take the easy points first.** If you do not get on after seven or eight minutes, mark the task and move on. One hard task is worth no more than two easy ones.
+
+**Always check.** After each task, one command: is the Pod running? Does the Service answer? A `kubectl apply` without an error is no proof.
+
+**Partial points count.** Write down what you can.
+
+**Use the documentation well.** For the practical exams you may open kubernetes.io/docs. Practise where things are: the "Tasks" pages have most of the YAML. Search for "network policy", and copy the first example. For the KCNA, no help is allowed.
+
+**Leave the last ten minutes free** for the marked tasks.
+
+## Four weeks before
+
+1. Do every lab of this course again, without looking at the solution.
+2. Take the time. If you need more than eight minutes, repeat it tomorrow.
+3. Break things on purpose and repair them. The [puzzles](/puzzles/) on this site are made for that.
+4. If you book an official exam, it normally includes two sessions with a practice simulator. It is harder than the real thing. Do not let it discourage you.
+
+And check the official pages shortly before the exam. The Kubernetes version, the topics and the rules change every few months.
+
+## Mistakes people make
+
+**Learning commands by heart without understanding them.** One small change in the task, and you are stuck. Understanding first, then speed.
+
+**Working in the wrong namespace.** Your solution is perfect, but it is in `default`. Always add `-n`.
+
+**Perfection.** Nobody looks at how nice your YAML is. 66% is a pass.
+
+<KeyPoints>
+
+- Let `kubectl` write the YAML and add only what is missing.
+- `kubectl explain` knows every field.
+- Host, namespace, name: read them twice.
+- Easy points first, and check every task.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, CKS">
+
+Practise in the terminal until you no longer think about the keys. The knowledge from this course and quick hands: more is not needed.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You need a CronJob that runs every five minutes. What is the quickest way?</summary>
+
+`kubectl create cronjob NAME --image=IMAGE --schedule="*/5 * * * *" --dry-run=client -o yaml -- COMMAND > file.yaml`. Add what is missing, and apply it.
+
+</details>
+
+<details>
+
+<summary>You have worked on a task for ten minutes, and it does not work. What do you do?</summary>
+
+Mark it and go on. Half of the solution may already give you points, and there are easy tasks waiting. Come back at the end.
+
+</details>
+
+Practise against the clock in the [speed and exam lab](/labs/m31/).
+
+That was Intermediate. You can now build an app, run it, connect it, protect it and repair it. In [Advanced](/learn/advanced/m14-l01/), you will find out how the machine works inside.

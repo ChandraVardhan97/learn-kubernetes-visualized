@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m24-blue
+  namespace: kv-lab
+  labels:
+    lab: m24
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: m24-blue
+  template:
+    metadata:
+      labels:
+        app: m24-blue
+        lab: m24
+    spec:
+      containers:
+        - name: web
+          image: kv-m24:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: 8080
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m24
+  namespace: kv-lab
+  labels:
+    lab: m24
+spec:
+  selector:
+    app: m24-blue # The sign at the door.
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m24-client
+  namespace: kv-lab
+  labels:
+    lab: m24
+    app: m24-client
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]

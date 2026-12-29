@@ -1,46 +1,46 @@
 [
   {
-    "title": "Encoding, storage protection and delivery are separate boundaries",
+    "title": "The way of a password",
     "kind": "flow",
-    "description": "Trace a Secret through base64 representation, at-rest encryption and file consumption without exposing its value.",
-    "assumption": "No real credential values are shown; encryption provider configuration is cluster-specific.",
+    "description": "Follow a password from the cluster to the app, and see where somebody could read it.",
+    "assumption": "No real password is shown. Encryption on disk has to be set up in each cluster.",
     "frames": [
       {
-        "title": "Represent bytes in API data",
-        "narration": "Base64 is reversible representation, not encryption. A reader of the value can recover the original bytes.",
+        "title": "Written in other letters",
+        "narration": "base64 is not a lock. Anybody who can read the Secret can read the password.",
         "nodes": [
           {
             "id": "0",
-            "label": "Secret API object",
-            "detail": "data is base64 representation",
+            "label": "Secret",
+            "detail": "Written as base64",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "1",
             "label": "API server",
-            "detail": "RBAC-controlled read/write",
+            "detail": "Checks who may read it",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "etcd storage",
-            "detail": "Encryption depends on configured provider",
+            "label": "etcd",
+            "detail": "Encrypted only if you set it up",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Projected file",
-            "detail": "Mounted read-only into Pod",
+            "label": "File in the Pod",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "Must reload rotating credentials",
+            "label": "App",
+            "detail": "Must read the file again",
             "type": "pod",
             "state": "idle"
           }
@@ -49,47 +49,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "encoded bytes",
+            "label": "easy to read back",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Protect persisted data deliberately",
-        "narration": "The API server encryption provider can encrypt selected stored resources. This must be configured and existing data handled appropriately.",
+        "title": "Lock the storage",
+        "narration": "By default the password is not encrypted in etcd. The API server can encrypt it if you set that up.",
         "nodes": [
           {
             "id": "0",
-            "label": "Secret API object",
-            "detail": "data is base64 representation",
+            "label": "Secret",
+            "detail": "Written as base64",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "API server",
-            "detail": "RBAC-controlled read/write",
+            "detail": "Checks who may read it",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "etcd storage",
-            "detail": "Encryption depends on configured provider",
+            "label": "etcd",
+            "detail": "Encrypted only if you set it up",
             "type": "storage",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Projected file",
-            "detail": "Mounted read-only into Pod",
+            "label": "File in the Pod",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "Must reload rotating credentials",
+            "label": "App",
+            "detail": "Must read the file again",
             "type": "pod",
             "state": "idle"
           }
@@ -98,47 +98,47 @@
           {
             "from": "1",
             "to": "2",
-            "label": "provider protection",
+            "label": "encrypt before saving",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Deliver only to the intended process",
-        "narration": "The node projects the chosen Secret as a volume for the Pod, subject to access and filesystem configuration.",
+        "title": "Only for this app",
+        "narration": "The Pod gets the password as a file. Other Pods do not see this file.",
         "nodes": [
           {
             "id": "0",
-            "label": "Secret API object",
-            "detail": "data is base64 representation",
+            "label": "Secret",
+            "detail": "Written as base64",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "API server",
-            "detail": "RBAC-controlled read/write",
+            "detail": "Checks who may read it",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "etcd storage",
-            "detail": "Encryption depends on configured provider",
+            "label": "etcd",
+            "detail": "Encrypted only if you set it up",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Projected file",
-            "detail": "Mounted read-only into Pod",
+            "label": "File in the Pod",
+            "detail": "Read only",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "Must reload rotating credentials",
+            "label": "App",
+            "detail": "Must read the file again",
             "type": "pod",
             "state": "active"
           }
@@ -147,53 +147,53 @@
           {
             "from": "1",
             "to": "3",
-            "label": "credential delivery",
+            "label": "for this Pod",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "read file",
+            "label": "the app reads it",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Rotate application use",
-        "narration": "An updated projected file can arrive eventually, but the process must reread it and the old external credential must be retired safely.",
+        "title": "A new password",
+        "narration": "The file changes after a while. The app must read it again, and then the old password can be switched off.",
         "nodes": [
           {
             "id": "0",
-            "label": "Secret API object",
-            "detail": "data is base64 representation",
+            "label": "Secret",
+            "detail": "Written as base64",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "API server",
-            "detail": "RBAC-controlled read/write",
+            "detail": "Checks who may read it",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "etcd storage",
-            "detail": "Encryption depends on configured provider",
+            "label": "etcd",
+            "detail": "Encrypted only if you set it up",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Projected file",
-            "detail": "Mounted read-only into Pod",
+            "label": "File in the Pod",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "Must reload rotating credentials",
+            "label": "App",
+            "detail": "Must read the file again",
             "type": "pod",
             "state": "ready"
           }
@@ -202,7 +202,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "reload required",
+            "label": "read it again",
             "state": "active"
           }
         ]
@@ -211,45 +211,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Environment variable never refreshes",
-        "description": "The Secret changes but the running process keeps its original environment.",
+        "label": "An environment variable does not change",
+        "description": "It is set once, when the container starts.",
         "frames": [
           {
-            "title": "Initial credential injected",
-            "narration": "At startup the process receives an environment value derived from the Secret.",
+            "title": "Set at the start",
+            "narration": "The app gets the password as a variable.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Secret API object",
-                "detail": "data is base64 representation",
+                "label": "Secret",
+                "detail": "Written as base64",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "API server",
-                "detail": "RBAC-controlled read/write",
+                "detail": "Checks who may read it",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "etcd storage",
-                "detail": "Encryption depends on configured provider",
+                "label": "etcd",
+                "detail": "Encrypted only if you set it up",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Startup environment",
-                "detail": "Fixed for this container instance",
+                "label": "Environment variable",
+                "detail": "Set once, at the start",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "Must recreate container to refresh injected environment",
+                "label": "App",
+                "detail": "Must restart to see a new value",
                 "type": "pod",
                 "state": "ready"
               }
@@ -258,47 +258,47 @@
               {
                 "from": "1",
                 "to": "4",
-                "label": "startup environment",
+                "label": "set at the start",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Secret object rotates",
-            "narration": "The API value changes, but the existing environment of that process is unchanged.",
+            "title": "The Secret changes",
+            "narration": "The variable in the running app keeps the old password.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Secret API object",
-                "detail": "data is base64 representation",
+                "label": "Secret",
+                "detail": "Written as base64",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "1",
                 "label": "API server",
-                "detail": "RBAC-controlled read/write",
+                "detail": "Checks who may read it",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "etcd storage",
-                "detail": "Encryption depends on configured provider",
+                "label": "etcd",
+                "detail": "Encrypted only if you set it up",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Startup environment",
-                "detail": "Fixed for this container instance",
+                "label": "Environment variable",
+                "detail": "Set once, at the start",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "Must recreate container to refresh injected environment",
+                "label": "App",
+                "detail": "Must restart to see a new value",
                 "type": "pod",
                 "state": "warning"
               }
@@ -307,47 +307,47 @@
               {
                 "from": "0",
                 "to": "4",
-                "label": "no live env update",
+                "label": "no update",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Complete the rotation workflow",
-            "narration": "Recreate the container to refresh its Secret-derived environment, or change to a supported file-reload design. Verify the new credential before retiring the old one.",
+            "title": "Restart, then switch off the old one",
+            "narration": "Restart the Pods so that they get the new value. Check that it works before you switch off the old password.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Secret API object",
-                "detail": "data is base64 representation",
+                "label": "Secret",
+                "detail": "Written as base64",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "API server",
-                "detail": "RBAC-controlled read/write",
+                "detail": "Checks who may read it",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "etcd storage",
-                "detail": "Encryption depends on configured provider",
+                "label": "etcd",
+                "detail": "Encrypted only if you set it up",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Startup environment",
-                "detail": "Fixed for this container instance",
+                "label": "Environment variable",
+                "detail": "Set once, at the start",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "Must recreate container to refresh injected environment",
+                "label": "App",
+                "detail": "Must restart to see a new value",
                 "type": "pod",
                 "state": "active"
               }
@@ -356,7 +356,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "planned recreation or consumption redesign",
+                "label": "restart the Pod",
                 "state": "active"
               }
             ]
@@ -367,54 +367,54 @@
     "id": "m11-l03-secret-path"
   },
   {
-    "title": "A namespace boundary is assembled from several controls",
+    "title": "Rooms need more than a name on the door",
     "kind": "policy",
-    "description": "Show API permission, workload admission and network enforcement controlling different tenant paths.",
-    "assumption": "Cooperative shared-cluster tenancy example; mutually hostile workloads may need stronger isolation.",
+    "description": "See which control stops which kind of trouble between two teams.",
+    "assumption": "Teams that trust each other. Teams that do not may need separate clusters.",
     "frames": [
       {
-        "title": "Authorize the API action",
-        "narration": "RBAC determines whether the tenant may create a Pod or directly read a Secret. These are distinct actions.",
+        "title": "Who may do what?",
+        "narration": "RBAC answers questions to the API server: may this person create Pods here?",
         "nodes": [
           {
             "id": "0",
-            "label": "Tenant identity",
-            "detail": "Can create selected workloads",
+            "label": "Team member",
+            "detail": "May create apps",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "RBAC",
-            "detail": "API verbs and resources",
+            "detail": "Who may do what",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
             "label": "Admission",
-            "detail": "Pod settings, mounts, identity rules",
+            "detail": "Which Pods are allowed",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Tenant Pod",
-            "detail": "Runs on shared worker kernel",
+            "label": "Pod of the team",
+            "detail": "Shares the node with others",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "NetworkPolicy",
-            "detail": "Implementation-enforced traffic",
+            "detail": "Who may call whom",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Secret",
-            "detail": "Sensitive namespace resource",
+            "detail": "A password in the namespace",
             "type": "storage",
             "state": "idle"
           }
@@ -423,54 +423,54 @@
           {
             "from": "0",
             "to": "1",
-            "label": "create Pod?",
+            "label": "may I create a Pod?",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Constrain the proposal",
-        "narration": "Admission can restrict privileges, mounts and identity selection after API authorization. Namespace existence alone does not add these constraints.",
+        "title": "Which Pods are allowed?",
+        "narration": "Admission looks into the Pod: does it want too many rights?",
         "nodes": [
           {
             "id": "0",
-            "label": "Tenant identity",
-            "detail": "Can create selected workloads",
+            "label": "Team member",
+            "detail": "May create apps",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "RBAC",
-            "detail": "API verbs and resources",
+            "detail": "Who may do what",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Admission",
-            "detail": "Pod settings, mounts, identity rules",
+            "detail": "Which Pods are allowed",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Tenant Pod",
-            "detail": "Runs on shared worker kernel",
+            "label": "Pod of the team",
+            "detail": "Shares the node with others",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "4",
             "label": "NetworkPolicy",
-            "detail": "Implementation-enforced traffic",
+            "detail": "Who may call whom",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Secret",
-            "detail": "Sensitive namespace resource",
+            "detail": "A password in the namespace",
             "type": "storage",
             "state": "idle"
           }
@@ -479,60 +479,60 @@
           {
             "from": "1",
             "to": "2",
-            "label": "authorized proposal",
+            "label": "yes, now check it",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "admit compliant Pod",
+            "label": "safe Pod",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Constrain network edges",
-        "narration": "An enforcing data plane applies NetworkPolicy to workload traffic. RBAC does not control arbitrary application TCP connections.",
+        "title": "Who may call whom?",
+        "narration": "A NetworkPolicy stops calls between the Pods. RBAC does not do that.",
         "nodes": [
           {
             "id": "0",
-            "label": "Tenant identity",
-            "detail": "Can create selected workloads",
+            "label": "Team member",
+            "detail": "May create apps",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "RBAC",
-            "detail": "API verbs and resources",
+            "detail": "Who may do what",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Admission",
-            "detail": "Pod settings, mounts, identity rules",
+            "detail": "Which Pods are allowed",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Tenant Pod",
-            "detail": "Runs on shared worker kernel",
+            "label": "Pod of the team",
+            "detail": "Shares the node with others",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "NetworkPolicy",
-            "detail": "Implementation-enforced traffic",
+            "detail": "Who may call whom",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "5",
             "label": "Secret",
-            "detail": "Sensitive namespace resource",
+            "detail": "A password in the namespace",
             "type": "storage",
             "state": "idle"
           }
@@ -541,54 +541,54 @@
           {
             "from": "3",
             "to": "4",
-            "label": "traffic boundary",
+            "label": "may I call?",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Review indirect credential access",
-        "narration": "A Pod creator may mount namespace Secrets unless the permitted workload configuration prevents that access. Audit indirect paths, not only get secrets.",
+        "title": "The back door",
+        "narration": "Somebody who may create Pods can put a Secret into a Pod and read it there, without the right to read Secrets.",
         "nodes": [
           {
             "id": "0",
-            "label": "Tenant identity",
-            "detail": "Can create selected workloads",
+            "label": "Team member",
+            "detail": "May create apps",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "RBAC",
-            "detail": "API verbs and resources",
+            "detail": "Who may do what",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Admission",
-            "detail": "Pod settings, mounts, identity rules",
+            "detail": "Which Pods are allowed",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Tenant Pod",
-            "detail": "Runs on shared worker kernel",
+            "label": "Pod of the team",
+            "detail": "Shares the node with others",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "NetworkPolicy",
-            "detail": "Implementation-enforced traffic",
+            "detail": "Who may call whom",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Secret",
-            "detail": "Sensitive namespace resource",
+            "detail": "A password in the namespace",
             "type": "storage",
             "state": "warning"
           }
@@ -597,7 +597,7 @@
           {
             "from": "3",
             "to": "5",
-            "label": "possible mount path",
+            "label": "can use it as a file",
             "state": "active"
           }
         ]
@@ -606,52 +606,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Direct read denied but mount allowed",
-        "description": "A tenant reaches a Secret through an unrestricted Pod specification.",
+        "label": "Not allowed to read, but still able to",
+        "description": "The front door is locked, and the back door is open.",
         "frames": [
           {
-            "title": "Direct get is denied",
-            "narration": "RBAC denies the tenant get secrets, which closes only the direct API read path.",
+            "title": "The direct way is closed",
+            "narration": "RBAC says no when the person asks for the Secret.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Tenant identity",
-                "detail": "Can create selected workloads",
+                "label": "Team member",
+                "detail": "May create apps",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "RBAC",
-                "detail": "API verbs and resources",
+                "detail": "Who may do what",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "2",
                 "label": "Admission",
-                "detail": "Pod settings, mounts, identity rules",
+                "detail": "Which Pods are allowed",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Tenant Pod",
-                "detail": "Runs on shared worker kernel",
+                "label": "Pod of the team",
+                "detail": "Shares the node with others",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "NetworkPolicy",
-                "detail": "Implementation-enforced traffic",
+                "detail": "Who may call whom",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "5",
                 "label": "Secret",
-                "detail": "Sensitive namespace resource",
+                "detail": "A password in the namespace",
                 "type": "storage",
                 "state": "idle"
               }
@@ -660,54 +660,54 @@
               {
                 "from": "0",
                 "to": "5",
-                "label": "direct get denied",
+                "label": "may not read it",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Pod creation permits a mount",
-            "narration": "The tenant can create a Pod referencing the Secret because the workload admission boundary did not restrict it.",
+            "title": "The way through a Pod",
+            "narration": "The person starts a Pod that uses the Secret as a file. Nothing stops that.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Tenant identity",
-                "detail": "Can create selected workloads",
+                "label": "Team member",
+                "detail": "May create apps",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "RBAC",
-                "detail": "API verbs and resources",
+                "detail": "Who may do what",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Admission",
-                "detail": "Pod settings, mounts, identity rules",
+                "detail": "Which Pods are allowed",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "Tenant Pod",
-                "detail": "Runs on shared worker kernel",
+                "label": "Pod of the team",
+                "detail": "Shares the node with others",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "4",
                 "label": "NetworkPolicy",
-                "detail": "Implementation-enforced traffic",
+                "detail": "Who may call whom",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "5",
                 "label": "Secret",
-                "detail": "Sensitive namespace resource",
+                "detail": "A password in the namespace",
                 "type": "storage",
                 "state": "idle"
               }
@@ -716,60 +716,60 @@
               {
                 "from": "0",
                 "to": "2",
-                "label": "Pod proposal",
+                "label": "please start this Pod",
                 "state": "active"
               },
               {
                 "from": "2",
                 "to": "3",
-                "label": "unrestricted mount",
+                "label": "uses the Secret",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Credential becomes accessible",
-            "narration": "The admitted workload can consume the mounted Secret. Restrict workload capabilities and use stronger tenant boundaries where required.",
+            "title": "Now the password is readable",
+            "narration": "Give the right to create Pods only to people who may know the Secrets of this namespace, or keep those Secrets somewhere else.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Tenant identity",
-                "detail": "Can create selected workloads",
+                "label": "Team member",
+                "detail": "May create apps",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "RBAC",
-                "detail": "API verbs and resources",
+                "detail": "Who may do what",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Admission",
-                "detail": "Pod settings, mounts, identity rules",
+                "detail": "Which Pods are allowed",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Tenant Pod",
-                "detail": "Runs on shared worker kernel",
+                "label": "Pod of the team",
+                "detail": "Shares the node with others",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "4",
                 "label": "NetworkPolicy",
-                "detail": "Implementation-enforced traffic",
+                "detail": "Who may call whom",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "5",
                 "label": "Secret",
-                "detail": "Sensitive namespace resource",
+                "detail": "A password in the namespace",
                 "type": "storage",
                 "state": "warning"
               }
@@ -778,7 +778,7 @@
               {
                 "from": "5",
                 "to": "3",
-                "label": "mounted credential",
+                "label": "the password is in the Pod",
                 "state": "active"
               }
             ]

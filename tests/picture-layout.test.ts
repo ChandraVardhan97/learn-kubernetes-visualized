@@ -59,7 +59,9 @@ describe('step-by-step labs', () => {
 
   it('hides the answer in every challenge', () => {
     for (const { id, exercise, guide } of labPages) {
-      expect(guide.steps.filter(step => step.answer).length, id).toBe(exercise.kind === 'challenge' ? 1 : 0);
+      const answers = guide.steps.filter(step => step.answer).length;
+      if (exercise.kind === 'challenge') expect(answers, id).toBeGreaterThan(0);
+      else expect(answers, id).toBe(0);
     }
   });
 

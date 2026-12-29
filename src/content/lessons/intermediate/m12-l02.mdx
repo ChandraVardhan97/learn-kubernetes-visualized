@@ -2,18 +2,18 @@
 {
   "lessonId": "m12-l02",
   "title": "Debug network and storage failures",
-  "description": "Use a small set of comparisons to locate a failed network hop or a failed storage stage.",
+  "description": "The Pod runs, but nobody can reach it, or it cannot write its files. Check one link of the chain at a time.",
   "level": "intermediate",
   "module": "m12",
   "order": 2,
-  "minutes": 18,
+  "minutes": 13,
   "prerequisites": [
     "m12-l01"
   ],
   "objectives": [
-    "Compare DNS resolution, Service traffic, and direct endpoint reachability from the same caller.",
-    "Distinguish an unbound claim from a mounting or application permissions failure.",
-    "Verify a repair by repeating the original request or file operation."
+    "Find the broken link between a caller and an app.",
+    "Find the broken link between an app and its disk.",
+    "Test from the right place, so the result means something."
   ],
   "concepts": [
     {
@@ -57,64 +57,170 @@
     }
   ],
   "lab": "m12",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-compare-paths-while-preserving-the-source" aria-hidden="true" />Compare direct and Service connections
+## <span id="mental-model-compare-paths-while-preserving-the-source" aria-hidden="true" />A chain has links
 
-An API becomes unreachable after a change. First reproduce the symptom from a client with the same network and policy as the one that fails. Write down the name it looked up, the address it used, the port, and the result. Keep as much of that test fixed as possible while you change one part of the path.
+"The website is down." All Pods are green. Now what?
 
-The **Service** selects backends and gives clients a stable address. **EndpointSlices** show the selected addresses, ports, and conditions. A client can get a DNS answer even when there are no ready endpoints. Compare a failing request through the Service with a request to a known ready Pod’s IP and target port. If the direct request works from the same caller, you can focus on Service mapping and forwarding. If both fail, inspect the backend listener, policy, or network route. Use the scene to reason from each pair of results.
+Between a caller and an app there is a chain: a name, a Service, a list of Pods, a port, the app. One broken link is enough. If you check link by link, you always find it. If you jump around, you may search for hours.
+
+<RealLife title="the pizza that never arrived">
+
+You ordered a pizza, and it does not come. Where is it? Did you dial the right number? Did somebody pick up? Was the address written down correctly? Did the driver leave? Does the doorbell work?
+
+You do not start by rebuilding the oven. You ask one question after the other, from the phone to the door.
+
+</RealLife>
+
+## The chain from a caller to an app
+
+| Link | Question | How to ask |
+|---|---|---|
+| 1. Name | Does the name become an address? | `nslookup` in the client |
+| 2. Service | Does it exist, with the right port? | `kubectl get service` |
+| 3. List | Is anybody on duty? | `kubectl get endpointslices` |
+| 4. Pod | Does it answer when called directly? | `wget` to the address of the Pod |
+| 5. App | Does it listen on that port? | logs, or `kubectl debug` |
+| Around it | Does a rule forbid the call? | `kubectl get networkpolicy` |
+
+Link 3 is the best place to begin. An empty list means that the selector does not match, or that no Pod is ready. A full list means that the first part of the chain is fine.
 
 <Scene id="m12-l02-network-ladder" />
 
-## <span id="walkthrough-take-discovery-out-of-the-path-one-step-at-a-time" aria-hidden="true" />Test DNS and the backend from the client
+## <span id="walkthrough-take-discovery-out-of-the-path-one-step-at-a-time" aria-hidden="true" />Try it: a broken Service
 
-Run the commands with an existing `api` Service, matched Pods, and `client`. The full DNS name assumes namespace `learning` and domain `cluster.local`. Substitute the actual namespace and domain if different. Read search domains inside the client. If the fully qualified name resolves but the short name does not, investigate which namespace the client searches. Where NetworkPolicy applies, check both the caller’s egress and the destination’s ingress, including DNS access.
+Here is an app with a Service that contains **two** mistakes. Save this as `broken.yaml`:
 
-```bash
-kubectl get service api -o yaml
-kubectl get pods -l app=api -o wide
-kubectl get endpointslices -l kubernetes.io/service-name=api -o yaml
-kubectl exec client -- nslookup api.learning.svc.cluster.local
-kubectl exec client -- cat /etc/resolv.conf
-kubectl exec client -- wget -T 3 -qO- http://api:80
-# Substitute a ready endpoint address and its actual target port.
-kubectl exec client -- wget -T 3 -qO- http://POD_IP:8080
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector:
+    app: shpo
+  ports:
+    - port: 80
+      targetPort: 8080
 ```
 
-## <span id="practice-storage-has-its-own-checkpoint-ladder" aria-hidden="true" />Find where storage setup or access failed
+```bash
+kubectl create deployment shop --image=nginx:1.27.5
+kubectl apply -f broken.yaml
+kubectl run client --image=busybox:1.36 --command -- sleep 3600
+kubectl rollout status deployment/shop --timeout=120s
+kubectl wait --for=condition=Ready pod/client --timeout=120s
+kubectl exec client -- wget -T 3 -qO- http://shop
+```
 
-Now consider a writer that cannot create a file in `/data`. Follow its claim before checking the filesystem. An unbound PVC can mean the class does not exist, no PV fits, provisioning failed, or the class is waiting for a consumer. A bound claim with a pending Pod can point to placement, attachment, or mount trouble. Check the Pod events to see which operation the kubelet or controller reports. CSI drivers that use a distinct attachment step can also publish `VolumeAttachment` objects.
+It fails. Do not look at the YAML yet. Go along the chain:
 
 ```bash
-kubectl get pod writer -o wide
-kubectl describe pod writer
-kubectl get pvc
-kubectl describe pvc app-data
-kubectl get pv
-kubectl get storageclass
-kubectl get volumeattachments
+kubectl exec client -- nslookup shop.default.svc.cluster.local
+kubectl get endpointslices -l kubernetes.io/service-name=shop
 ```
+
+The name is found, so link 1 is good. But the list says `<unset>` or is empty. Nobody is on duty. So compare what the Service looks for with what the Pods have:
+
+```bash
+kubectl get service shop -o jsonpath='{.spec.selector}{"\n"}'
+kubectl get pods --show-labels
+```
+
+`shpo` and `shop`. A typing error. Repair it, and test again:
+
+```bash
+kubectl patch service shop -p '{"spec":{"selector":{"app":"shop"}}}'
+sleep 2
+kubectl get endpointslices -l kubernetes.io/service-name=shop
+kubectl exec client -- wget -T 3 -qO- http://shop
+```
+
+There is an address now, and it still fails, even with the same words: `Connection refused`. But you have come one link further. Before, nobody was on duty. Now the Pod is reached, and nothing is listening on port 8080. nginx listens on 80:
+
+```bash
+kubectl patch service shop -p '{"spec":{"ports":[{"port":80,"targetPort":80}]}}'
+sleep 2
+kubectl exec client -- wget -T 3 -qO- http://shop | head -n 4
+kubectl delete deployment,service shop
+kubectl delete pod client --now
+```
+
+## What the error tells you
+
+| Error | Means |
+|---|---|
+| `bad address`, `could not resolve host` | The name is wrong, or DNS is broken or blocked |
+| `Connection refused` | You got an answer, and it was no. Nothing listens on this port, or the Service has no ready Pods |
+| `timed out` | Silence. Often a NetworkPolicy, a firewall or no way there |
+| 404 or 500 | The network is fine! The app itself answered |
+
+One more hint about names. The short name `shop` only works inside the same namespace. From elsewhere you need `shop.NAMESPACE`.
+
+## <span id="practice-storage-has-its-own-checkpoint-ladder" aria-hidden="true" />The chain from an app to its disk
+
+With storage it is the same. The links are the claim, the volume, the node and the folder.
+
+| What you see | Broken link | Ask |
+|---|---|---|
+| Claim `Pending`, "waiting for first consumer" | none, it waits for a Pod | look at the Pod |
+| Claim `Pending`, "storageclass not found" | the class | `kubectl get storageclass` |
+| Pod `Pending`, "volume node affinity conflict" | the disk is on another node, or in another zone | `kubectl describe pv` |
+| Pod in `ContainerCreating`, `FailedMount` or `FailedAttachVolume` | attaching or mounting | events of the Pod |
+| Pod runs, "Permission denied" | the user may not write there | `id` and `ls -ld` in the container |
+| Pod runs, "No space left on device" | the disk is full | `df -h` in the container |
 
 <Scene id="m12-l02-storage-ladder" />
 
-If the Pod runs and the mount exists, inspect the actual mount path, the process UID and group, file ownership, and whether the mount is read-only. A healthy claim can be completely unrelated to a permission error in the container. Practice an evidence-led repair in the [debugging lab](/labs/m12/), or reproduce the storage checks with the writer from the persistent storage lesson.
+A cloud disk often causes this message: `Multi-Attach error`. The old Pod on another node still holds the disk. A normal disk can only be at one node at a time. Usually you only have to wait until the old Pod is really gone.
 
-## <span id="pitfalls-repair-the-failed-boundary-rather-than-its-neighbors" aria-hidden="true" />Retest the failing operation after repair
+## <span id="pitfalls-repair-the-failed-boundary-rather-than-its-neighbors" aria-hidden="true" />Mistakes people make
 
-Keep the working state available for comparison. Deleting a claim to test a mount error can release the underlying data. A port-forward can reach a backend while sidestepping the client path you need to diagnose. Retest using the original client or process and verify the precise operation that failed.
+**Testing from your laptop.** `kubectl port-forward` takes a completely different way. If it works, that only proves that the app is alive. Test from the Pod that has the problem, because it has the same DNS and the same rules.
+
+**Deleting the claim to get rid of a mount error.** With it, you may delete the data.
+
+**Restarting CoreDNS first.** If one name fails, look at the name. Only if *all* names fail in *all* Pods, look at DNS.
+
+**Stopping after the first repair.** As you saw, there can be two mistakes. Repeat the same test that failed at the beginning.
+
+<KeyPoints>
+
+- Go along the chain, link by link.
+- Begin with the EndpointSlice. It cuts the problem in half.
+- "Refused", "timed out" and "bad address" are three different problems.
+- Always test from the Pod that has the problem.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Broken Services in the exam nearly always have one of three mistakes: the selector, the `targetPort`, or a Pod that is not ready. `kubectl describe service` shows the selector and the endpoints together.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The writer runs, the claim is Bound, and reading works, but writes return a permission error. Where should you look first?</summary>
+<summary>A call to a Service ends in "Connection refused". Is a NetworkPolicy the likely reason?</summary>
 
-Check mount flags and file ownership for the user running the process. These symptoms indicate the app reached mounted data. They give you a better starting point than replacing the volume or modifying the StorageClass.
+No. Policies usually cause silence and a timeout. "Refused" is an answer. Either nothing listens on that port, so check the `targetPort`, or the Service has no ready Pods, so check the EndpointSlice.
 
 </details>
+
+<details>
+
+<summary>The claim is Bound, the Pod runs, but the app cannot create a file in /data. Is the storage broken?</summary>
+
+Probably not. The disk is there and mounted. Look at who the app runs as, and who owns the folder. `fsGroup` in the security context often solves it.
+
+</details>
+
+Practise in the [debugging lab](/labs/m12/). Next: how to notice a problem before your users call you.

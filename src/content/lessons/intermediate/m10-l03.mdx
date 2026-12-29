@@ -2,18 +2,18 @@
 {
   "lessonId": "m10-l03",
   "title": "Termination, disruption, and drain",
-  "description": "Follow a Pod through shutdown and use a disruption budget to see when a node drain can proceed.",
+  "description": "Stop Pods politely, keep enough of them alive, and empty a node before you repair it.",
   "level": "intermediate",
   "module": "m10",
   "order": 3,
-  "minutes": 18,
+  "minutes": 14,
   "prerequisites": [
     "m10-l02"
   ],
   "objectives": [
-    "Explain how endpoint conditions and application shutdown affect established connections.",
-    "Predict which voluntary evictions a PodDisruptionBudget allows.",
-    "Interpret a blocked drain and identify capacity or readiness constraints before proceeding."
+    "Describe what happens between \"delete this Pod\" and the end of its process.",
+    "Protect an app with a PodDisruptionBudget.",
+    "Take a node out of service and bring it back."
   ],
   "concepts": [
     {
@@ -52,33 +52,61 @@
     }
   ],
   "lab": "m10",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-shutdown-is-a-coordinated-transition-with-a-deadline" aria-hidden="true" />What happens while a Pod shuts down
+## <span id="mental-model-shutdown-is-a-coordinated-transition-with-a-deadline" aria-hidden="true" />Closing without throwing anybody out
 
-You need to reboot a worker hosting one of three API Pods. The other copies should keep answering traffic and active requests on the affected Pod should have time to finish. **Graceful termination** is the period between a deletion request and the forced end of a Pod’s running processes. The kubelet gives containers time to shut down. If a `preStop` hook is configured and runs, it spends part of that same budget before the runtime sends the stop signal.
+Pods are stopped all the time: for every update, every time you scale down, every time a node is repaired. If that is done roughly, somebody's payment breaks off in the middle. If it is done well, nobody notices.
 
-Meanwhile, EndpointSlices mark the endpoint as terminating and normally unready for new traffic. Changes take time to reach forwarding components, and existing connections can stay open. The application can stop accepting new requests and finish existing ones during the grace period. Step through both sides of termination in the scene and see why changing endpoint readiness cannot finish a request the app is already handling.
+<RealLife title="last orders">
+
+At closing time, a good restaurant does not switch off the lights while people are eating. First, the door is closed to **new** guests. Those already inside finish their meal. Only then do the staff go home.
+
+But there is a limit. If somebody is still sitting there an hour after closing, the lights go off anyway.
+
+</RealLife>
+
+This is what Kubernetes does when a Pod has to go. Two things start **at the same time**:
+
+- **The door closes.** The Pod is marked in the EndpointSlice as going away, and Services stop sending new requests to it.
+- **The staff are told.** The kubelet sends the program a signal called `SIGTERM`: "please finish up". Then it waits. If the program is still there after 30 seconds, it is stopped by force with `SIGKILL`.
+
+Those 30 seconds are the **grace period**. You can change them with `terminationGracePeriodSeconds`.
 
 <Scene id="m10-l03-termination" />
 
-Open **Inspect the shutdown** to follow the deletion request, the EndpointSlice update, and the stop signal. The control plane can update the endpoint while the kubelet is still running the Pod’s shutdown hook.
+## The small gap
+
+Did you see the trap? Both things start at the same time. The news that the door is closed needs a moment to reach every node. If your program stops at once when it hears `SIGTERM`, a few late guests still arrive and find nobody there.
+
+The usual cure is a short pause *before* the signal, with a **preStop hook**:
+
+```yaml
+      containers:
+        - name: web
+          image: nginx:1.28.0-alpine
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5 # Keep serving while the news spreads.
+```
+
+The pause is part of the grace period. If you sleep for 5 seconds, 25 are left for the rest.
+
+Your program also has a duty. When it gets `SIGTERM`, it should take no new work, finish what it has, and end. Most web frameworks can do this, but often you have to switch it on.
 
 <span id="practice-watch-the-endpoint-while-the-pod-exits" aria-hidden="true" />
 
-## Watch the endpoint while the Pod exits
+## Watch the door close
 
-Use the [disposable kind lab cluster](/labs/#setup). This Pod’s `preStop` hook sleeps for 12 seconds so you have time to see the EndpointSlice change during its 25-second grace period.
+This Pod waits 12 seconds before it goes, so you have time to look. Save it as `trace-shutdown.yaml`:
 
-```bash
-kubectl --context kind-kv-lab get namespace kv-lab >/dev/null 2>&1 || \
-  kubectl --context kind-kv-lab create namespace kv-lab
-kubectl --context kind-kv-lab -n kv-lab apply -f - <<'YAML'
+```yaml
 apiVersion: v1
 kind: Pod
 metadata:
@@ -104,32 +132,37 @@ spec:
     app: trace-shutdown
   ports:
     - port: 80
-      targetPort: 80
-YAML
-kubectl --context kind-kv-lab -n kv-lab wait --for=condition=Ready \
-  pod/trace-shutdown --timeout=90s
 ```
-
-Start this watch and wait for `READY=true` and `TERMINATING=false`. Source `lab-env.sh` in both terminals so they use the same cluster.
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab get endpointslices \
-  -l kubernetes.io/service-name=trace-shutdown --watch \
-  -o 'custom-columns=ADDRESS:.endpoints[*].addresses[*],READY:.endpoints[*].conditions.ready,TERMINATING:.endpoints[*].conditions.terminating'
+kubectl apply -f trace-shutdown.yaml
+kubectl wait --for=condition=Ready pod/trace-shutdown --timeout=90s
+kubectl get endpointslices -l kubernetes.io/service-name=trace-shutdown -o yaml | grep -A 3 conditions
 ```
 
-Delete the Pod in the other terminal. Look for `READY=false` and `TERMINATING=true` while the Pod is still present. When it exits, its address disappears from the EndpointSlice. Stop the watch with `Ctrl+C`, then delete the Service.
+`ready: true`. Now send the Pod away and look again at once:
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab delete pod trace-shutdown --wait=false
-kubectl --context kind-kv-lab -n kv-lab wait --for=delete \
-  pod/trace-shutdown --timeout=60s
-kubectl --context kind-kv-lab -n kv-lab delete service trace-shutdown
+kubectl delete pod trace-shutdown --wait=false
+sleep 2
+kubectl get pod trace-shutdown
+kubectl get endpointslices -l kubernetes.io/service-name=trace-shutdown -o yaml | grep -A 3 conditions
 ```
 
-## <span id="walkthrough-allow-maintenance-without-removing-too-many-healthy-replicas" aria-hidden="true" />Keep enough replicas during maintenance
+The Pod is still there and says `Terminating`. But the door is closed: `ready: false` and `terminating: true`. After the 12 seconds, it is gone completely.
 
-A **PodDisruptionBudget (PDB)** limits voluntary evictions performed through the Eviction API, such as those used by normal node drain. This example selects `app: api` in its own namespace and asks for two healthy copies to remain. If three matched Pods are healthy, the budget can allow one eviction. With only two healthy copies before the drain starts, evicting a healthy copy can be blocked until availability improves. Use the scene to try both cases.
+```bash
+kubectl wait --for=delete pod/trace-shutdown --timeout=60s
+kubectl delete service trace-shutdown
+```
+
+Open **Inspect the shutdown** below the first drawing to see these steps with their exact order.
+
+## <span id="walkthrough-allow-maintenance-without-removing-too-many-healthy-replicas" aria-hidden="true" />Not everybody at once
+
+Now a node has to be repaired, and the next one too. If both happen to run your app, a careless person could switch off all your copies at once.
+
+A **PodDisruptionBudget**, or PDB, is your protest against that. It says how many must stay:
 
 ```yaml
 apiVersion: policy/v1
@@ -137,41 +170,99 @@ kind: PodDisruptionBudget
 metadata:
   name: api-availability
 spec:
-  minAvailable: 2
+  minAvailable: 2 # At least two must keep working.
   selector:
     matchLabels:
       app: api
 ```
 
+<RealLife title="holiday planning">
+
+"At least two cooks must be here on Saturday." If three are on duty, one may take the day off. If only two are, the answer is no, until someone else comes back.
+
+The rule covers *planned* absences. It does not stop anyone from catching a cold.
+
+</RealLife>
+
+It is the same with a PDB. It works for planned things that ask politely, such as emptying a node. It cannot stop a power cut. It also does not stop somebody who simply deletes the Pods.
+
 <Scene id="m10-l03-drain" />
 
-## <span id="practice-read-the-budget-before-touching-the-node" aria-hidden="true" />Check the budget before draining the node
+## <span id="practice-read-the-budget-before-touching-the-node" aria-hidden="true" />Empty a node
 
-**Cordon** marks a node unschedulable for ordinary new Pods. Existing Pods remain. **Drain** requests eviction or deletion of eligible Pods and waits for them to terminate. A controller can create replacements, which need a suitable node and enough resources. In a disposable cluster, inspect the current and desired healthy counts and `ALLOWED DISRUPTIONS` before draining. Use a worker name from the cluster, and check application health before making it schedulable again.
+Two commands belong to every maintenance. **Cordon** closes a node for new Pods. **Drain** does that too, and also moves out the Pods that are there.
+
+Use a practice cluster with more than one node, and replace `LAB_WORKER` with the name of a worker:
 
 ```bash
+kubectl create deployment api --image=nginx:1.27.5 --replicas=3
+kubectl create poddisruptionbudget api-availability --selector=app=api --min-available=2
+kubectl rollout status deployment/api --timeout=120s
 kubectl get pdb api-availability
-kubectl describe pdb api-availability
 kubectl get pods -l app=api -o wide
-# Only use a disposable worker obtained from kubectl get nodes.
-kubectl cordon LAB_WORKER
-kubectl drain LAB_WORKER --ignore-daemonsets
-# After maintenance and health checks:
-kubectl uncordon LAB_WORKER
 ```
 
-Use the [workload controllers lab](/labs/m10/) to inspect a live disruption budget before trying a drain. To practice rescheduling a replica during maintenance, use a disposable cluster with a spare eligible worker.
+`ALLOWED DISRUPTIONS` says 1. One may be missing. Now empty the node:
 
-## <span id="pitfalls-a-force-action-changes-the-safety-boundary" aria-hidden="true" />Recognize disruptions the budget cannot prevent
+```bash
+kubectl drain LAB_WORKER --ignore-daemonsets --delete-emptydir-data
+kubectl get nodes
+kubectl get pods -l app=api -o wide
+```
 
-A PDB cannot prevent a node crash. Direct Pod deletion can bypass the Eviction API, and a Deployment’s rollout follows its own update settings. If a drain is blocked, inspect unready Pods, the budget, and placement capacity before changing the procedure. Draining with `--ignore-daemonsets` leaves DaemonSet-managed Pods for the node’s system workload requirements.
+The node says `SchedulingDisabled`, and the Pods now run elsewhere. Not one Pod was *moved*, by the way. Pods never move. The old ones were ended, and the Deployment made new ones.
+
+You need two options almost every time. `--ignore-daemonsets`, because the cleaner of a kitchen belongs to that kitchen and stays. `--delete-emptydir-data`, because the shelf at a workstation disappears with the station, and you should say that you know.
+
+When the node is repaired, open it again. People forget this step:
+
+```bash
+kubectl uncordon LAB_WORKER
+kubectl delete deployment api
+kubectl delete pdb api-availability
+```
+
+## <span id="pitfalls-a-force-action-changes-the-safety-boundary" aria-hidden="true" />Mistakes people make
+
+**A budget that never allows anything.** One copy and `minAvailable: 1` means that nobody can ever empty that node. Run at least two copies, or allow one to be missing.
+
+**Forcing a drain that is stuck.** It is stuck for a reason: a PDB, a Pod that does not start elsewhere, or a Pod that nobody manages. Read the message before you use `--force`. Pods without a controller are deleted by it and never come back.
+
+**Expecting Pods to return after uncordon.** They stay where they are now. Only new Pods go to the node.
+
+**A program that ignores `SIGTERM`.** Then every stop takes the full 30 seconds and ends with force.
+
+<KeyPoints>
+
+- Stopping has two sides: no new requests, and time to finish.
+- A short preStop pause covers the moment until everyone knows.
+- A PDB protects against planned work, not against accidents.
+- Drain, repair, uncordon. In that order.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+Draining a node is a classic task, usually together with a cluster upgrade. The command complains if options are missing and tells you which ones. And do not forget to uncordon.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The budget needs two healthy replicas. Two are healthy and a third is pending because it cannot fit elsewhere. What should you fix before evicting a healthy replica?</summary>
+<summary>During every update, a few visitors get "connection refused". The app has probes, and there are enough copies. What could help?</summary>
 
-Find enough eligible capacity for another replica and wait for it to become healthy. Then recheck the budget and the replacement plan. The budget is reporting that the workload cannot currently spare another healthy copy.
+A short preStop pause. The old Pods probably stop before every node knows that they are leaving.
 
 </details>
+
+<details>
+
+<summary>A drain hangs with "Cannot evict pod as it would violate the pod's disruption budget". What do you check?</summary>
+
+How many copies are healthy right now. Perhaps one is already broken, or there is no room for a replacement on the other nodes. Repair that, and the drain goes on by itself.
+
+</details>
+
+Practise in the [workload controllers lab](/labs/m10/). Next, security: who is allowed to do what?

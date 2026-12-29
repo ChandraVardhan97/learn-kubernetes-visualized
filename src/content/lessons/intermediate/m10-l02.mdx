@@ -2,18 +2,18 @@
 {
   "lessonId": "m10-l02",
   "title": "DaemonSets, Jobs, and CronJobs",
-  "description": "Choose between a system agent on each node, a one-off task, and a scheduled batch task.",
+  "description": "Run one Pod on every node, run a task until it is finished, or start a task every night.",
   "level": "intermediate",
   "module": "m10",
   "order": 2,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
     "m10-l01"
   ],
   "objectives": [
-    "Explain how a DaemonSet responds when an eligible node joins the cluster.",
-    "Read Job completion, retry, and deadline behavior.",
-    "Explain how CronJob timing and concurrency affect the application code."
+    "Choose between a Deployment, a DaemonSet, a Job and a CronJob.",
+    "Run a task to its end and read the result.",
+    "Say what happens when a scheduled task runs late or twice."
   ],
   "concepts": [
     {
@@ -47,24 +47,62 @@
     }
   ],
   "lab": "m10",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-replica-can-mean-a-node-agent-or-a-unit-of-completed-work" aria-hidden="true" />Match the controller to the work
+## <span id="mental-model-a-replica-can-mean-a-node-agent-or-a-unit-of-completed-work" aria-hidden="true" />Not every job is "keep three running"
 
-A cluster needs a log collector on every worker, a report generated once today, and a fresh report every morning. Each is a workload, but success means something different for each.
+A Deployment is the right answer to one question: "Keep this many copies of my app running." But there are other kinds of work:
 
-A **DaemonSet** aims to run a Pod on every eligible node, or on a subset selected by labels and other constraints. A log collector often needs one copy per node because it reads that node’s logs. When a new eligible node joins, the DaemonSet controller creates a Pod for it. Use the node coverage scene to see why adding a node can create a new Pod even though no replica number was edited.
+- "Collect the logs on **every** machine."
+- "Do this **once**, and tell me when it is done."
+- "Do this **every night** at two."
+
+For each, there is a controller that fits.
+
+<RealLife title="cleaners, caterers and the night shift">
+
+Maya wants **one cleaner in every kitchen**. Not three cleaners somewhere. One each. If she opens a new kitchen, it gets a cleaner too. That is a **DaemonSet**.
+
+On Saturday there is a wedding. The team cooks, serves, goes home, and the task is **finished**. Nobody would start the wedding again on Sunday. That is a **Job**.
+
+And every night at two, somebody **counts the money**. That is a **CronJob**.
+
+</RealLife>
+
+| You want | Use |
+|---|---|
+| A number of equal copies, always running | Deployment |
+| Copies with their own name and disk | StatefulSet |
+| One on every node | DaemonSet |
+| A task that ends | Job |
+| A task that ends, again and again | CronJob |
+
+## One on every node: DaemonSet
+
+A DaemonSet has no `replicas`. The number of nodes decides. A new node joins, and it gets a Pod. A node leaves, and its Pod is gone too.
+
+It is made for helpers that belong to the machine: collecting logs, measuring, the network plugin. Your cluster already uses it:
+
+```bash
+kubectl get daemonsets -A
+```
+
+You will find `kube-proxy` there, and usually the network plugin. Now you know why they run everywhere.
+
+A DaemonSet looks like a Deployment, only the `kind` is different and `replicas` is missing. If it should run on some nodes only, add a node selector. If it should also run on nodes with a taint, add a toleration.
 
 <Scene id="m10-l02-daemon" />
 
-## <span id="walkthrough-completion-needs-a-different-controller" aria-hidden="true" />Run one report to completion
+## <span id="walkthrough-completion-needs-a-different-controller" aria-hidden="true" />A task that ends: Job
 
-A **Job** runs a task to completion. It creates Pods, tracks their successful completions, and can retry failures within its policy. The following Job runs a command, writes a timestamp and marker, then exits successfully. `restartPolicy: Never` lets you see separate Pods for retry attempts. `backoffLimit` bounds retries, `activeDeadlineSeconds` bounds the Job’s running time, and the TTL cleans up finished work after 600 seconds. For a real report, store the output where it will still be available after the Pod is gone.
+If a Deployment's program ends, that is a problem, and it is started again. If a Job's program ends well, that is success.
+
+Save this as `report-once.yaml`:
 
 ```yaml
 apiVersion: batch/v1
@@ -72,46 +110,134 @@ kind: Job
 metadata:
   name: report-once
 spec:
-  backoffLimit: 2              # Bound retry attempts after failures.
-  activeDeadlineSeconds: 120   # Bound total running time.
-  ttlSecondsAfterFinished: 600 # Clean up later; export needed evidence first.
+  backoffLimit: 2 # Try again at most twice.
+  activeDeadlineSeconds: 120 # Give up after two minutes in total.
+  ttlSecondsAfterFinished: 600 # Tidy up ten minutes after the end.
   template:
     spec:
       restartPolicy: Never
       containers:
         - name: report
           image: busybox:1.36
-          command: ["sh", "-c", "date -u; echo report-complete"]
+          command: ["sh", "-c", "date -u; echo report is ready"]
 ```
+
+How does Kubernetes know if it went well? By the **exit code**, a number that every program leaves behind when it ends. 0 means "all good". Anything else means "something went wrong", and the Job tries again.
+
+A Job may only use `restartPolicy: Never` or `OnFailure`. With `Never`, each attempt is a new Pod, so you can still read the logs of the failed ones. With `OnFailure`, the container is restarted in the same Pod.
+
+Do you have a lot of work of the same kind? `completions: 10` means "ten times in total", and `parallelism: 3` means "three at the same time".
 
 <Scene id="m10-l02-completion" />
 
-## <span id="practice-inspect-ownership-and-durable-results" aria-hidden="true" />Check Job results and node coverage
-
-Save the file as `report-once.yaml`. Compare the Job’s completion status with the Pod’s phase and read the output. Then list a DaemonSet already in the cluster and compare its assigned Pods with eligible nodes. For an exercise that uses both ownership and workload status, use the [workload management lab](/labs/m10/).
+## <span id="practice-inspect-ownership-and-durable-results" aria-hidden="true" />Try it
 
 ```bash
 kubectl apply -f report-once.yaml
+kubectl wait --for=condition=Complete job/report-once --timeout=120s
 kubectl get jobs,pods
 kubectl logs job/report-once
-kubectl describe job report-once
-# Inspect node-local coverage where the cluster already has DaemonSets.
-kubectl get daemonsets -A
-kubectl get pods -A -o wide
 ```
 
-## <span id="pitfalls-schedules-are-approximate-triggers" aria-hidden="true" />Plan for missed or overlapping scheduled runs
+The Pod says `Completed` and stays there, so that you can read its logs. Now make one that fails:
 
-A **CronJob** creates Jobs according to a schedule. If a new run comes due while the previous one is active, `Allow` permits overlap, `Forbid` skips a concurrent run, and `Replace` replaces the active Job with a new one. These policies apply to Jobs created by the same CronJob. Check the time zone used for the schedule and decide how late a missed run may start.
+```bash
+kubectl create job broken --image=busybox:1.36 -- sh -c "echo trying; exit 1"
+sleep 15
+kubectl get job,pods -l job-name=broken
+kubectl delete job broken report-once
+```
 
-A CronJob can miss a run or create more than one Job for a scheduled time in some conditions. Job retries can also repeat work after a partial failure. Make the task safe to repeat. One report generator might write to a path keyed by the report’s date and replace the completed file atomically after a successful run.
+You see more than one Pod. Each is an attempt. Kubernetes waits longer after each failure, and stops after six retries if you do not set a limit.
+
+## Every night: CronJob
+
+A CronJob is an alarm clock that creates Jobs.
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: count-the-money
+spec:
+  schedule: "0 2 * * *" # Every day at 02:00.
+  timeZone: "Asia/Kolkata"
+  concurrencyPolicy: Forbid # Never two at the same time.
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: count
+              image: busybox:1.36
+              command: ["sh", "-c", "echo counting; date"]
+```
+
+The schedule has five fields: minute, hour, day of the month, month, weekday. A star means "every". `*/15 * * * *` is every 15 minutes. `0 9 * * 1` is every Monday at nine.
+
+You do not have to wait until two in the morning to test it. Start it by hand:
+
+```bash
+kubectl create cronjob count-the-money --image=busybox:1.36 --schedule="0 2 * * *" -- sh -c "echo counting; date"
+kubectl create job test-count --from=cronjob/count-the-money
+kubectl wait --for=condition=Complete job/test-count --timeout=60s
+kubectl logs job/test-count
+kubectl delete job test-count
+kubectl delete cronjob count-the-money
+```
+
+## <span id="pitfalls-schedules-are-approximate-triggers" aria-hidden="true" />What if the last one is still running?
+
+`concurrencyPolicy` decides:
+
+- `Allow`: start the new one anyway. This is what you get if you say nothing.
+- `Forbid`: skip this time.
+- `Replace`: stop the old one and start the new one.
+
+And now something important. A CronJob is an alarm clock, not a promise. In rare cases, it can miss a time or start a task twice. A Job may also repeat work after a failure. So write tasks that can safely run twice. "Send all invoices" is dangerous. "Send the invoices that have not been sent yet" is safe.
+
+## Mistakes people make
+
+**Running a task as a Deployment.** It ends, it is started again, it ends again. After a while you see `CrashLoopBackOff`, although nothing is wrong with the program.
+
+**Forgetting the time zone.** Without `timeZone`, the clock of the management office counts, and that is usually UTC.
+
+**Leaving results in the Pod.** The Pod is removed at some point. Put the report into a volume, a database or object storage.
+
+**Scaling a DaemonSet.** That is not possible. The number of nodes decides.
+
+<KeyPoints>
+
+- DaemonSet: one on every node.
+- Job: run until it is done. Exit code 0 is success.
+- CronJob: an alarm clock that creates Jobs.
+- Write tasks so that running them twice does no harm.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`kubectl create job` and `kubectl create cronjob` both work with `--dry-run=client -o yaml`. `kubectl create job NAME --from=cronjob/NAME` is a favourite question. Know the five fields of the schedule by heart.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A daily report usually takes 10 minutes but sometimes runs past the next scheduled time. What does Forbid protect, and what do you still need to handle?</summary>
+<summary>You have four worker nodes, and a fifth joins. What happens to a DaemonSet?</summary>
 
-It prevents the same CronJob from starting an overlapping run. That can mean skipping a report at its scheduled time. The report code still needs to handle retries and partial results safely, and the operator needs a way to see missing outputs.
+It creates a fifth Pod on the new node, without you doing anything. The exception is a node that the Pod is not allowed on, because of a node selector or a taint.
 
 </details>
+
+<details>
+
+<summary>A nightly task takes three hours, and it is started every hour. The policy is Forbid. How often does it really run?</summary>
+
+About every three hours. While one is running, the next times are skipped.
+
+</details>
+
+Practise in the [workload controllers lab](/labs/m10/). Next: how to turn things off without anybody noticing.

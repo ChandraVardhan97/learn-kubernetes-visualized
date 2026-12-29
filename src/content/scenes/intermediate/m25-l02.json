@@ -1,0 +1,527 @@
+[
+  {
+    "id": "m25-l02-lookup",
+    "title": "From a short name to an address",
+    "kind": "flow",
+    "description": "Follow the name \"shop\" from the app to directory assistance and back.",
+    "assumption": "The Pod and the Service are in the namespace office.",
+    "frames": [
+      {
+        "title": "The app knows only a short name",
+        "narration": "It looks into a small file in the Pod. The kubelet wrote this file.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "active",
+            "detail": "Wants to call \"shop\""
+          },
+          {
+            "id": "r",
+            "label": "resolv.conf",
+            "type": "object",
+            "state": "active",
+            "detail": "Endings to try"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "r",
+            "label": "whom do I ask?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Add an ending",
+        "narration": "The first ending is the own namespace. So \"shop\" becomes shop.office.svc.cluster.local.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "active",
+            "detail": "Wants to call \"shop\""
+          },
+          {
+            "id": "r",
+            "label": "resolv.conf",
+            "type": "object",
+            "state": "ready",
+            "detail": "Endings to try"
+          },
+          {
+            "id": "d",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "active",
+            "detail": "Directory assistance"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "d",
+            "label": "shop.office.svc.cluster.local?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "CoreDNS answers",
+        "narration": "CoreDNS knows all Services and gives the address.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Wants to call \"shop\""
+          },
+          {
+            "id": "d",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "ready",
+            "detail": "Directory assistance"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "a",
+            "label": "10.96.40.12",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Now the app can call",
+        "narration": "From here on DNS has nothing more to do.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "App",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Wants to call \"shop\""
+          },
+          {
+            "id": "s",
+            "label": "Service shop",
+            "type": "service",
+            "state": "ready",
+            "detail": "10.96.40.12"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "s",
+            "label": "call",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Four questions for one name",
+        "description": "The app calls api.example.com, a name outside the cluster.",
+        "frames": [
+          {
+            "title": "Too few dots",
+            "narration": "The name has only two dots. With ndots:5 it counts as short, so the endings are tried first.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "active",
+                "detail": "Wants to call \"shop\""
+              },
+              {
+                "id": "r",
+                "label": "resolv.conf",
+                "type": "object",
+                "state": "warning",
+                "detail": "Endings to try"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "r",
+                "label": "api.example.com",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Three useless questions",
+            "narration": "CoreDNS gets the name with every ending and says three times: there is no such name.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Wants to call \"shop\""
+              },
+              {
+                "id": "d",
+                "label": "CoreDNS",
+                "type": "service",
+                "state": "warning",
+                "detail": "Directory assistance"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "d",
+                "label": "3 wrong names",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "a",
+                "label": "NXDOMAIN",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Then the real one",
+            "narration": "A dot at the end, api.example.com., skips the first three questions.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "App",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Wants to call \"shop\""
+              },
+              {
+                "id": "d",
+                "label": "CoreDNS",
+                "type": "service",
+                "state": "active",
+                "detail": "Directory assistance"
+              },
+              {
+                "id": "w",
+                "label": "The internet",
+                "type": "object",
+                "state": "ready",
+                "detail": "Other DNS servers"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "d",
+                "label": "api.example.com.",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "w",
+                "label": "ask outside",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m25-l02-corefile",
+    "title": "Who answers which question?",
+    "kind": "flow",
+    "description": "See how CoreDNS decides if it knows a name or has to ask somebody else.",
+    "assumption": "The company section was added by hand.",
+    "frames": [
+      {
+        "title": "A name in the cluster",
+        "narration": "The line \"kubernetes cluster.local\" answers. CoreDNS knows these names from the API server.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "pod",
+            "state": "active",
+            "detail": "From a Pod"
+          },
+          {
+            "id": "c",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "active",
+            "detail": "Reads the Corefile"
+          },
+          {
+            "id": "k",
+            "label": "Cluster names",
+            "type": "object",
+            "state": "ready",
+            "detail": "cluster.local"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "c",
+            "label": "shop.office...",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "k",
+            "label": "I know that one",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A name on the internet",
+        "narration": "CoreDNS does not know it. The line \"forward\" sends the question to the DNS server of the node.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "pod",
+            "state": "active",
+            "detail": "From a Pod"
+          },
+          {
+            "id": "c",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "active",
+            "detail": "Reads the Corefile"
+          },
+          {
+            "id": "o",
+            "label": "Everything else",
+            "type": "object",
+            "state": "active",
+            "detail": "forward"
+          },
+          {
+            "id": "n",
+            "label": "DNS of the node",
+            "type": "node",
+            "state": "ready",
+            "detail": "Knows the internet"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "c",
+            "label": "example.com",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "n",
+            "label": "please help",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A name of your company",
+        "narration": "You add a section for corp.example. These questions go to the DNS server of the company.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "pod",
+            "state": "active",
+            "detail": "From a Pod"
+          },
+          {
+            "id": "c",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "active",
+            "detail": "Reads the Corefile"
+          },
+          {
+            "id": "f",
+            "label": "Company names",
+            "type": "object",
+            "state": "active",
+            "detail": "corp.example"
+          },
+          {
+            "id": "co",
+            "label": "Company DNS",
+            "type": "actor",
+            "state": "ready",
+            "detail": "10.20.0.53"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "c",
+            "label": "wiki.corp.example",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "f",
+            "to": "co",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Remember the answer",
+        "narration": "The line \"cache\" keeps answers for a short time. The next Pod gets its answer faster.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "pod",
+            "state": "ready",
+            "detail": "From a Pod"
+          },
+          {
+            "id": "c",
+            "label": "CoreDNS",
+            "type": "service",
+            "state": "ready",
+            "detail": "Reads the Corefile"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "c",
+            "label": "again",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "q",
+            "label": "from memory",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "CoreDNS asks itself",
+        "description": "The DNS server of the node points back to CoreDNS.",
+        "frames": [
+          {
+            "title": "A question goes out",
+            "narration": "CoreDNS sends it to the node.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "CoreDNS",
+                "type": "service",
+                "state": "active",
+                "detail": "Reads the Corefile"
+              },
+              {
+                "id": "n",
+                "label": "DNS of the node",
+                "type": "node",
+                "state": "active",
+                "detail": "Knows the internet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "n",
+                "label": "example.com?",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "And comes back",
+            "narration": "The node sends the same question to CoreDNS. This would never end.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "CoreDNS",
+                "type": "service",
+                "state": "warning",
+                "detail": "Reads the Corefile"
+              },
+              {
+                "id": "n",
+                "label": "DNS of the node",
+                "type": "node",
+                "state": "warning",
+                "detail": "Knows the internet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "c",
+                "label": "example.com?",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "CoreDNS stops itself",
+            "narration": "The log says \"Loop\". Give the node a real DNS server, or write its address into the forward line.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "CoreDNS",
+                "type": "service",
+                "state": "failed",
+                "detail": "Reads the Corefile"
+              },
+              {
+                "id": "n",
+                "label": "DNS of the node",
+                "type": "node",
+                "state": "active",
+                "detail": "Knows the internet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "n",
+                "label": "use a real server",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

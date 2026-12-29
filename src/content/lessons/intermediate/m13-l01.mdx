@@ -2,18 +2,18 @@
 {
   "lessonId": "m13-l01",
   "title": "Kustomize and Helm",
-  "description": "Render environment-specific Kubernetes objects and understand how Helm tracks a release.",
+  "description": "Run the same app in a test and a real environment without copying your YAML files.",
   "level": "intermediate",
   "module": "m13",
   "order": 1,
-  "minutes": 18,
+  "minutes": 13,
   "prerequisites": [
     "m12-l03"
   ],
   "objectives": [
-    "Read a Kustomize overlay and identify the changes it makes to its base.",
-    "Explain how a Helm chart and values become Kubernetes objects.",
-    "Review the rendered manifests before submitting them to the API."
+    "Keep shared files in one place and write down only what differs.",
+    "Install, change and roll back an app with Helm.",
+    "Look at the finished YAML before it goes to the cluster."
   ],
   "concepts": [
     {
@@ -56,82 +56,186 @@
     }
   ],
   "lab": "m13",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-kubernetes-reconciles-rendered-objects-not-your-packaging-intent" aria-hidden="true" />Make environment changes without copying manifests
+## <span id="mental-model-kubernetes-reconciles-rendered-objects-not-your-packaging-intent" aria-hidden="true" />Copy, paste, regret
 
-You run the same API in a training namespace and in production. The two environments share a Deployment and Service, but production needs more replicas and a different approved image. Copying both YAML files starts out easy. Over time, a change may make it into only one copy. **Kustomize** lets you keep shared manifests in a base and apply a set of deliberate differences in each environment’s **overlay**.
+Your app runs in a test cluster with one copy. In the real cluster it needs five copies and another image version. Everything else is the same.
 
-Kustomize reads resources and applies transformations such as a namespace change, image substitution, or patch. It produces ordinary Kubernetes manifests. Kubernetes receives those objects after rendering. In the first scene, trace which fields come from the base and which change when you pick the training overlay.
+The quick way is to copy the folder and change two lines. Three months later, somebody corrects a probe in one folder and forgets the other. Now nobody knows which differences are on purpose.
+
+There are two well-known tools against this. **Kustomize** and **Helm**. They have the same goal and go about it in opposite ways.
+
+<RealLife title="sticky notes or a form with blanks">
+
+Every branch of the Mango Tree cooks from the same recipe book.
+
+With **Kustomize**, the book stays untouched. A branch puts **sticky notes** on it: "Here in Oslo, use 5 instead of 1." Everybody sees at once what is different.
+
+With **Helm**, the recipe is a **form with blanks**: "Take ___ onions." Each branch gets a list and fills in the blanks. You can also put the whole form in a box, give it a version and send it to other restaurants.
+
+</RealLife>
+
+Both do their work *before* Kubernetes sees anything. The result is always normal YAML. So you can always look at it first, and you should.
 
 <Scene id="m13-l01-overlay" />
 
-## <span id="walkthrough-express-a-small-environment-change-visibly" aria-hidden="true" />Render and review a Kustomize overlay
+## <span id="walkthrough-express-a-small-environment-change-visibly" aria-hidden="true" />Kustomize: a base and overlays
 
-This example expects an `api` Deployment in `base` and a training overlay under `overlays/training`. The image transformation changes the `nginx` tag. The patch replaces the existing `spec.replicas` field on the `api` Deployment with three. Render the final result first and inspect the changes. Server-side dry run checks what the API would accept for the current identity and policy. `kubectl diff` compares the proposed configuration with live resources and exits with code 1 when it finds changes.
-
-```yaml
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - ../../base
-namespace: learning
-images:
-  - name: nginx
-    newTag: 1.27-alpine       # Training tag; pin an approved digest for releases.
-patches:
-  - target:
-      kind: Deployment
-      name: api
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 3
-```
+Kustomize is built into `kubectl`. The shared files are called the **base**, and each set of sticky notes is an **overlay**. Make this folder:
 
 ```bash
-kubectl kustomize overlays/training > rendered.yaml
-kubectl apply --dry-run=server -f rendered.yaml
-kubectl diff -k overlays/training
-kubectl apply -k overlays/training
-kubectl rollout status deployment/api -n learning --timeout=120s
+mkdir -p shop/base shop/overlays/real
+kubectl create deployment shop --image=nginx:1.27.4 --dry-run=client -o yaml > shop/base/deployment.yaml
+cat > shop/base/kustomization.yaml <<'EOF'
+resources:
+  - deployment.yaml
+EOF
+cat > shop/overlays/real/kustomization.yaml <<'EOF'
+resources:
+  - ../../base
+namespace: shop-real
+images:
+  - name: nginx
+    newTag: 1.27.5
+replicas:
+  - name: shop
+    count: 5
+EOF
 ```
 
-## <span id="practice-make-a-charts-configuration-contract-explicit" aria-hidden="true" />Install a Helm chart and inspect the release
+The overlay is short, because it only contains what is different. Look at the finished YAML, without sending it:
 
-**Helm** packages templates and default values into a **chart**. Environment-specific values fill in parts of the templates, such as the replica count or image. An installed chart instance is a **release**. Helm records release revisions, which you can inspect after an install or upgrade. Try changing a value in the second scene and compare the rendered object with the chart input.
+```bash
+kubectl kustomize shop/overlays/real
+```
+
+There are 5 replicas, the new tag and the namespace. The base has not changed. Now send it. The option is `-k` instead of `-f`:
+
+```bash
+kubectl create namespace shop-real
+kubectl apply -k shop/overlays/real
+kubectl get deployment -n shop-real -o wide
+```
+
+For changes that have no short form, there are **patches**: small pieces of YAML that are laid over the original.
+
+### New settings, new name
+
+Kustomize has one more clever trick. It can make ConfigMaps and put a fingerprint of the content into the name, such as `settings-7k9h2t`. If you change a setting, the name changes. So the Pod template changes, and so the Deployment starts new Pods. That solves the problem from Foundations, where Pods did not notice new settings.
+
+```yaml
+configMapGenerator:
+  - name: settings
+    literals:
+      - GREETING=hello
+```
+
+## <span id="practice-make-a-charts-configuration-contract-explicit" aria-hidden="true" />Helm: charts and releases
+
+Helm is a separate program, a bit like an app store for Kubernetes. Three words are enough to begin:
+
+- A **chart** is the box: templates with blanks, plus standard values.
+- **Values** fill in the blanks. You can bring your own.
+- A **release** is one installed copy of a chart, with a name.
+
+Most ready-made software for Kubernetes comes as a chart. A template looks like this:
+
+```yaml
+spec:
+  replicas: {{ .Values.replicaCount }}
+```
 
 <Scene id="m13-l01-chart-release" />
 
-The optional example needs your own local chart and `values-training.yaml`. `helm lint` checks the chart, `helm template` renders it for inspection, and `helm upgrade --install` creates or updates the release. Look at the rendered manifests as carefully as you would look at handwritten YAML. Examine the effective values and recorded manifest to confirm the release used the configuration you intended.
+If you have Helm installed, make a chart of your own and play with it:
 
 ```bash
-# Optional extension: supply a local chart and values file first.
-# They are not included in the downloadable Kustomize baseline.
-helm lint ./chart
-helm template api ./chart -n learning -f values-training.yaml > helm-rendered.yaml
-helm upgrade --install api ./chart -n learning \
-  -f values-training.yaml --wait --timeout 5m
-helm history api -n learning
-helm get values api -n learning --all
-helm get manifest api -n learning
+helm create snack
+helm template mysnack ./snack --set replicaCount=2 | grep replicas
+helm install mysnack ./snack -n shop-real --set replicaCount=2
+helm upgrade mysnack ./snack -n shop-real --set replicaCount=3
+helm history mysnack -n shop-real
+helm rollback mysnack 1 -n shop-real
+helm list -n shop-real
+helm uninstall mysnack -n shop-real
 ```
 
-## <span id="pitfalls-multiple-writers-make-reproducibility-fragile" aria-hidden="true" />Track the inputs that produced the release
+`helm template` only shows the finished YAML. `helm history` shows every version of your release, and `helm rollback` brings an old one back. Notice that the rollback is a *new* entry in the history.
 
-The [application delivery lab](/labs/m13/) includes a runnable Kustomize baseline. Use a different environment or workload name for Helm practice so the tools do not both manage the same fields on the same objects. Pin the chart and image versions for real releases, and record the base and values used to produce them. A release name by itself cannot tell a teammate what was deployed.
+For charts of other people, these are the commands you need:
+
+```bash
+helm repo add NAME https://...           # Where to find charts.
+helm search repo NAME                    # What is there?
+helm show values NAME/CHART              # Which blanks can I fill in?
+helm install RELEASE NAME/CHART --version 1.2.3 -f my-values.yaml
+```
+
+Clean up:
+
+```bash
+kubectl delete namespace shop-real
+rm -r shop snack
+```
+
+## Which one should you take?
+
+| | Kustomize | Helm |
+|---|---|---|
+| Good for | your own apps with small differences | software you give to others, or get from others |
+| Works with | normal YAML plus changes | templates |
+| Needs | only `kubectl` | the `helm` program |
+| Remembers versions | no, Git does | yes |
+
+Many teams use both: Helm for software from outside, and Kustomize for their own.
+
+## <span id="pitfalls-multiple-writers-make-reproducibility-fragile" aria-hidden="true" />Mistakes people make
+
+**Sending it without looking.** One wrong space in a template can change the meaning. Use `kubectl kustomize` or `helm template` first, and `kubectl diff` to compare with the cluster.
+
+**Installing a chart without a version.** Next month, the same command installs something else. Always write `--version`.
+
+**Changing a Helm object with kubectl.** The next upgrade may overwrite your change or complain. Change the values.
+
+**Making a blank out of everything.** A chart with 400 values is harder to read than plain YAML.
+
+<KeyPoints>
+
+- Do not copy folders. Write down only what differs.
+- Kustomize puts notes on normal YAML. Helm fills in blanks.
+- Both produce normal YAML. Look at it before you apply it.
+- Always fix the version of charts and images.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+Both tools are in the CKA and the CKAD. Practise `kubectl apply -k`, `helm install`, `helm upgrade`, `helm rollback`, `helm list -A` and `helm show values`. Many people forget `-n`: a release belongs to a namespace.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>You change the training overlay to three replicas, but the running Deployment still shows two. What should you verify?</summary>
+<summary>Two folders with nearly the same YAML exist for test and real. How would you turn them into Kustomize?</summary>
 
-Render the training overlay and check that it targets the correct Deployment and namespace. Then confirm it was applied. Rendering alone makes a local manifest and leaves the running object as it was.
+Put the common files into a base. For each environment, make an overlay that lists only the differences. Then compare the finished output with the old files before you delete them.
 
 </details>
+
+<details>
+
+<summary>After helm upgrade, the app is broken. How do you get back, and what does not come back with it?</summary>
+
+`helm rollback RELEASE REVISION` brings back the old objects. Data in a database that the new version has already changed does not come back.
+
+</details>
+
+Practise in the [application delivery lab](/labs/m13/). Next: let the cluster decide how many copies you need.

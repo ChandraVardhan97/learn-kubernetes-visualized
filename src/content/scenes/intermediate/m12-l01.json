@@ -1,46 +1,46 @@
 [
   {
-    "title": "Find the earliest boundary that has not succeeded",
+    "title": "How far did it get?",
     "kind": "lifecycle",
-    "description": "Distinguish an unscheduled Pod, image retrieval backoff and a repeatedly crashing process.",
-    "assumption": "One application container; displayed waiting reasons are not separate Pod phases.",
+    "description": "Three Pods fail at three different steps. Find the step first.",
+    "assumption": "One container. The words in the STATUS column are reasons, not all of them are phases.",
     "frames": [
       {
-        "title": "Pending before assignment",
-        "narration": "An unassigned Pod with FailedScheduling needs scheduler evidence, not application logs from a process that never ran.",
+        "title": "Pending: no node",
+        "narration": "The Pod has no node. The app never ran, so there are no logs. Read the events.",
         "nodes": [
           {
             "id": "0",
-            "label": "Pod object",
-            "detail": "Accepted desired workload",
+            "label": "Pod",
+            "detail": "Accepted by the cluster",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "1",
-            "label": "Scheduler",
-            "detail": "Node fit and assignment",
+            "label": "Find a node",
+            "detail": "Done by the scheduler",
             "type": "control",
             "state": "warning"
           },
           {
             "id": "2",
-            "label": "Image retrieval",
-            "detail": "Worker credentials + registry path",
+            "label": "Fetch the image",
+            "detail": "Done by the node",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "App process",
-            "detail": "Startup and runtime behavior",
+            "label": "Run the app",
+            "detail": "Start and keep running",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Evidence",
-            "detail": "Events, states and previous logs",
+            "label": "Clues",
+            "detail": "Events and logs",
             "type": "actor",
             "state": "active"
           }
@@ -49,7 +49,7 @@
           {
             "from": "0",
             "to": "1",
-            "label": "not yet assigned",
+            "label": "no node yet",
             "state": "blocked"
           },
           {
@@ -61,41 +61,41 @@
         ]
       },
       {
-        "title": "Assigned but image unavailable",
-        "narration": "After node assignment, a pull error can produce ImagePullBackOff. Read the exact registry or network failure in events.",
+        "title": "ImagePullBackOff: no image",
+        "narration": "A node was found, but the image does not arrive. The event says why: a wrong name, a missing password or no network.",
         "nodes": [
           {
             "id": "0",
-            "label": "Pod object",
-            "detail": "Accepted desired workload",
+            "label": "Pod",
+            "detail": "Accepted by the cluster",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Scheduler",
-            "detail": "Node fit and assignment",
+            "label": "Find a node",
+            "detail": "Done by the scheduler",
             "type": "control",
             "state": "ready"
           },
           {
             "id": "2",
-            "label": "Image retrieval",
-            "detail": "Worker credentials + registry path",
+            "label": "Fetch the image",
+            "detail": "Done by the node",
             "type": "node",
             "state": "warning"
           },
           {
             "id": "3",
-            "label": "App process",
-            "detail": "Startup and runtime behavior",
+            "label": "Run the app",
+            "detail": "Start and keep running",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Evidence",
-            "detail": "Events, states and previous logs",
+            "label": "Clues",
+            "detail": "Events and logs",
             "type": "actor",
             "state": "idle"
           }
@@ -104,53 +104,53 @@
           {
             "from": "1",
             "to": "2",
-            "label": "assigned node",
+            "label": "node found",
             "state": "active"
           },
           {
             "from": "2",
             "to": "4",
-            "label": "pull event",
+            "label": "read the event",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Process exits repeatedly",
-        "narration": "A retrieved image can start and then exit. Restart backoff produces CrashLoopBackOff as a container waiting reason.",
+        "title": "CrashLoopBackOff: it starts and stops",
+        "narration": "The image is there, but the app stops again and again. Look at the logs of the last try with --previous.",
         "nodes": [
           {
             "id": "0",
-            "label": "Pod object",
-            "detail": "Accepted desired workload",
+            "label": "Pod",
+            "detail": "Accepted by the cluster",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Scheduler",
-            "detail": "Node fit and assignment",
+            "label": "Find a node",
+            "detail": "Done by the scheduler",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Image retrieval",
-            "detail": "Worker credentials + registry path",
+            "label": "Fetch the image",
+            "detail": "Done by the node",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
-            "label": "App process",
-            "detail": "Startup and runtime behavior",
+            "label": "Run the app",
+            "detail": "Start and keep running",
             "type": "pod",
             "state": "failed"
           },
           {
             "id": "4",
-            "label": "Evidence",
-            "detail": "Events, states and previous logs",
+            "label": "Clues",
+            "detail": "Events and logs",
             "type": "actor",
             "state": "idle"
           }
@@ -159,53 +159,53 @@
           {
             "from": "2",
             "to": "3",
-            "label": "container starts",
+            "label": "started",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "last termination",
+            "label": "logs of the last try",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Choose evidence by boundary",
-        "narration": "Previous logs explain a terminated process when available, while events explain placement and setup. Change only a demonstrated cause.",
+        "title": "Fix the step that failed",
+        "narration": "Every step has its own clues. Fix only what the clue shows.",
         "nodes": [
           {
             "id": "0",
-            "label": "Pod object",
-            "detail": "Accepted desired workload",
+            "label": "Pod",
+            "detail": "Accepted by the cluster",
             "type": "object",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "Scheduler",
-            "detail": "Node fit and assignment",
+            "label": "Find a node",
+            "detail": "Done by the scheduler",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Image retrieval",
-            "detail": "Worker credentials + registry path",
+            "label": "Fetch the image",
+            "detail": "Done by the node",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "App process",
-            "detail": "Startup and runtime behavior",
+            "label": "Run the app",
+            "detail": "Start and keep running",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Evidence",
-            "detail": "Events, states and previous logs",
+            "label": "Clues",
+            "detail": "Events and logs",
             "type": "actor",
             "state": "ready"
           }
@@ -214,7 +214,7 @@
           {
             "from": "4",
             "to": "0",
-            "label": "targeted correction",
+            "label": "fix this step",
             "state": "active"
           }
         ],
@@ -224,45 +224,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Liveness causes the restart loop",
-        "description": "The application is slow to start and a probe repeatedly terminates it.",
+        "label": "Killed by its own health check",
+        "description": "The app is fine, but it is slow to start.",
         "frames": [
           {
-            "title": "Process starts",
-            "narration": "The image and configuration are usable enough for the process to begin startup.",
+            "title": "The app is starting",
+            "narration": "It needs 40 seconds to get ready.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Pod object",
-                "detail": "Accepted desired workload",
+                "label": "Pod",
+                "detail": "Accepted by the cluster",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Scheduler",
-                "detail": "Node fit and assignment",
+                "label": "Find a node",
+                "detail": "Done by the scheduler",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Image retrieval",
-                "detail": "Worker credentials + registry path",
+                "label": "Fetch the image",
+                "detail": "Done by the node",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "App process",
-                "detail": "Startup and runtime behavior",
+                "label": "Run the app",
+                "detail": "Start and keep running",
                 "type": "pod",
                 "state": "active"
               },
               {
                 "id": "4",
-                "label": "Evidence",
-                "detail": "Events, states and previous logs",
+                "label": "Clues",
+                "detail": "Events and logs",
                 "type": "actor",
                 "state": "idle"
               }
@@ -271,47 +271,47 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "startup",
+                "label": "start",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Probe kills before readiness",
-            "narration": "An overly aggressive liveness probe repeatedly triggers restarts during legitimate startup.",
+            "title": "The check is too early",
+            "narration": "The liveness check fails, and Kubernetes restarts the app before it is ready. This repeats.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Pod object",
-                "detail": "Accepted desired workload",
+                "label": "Pod",
+                "detail": "Accepted by the cluster",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Scheduler",
-                "detail": "Node fit and assignment",
+                "label": "Find a node",
+                "detail": "Done by the scheduler",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Image retrieval",
-                "detail": "Worker credentials + registry path",
+                "label": "Fetch the image",
+                "detail": "Done by the node",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "App process",
-                "detail": "Startup and runtime behavior",
+                "label": "Run the app",
+                "detail": "Start and keep running",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Evidence",
-                "detail": "Events, states and previous logs",
+                "label": "Clues",
+                "detail": "Events and logs",
                 "type": "actor",
                 "state": "active"
               }
@@ -320,47 +320,47 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "Unhealthy / Killing events",
+                "label": "read the events",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Correct probe semantics",
-            "narration": "Use a suitable startup probe and evidence-based timings; increasing memory would not repair this demonstrated probe failure.",
+            "title": "Give it time to start",
+            "narration": "Add a startup probe. More memory would not help here.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Pod object",
-                "detail": "Accepted desired workload",
+                "label": "Pod",
+                "detail": "Accepted by the cluster",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "1",
-                "label": "Scheduler",
-                "detail": "Node fit and assignment",
+                "label": "Find a node",
+                "detail": "Done by the scheduler",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Image retrieval",
-                "detail": "Worker credentials + registry path",
+                "label": "Fetch the image",
+                "detail": "Done by the node",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "App process",
-                "detail": "Startup and runtime behavior",
+                "label": "Run the app",
+                "detail": "Start and keep running",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Evidence",
-                "detail": "Events, states and previous logs",
+                "label": "Clues",
+                "detail": "Events and logs",
                 "type": "actor",
                 "state": "idle"
               }
@@ -369,7 +369,7 @@
               {
                 "from": "4",
                 "to": "0",
-                "label": "probe correction",
+                "label": "fix the check",
                 "state": "active"
               }
             ],
@@ -381,47 +381,47 @@
     "id": "m12-l01-failure-boundary"
   },
   {
-    "title": "Bring tools to the Pod network namespace",
+    "title": "Send a repairman with a toolbox",
     "kind": "flow",
-    "description": "Follow authorization and admission before adding an ephemeral container for scoped investigation.",
-    "assumption": "Runtime supports the requested target visibility; privileges and process namespace access are not universal.",
+    "description": "Look inside a Pod that has no tools of its own.",
+    "assumption": "The node supports this, and you are allowed to do it.",
     "frames": [
       {
-        "title": "Ask a specific question",
-        "narration": "The application has no shell, but the operator needs to test the listener from its network namespace.",
+        "title": "Start with a question",
+        "narration": "Does the app listen on its port? The image has no shell, so you cannot look from inside.",
         "nodes": [
           {
             "id": "0",
-            "label": "Operator",
-            "detail": "Concrete diagnostic question",
+            "label": "You",
+            "detail": "With a clear question",
             "type": "actor",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "API subresource",
-            "detail": "pods/ephemeralcontainers permission",
+            "label": "API server",
+            "detail": "May you do this?",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
             "label": "App Pod",
-            "detail": "Minimal image; no shell",
+            "detail": "Very small image, no shell",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Debug container",
-            "detail": "Approved tools image",
+            "label": "Helper container",
+            "detail": "Brings the tools",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Pod network",
-            "detail": "Shared localhost and routes",
+            "label": "Network of the Pod",
+            "detail": "Shared by all its containers",
             "type": "object",
             "state": "idle"
           }
@@ -430,47 +430,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "add debug container",
+            "label": "add a helper",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check permission and policy",
-        "narration": "The subresource request must pass authorization and admission. Debugging does not automatically grant host access.",
+        "title": "Are you allowed to?",
+        "narration": "Adding a helper needs its own right. The API server checks it first.",
         "nodes": [
           {
             "id": "0",
-            "label": "Operator",
-            "detail": "Concrete diagnostic question",
+            "label": "You",
+            "detail": "With a clear question",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "API subresource",
-            "detail": "pods/ephemeralcontainers permission",
+            "label": "API server",
+            "detail": "May you do this?",
             "type": "control",
             "state": "ready"
           },
           {
             "id": "2",
             "label": "App Pod",
-            "detail": "Minimal image; no shell",
+            "detail": "Very small image, no shell",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Debug container",
-            "detail": "Approved tools image",
+            "label": "Helper container",
+            "detail": "Brings the tools",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Pod network",
-            "detail": "Shared localhost and routes",
+            "label": "Network of the Pod",
+            "detail": "Shared by all its containers",
             "type": "object",
             "state": "idle"
           }
@@ -479,47 +479,47 @@
           {
             "from": "1",
             "to": "2",
-            "label": "permitted update",
+            "label": "yes",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Start tools beside the app",
-        "narration": "The ephemeral container joins the Pod network and may target process visibility when supported by the runtime.",
+        "title": "The repairman arrives",
+        "narration": "The helper joins the running Pod and shares its network. localhost is the same for both.",
         "nodes": [
           {
             "id": "0",
-            "label": "Operator",
-            "detail": "Concrete diagnostic question",
+            "label": "You",
+            "detail": "With a clear question",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "API subresource",
-            "detail": "pods/ephemeralcontainers permission",
+            "label": "API server",
+            "detail": "May you do this?",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "App Pod",
-            "detail": "Minimal image; no shell",
+            "detail": "Very small image, no shell",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Debug container",
-            "detail": "Approved tools image",
+            "label": "Helper container",
+            "detail": "Brings the tools",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Pod network",
-            "detail": "Shared localhost and routes",
+            "label": "Network of the Pod",
+            "detail": "Shared by all its containers",
             "type": "object",
             "state": "ready"
           }
@@ -528,54 +528,54 @@
           {
             "from": "1",
             "to": "3",
-            "label": "debug image",
+            "label": "start it",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "shared network",
+            "label": "same network",
             "state": "active"
           }
         ],
         "code": "kubectl debug -it FAILING_POD --image=busybox:1.36 --target=app"
       },
       {
-        "title": "Observe without replacing the app",
-        "narration": "Test the relevant localhost port or namespace evidence. The debug container does not replace the application or become its deployment revision.",
+        "title": "Look, but do not change the app",
+        "narration": "Test the port from the helper. The app keeps running, and nothing in it changes.",
         "nodes": [
           {
             "id": "0",
-            "label": "Operator",
-            "detail": "Concrete diagnostic question",
+            "label": "You",
+            "detail": "With a clear question",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "API subresource",
-            "detail": "pods/ephemeralcontainers permission",
+            "label": "API server",
+            "detail": "May you do this?",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "App Pod",
-            "detail": "Minimal image; no shell",
+            "detail": "Very small image, no shell",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Debug container",
-            "detail": "Approved tools image",
+            "label": "Helper container",
+            "detail": "Brings the tools",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Pod network",
-            "detail": "Shared localhost and routes",
+            "label": "Network of the Pod",
+            "detail": "Shared by all its containers",
             "type": "object",
             "state": "idle"
           }
@@ -584,7 +584,7 @@
           {
             "from": "3",
             "to": "2",
-            "label": "diagnose listener",
+            "label": "test the port",
             "state": "active"
           }
         ]
@@ -593,45 +593,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Debug permission is denied",
-        "description": "The operator is not allowed to update the ephemeral-container subresource.",
+        "label": "When you are not allowed",
+        "description": "The API server says no.",
         "frames": [
           {
-            "title": "Application remains unchanged",
-            "narration": "The application Pod is still running or failing in its existing state.",
+            "title": "Nothing has changed",
+            "narration": "The app Pod is the same as before.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Operator",
-                "detail": "Concrete diagnostic question",
+                "label": "You",
+                "detail": "With a clear question",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "API subresource",
-                "detail": "pods/ephemeralcontainers permission",
+                "label": "API server",
+                "detail": "May you do this?",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "App Pod",
-                "detail": "Minimal image; no shell",
+                "detail": "Very small image, no shell",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "Debug container",
-                "detail": "Approved tools image",
+                "label": "Helper container",
+                "detail": "Brings the tools",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Pod network",
-                "detail": "Shared localhost and routes",
+                "label": "Network of the Pod",
+                "detail": "Shared by all its containers",
                 "type": "object",
                 "state": "idle"
               }
@@ -639,41 +639,41 @@
             "edges": []
           },
           {
-            "title": "API rejects debug addition",
-            "narration": "Authorization denies the subresource update before any new container can run.",
+            "title": "Forbidden",
+            "narration": "You do not have the right for pods/ephemeralcontainers. No helper starts.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Operator",
-                "detail": "Concrete diagnostic question",
+                "label": "You",
+                "detail": "With a clear question",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "API subresource",
-                "detail": "pods/ephemeralcontainers permission",
+                "label": "API server",
+                "detail": "May you do this?",
                 "type": "control",
                 "state": "failed"
               },
               {
                 "id": "2",
                 "label": "App Pod",
-                "detail": "Minimal image; no shell",
+                "detail": "Very small image, no shell",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Debug container",
-                "detail": "Approved tools image",
+                "label": "Helper container",
+                "detail": "Brings the tools",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Pod network",
-                "detail": "Shared localhost and routes",
+                "label": "Network of the Pod",
+                "detail": "Shared by all its containers",
                 "type": "object",
                 "state": "idle"
               }
@@ -682,47 +682,47 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "forbidden",
+                "label": "not allowed",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Use authorized evidence",
-            "narration": "Read permitted logs and events or use an approved separate diagnostic Pod; request narrowly scoped access only if the task needs this capability.",
+            "title": "Use what you may use",
+            "narration": "Read logs and events, or test from your own Pod. Ask for this one right if you need it.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Operator",
-                "detail": "Concrete diagnostic question",
+                "label": "You",
+                "detail": "With a clear question",
                 "type": "actor",
                 "state": "active"
               },
               {
                 "id": "1",
-                "label": "API subresource",
-                "detail": "pods/ephemeralcontainers permission",
+                "label": "API server",
+                "detail": "May you do this?",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "App Pod",
-                "detail": "Minimal image; no shell",
+                "detail": "Very small image, no shell",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Debug container",
-                "detail": "Approved tools image",
+                "label": "Helper container",
+                "detail": "Brings the tools",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Pod network",
-                "detail": "Shared localhost and routes",
+                "label": "Network of the Pod",
+                "detail": "Shared by all its containers",
                 "type": "object",
                 "state": "idle"
               }
@@ -731,7 +731,7 @@
               {
                 "from": "0",
                 "to": "2",
-                "label": "permitted observation",
+                "label": "read what you may read",
                 "state": "active"
               }
             ],

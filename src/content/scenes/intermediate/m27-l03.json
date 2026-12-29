@@ -1,0 +1,584 @@
+[
+  {
+    "id": "m27-l03-paths",
+    "title": "Three ways to a node",
+    "kind": "scheduling",
+    "description": "A Pod can be placed by the scheduler, by you, or by a file on the node.",
+    "assumption": "One worker node is shown.",
+    "frames": [
+      {
+        "title": "The normal way",
+        "narration": "The scheduler compares all nodes and writes the name of the best one into the Pod.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "active",
+            "detail": "Has no node yet"
+          },
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": "Looks for a good node"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet on worker-1",
+            "type": "node",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "s",
+            "label": "find me a node",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "k",
+            "label": "worker-1",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The kubelet starts it",
+        "narration": "The kubelet sees its own name in the Pod and starts it.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "ready",
+            "detail": "Looks for a good node"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet on worker-1",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "r",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "By hand",
+        "narration": "You write nodeName yourself. The scheduler is not asked, and nobody checks if there is room.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "active",
+            "detail": "nodeName: worker-1"
+          },
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "idle",
+            "detail": "Looks for a good node"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet on worker-1",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "k",
+            "label": "straight to the node",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "r",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A note on the fridge",
+        "narration": "The kubelet finds a Pod file in a folder on its own node and starts it. It needs no order from the API server.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "File on the node",
+            "type": "object",
+            "state": "active",
+            "detail": "In the manifests folder"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet on worker-1",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "k",
+            "label": "read the file",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "r",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "When you type the name wrong",
+        "description": "You choose the node by hand and make a mistake.",
+        "frames": [
+          {
+            "title": "A node that does not exist",
+            "narration": "The Pod says nodeName: worker-9.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "active",
+                "detail": "nodeName: worker-1"
+              },
+              {
+                "id": "s",
+                "label": "Scheduler",
+                "type": "control",
+                "state": "idle",
+                "detail": "Looks for a good node"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Nobody feels responsible",
+            "narration": "The scheduler thinks the Pod is already placed. No kubelet has this name.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": "nodeName: worker-1"
+              },
+              {
+                "id": "s",
+                "label": "Scheduler",
+                "type": "control",
+                "state": "idle",
+                "detail": "Looks for a good node"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet on worker-1",
+                "type": "node",
+                "state": "idle",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "k",
+                "label": "not my name",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "It waits until it is removed",
+            "narration": "There is no helpful event. In daily life use labels and let the scheduler choose.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "active",
+                "detail": "Has no node yet"
+              },
+              {
+                "id": "s",
+                "label": "Scheduler",
+                "type": "control",
+                "state": "active",
+                "detail": "Looks for a good node"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet on worker-1",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "s",
+                "label": "find me a node",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "k",
+                "label": "worker-1",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m27-l03-static",
+    "title": "The note on the fridge",
+    "kind": "lifecycle",
+    "description": "See why you cannot delete a static Pod with kubectl.",
+    "assumption": "The node is called worker-1.",
+    "frames": [
+      {
+        "title": "A file appears",
+        "narration": "Somebody puts a Pod file into the folder on the node.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "fridge-note.yaml",
+            "type": "object",
+            "state": "active",
+            "detail": "On the node itself"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Reads the folder"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "k",
+            "label": "read",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The kubelet starts the Pod",
+        "narration": "It does not ask the scheduler or the API server.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "fridge-note.yaml",
+            "type": "object",
+            "state": "ready",
+            "detail": "On the node itself"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Reads the folder"
+          },
+          {
+            "id": "p",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "On worker-1"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "p",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "And takes a photo",
+        "narration": "The kubelet writes a copy into the API server, so that you can see the Pod with kubectl. This is a mirror Pod.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "fridge-note.yaml",
+            "type": "object",
+            "state": "ready",
+            "detail": "On the node itself"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Reads the folder"
+          },
+          {
+            "id": "p",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "On worker-1"
+          },
+          {
+            "id": "m",
+            "label": "Copy in the API server",
+            "type": "object",
+            "state": "active",
+            "detail": "A photo for you"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "m",
+            "label": "photo",
+            "state": "active"
+          },
+          {
+            "from": "y",
+            "to": "m",
+            "label": "kubectl get pods",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "You delete the photo",
+        "narration": "The copy is gone for a moment. The Pod did not stop, and the kubelet makes a new copy.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "fridge-note.yaml",
+            "type": "object",
+            "state": "ready",
+            "detail": "On the node itself"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "Reads the folder"
+          },
+          {
+            "id": "p",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "On worker-1"
+          },
+          {
+            "id": "m",
+            "label": "Copy in the API server",
+            "type": "object",
+            "state": "warning",
+            "detail": "A photo for you"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "m",
+            "label": "delete",
+            "state": "blocked"
+          },
+          {
+            "from": "k",
+            "to": "m",
+            "label": "new photo",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "How to really stop it",
+        "description": "Take away the note, not the photo.",
+        "frames": [
+          {
+            "title": "Go to the node",
+            "narration": "The file is there, not in the cluster.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "f",
+                "label": "fridge-note.yaml",
+                "type": "object",
+                "state": "active",
+                "detail": "On the node itself"
+              },
+              {
+                "id": "p",
+                "label": "Running Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "On worker-1"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "f",
+                "label": "go to the node",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Remove the file",
+            "narration": "The kubelet sees that the note is gone.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "fridge-note.yaml",
+                "type": "object",
+                "state": "warning",
+                "detail": "Removed"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "active",
+                "detail": "Reads the folder"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "k",
+                "label": "gone",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Now it stops",
+            "narration": "The kubelet stops the Pod and removes the copy.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "fridge-note.yaml",
+                "type": "object",
+                "state": "idle",
+                "detail": "Removed"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "ready",
+                "detail": "Reads the folder"
+              },
+              {
+                "id": "p",
+                "label": "Running Pod",
+                "type": "pod",
+                "state": "failed",
+                "detail": "On worker-1"
+              },
+              {
+                "id": "m",
+                "label": "Copy in the API server",
+                "type": "object",
+                "state": "idle",
+                "detail": "A photo for you"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "p",
+                "label": "stop",
+                "state": "blocked"
+              },
+              {
+                "from": "k",
+                "to": "m",
+                "label": "remove",
+                "state": "idle"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

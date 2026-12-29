@@ -1,46 +1,46 @@
 [
   {
-    "title": "Build the feasible node set",
+    "title": "How the planner picks a node",
     "kind": "scheduling",
-    "description": "Show node labels, required affinity and preferred inter-Pod locality contributing different decisions.",
-    "assumption": "Two labeled worker nodes and a cache Pod; real scoring combines multiple plugins.",
+    "description": "Follow the scheduler as it crosses out nodes and gives points to the rest.",
+    "assumption": "Two worker nodes and one cache Pod. A real scheduler gives points for more things than shown here.",
     "frames": [
       {
-        "title": "Read node labels",
-        "narration": "The required node selector admits Worker A and rejects Worker B, regardless of current CPU usage.",
+        "title": "First, cross out",
+        "narration": "The Pod must run on a node with the label workload=tools. Worker B has another label, so it is out, even if it has nothing to do.",
         "nodes": [
           {
             "id": "0",
-            "label": "Client Pod",
-            "detail": "Needs workload=tools; prefers cache zone",
+            "label": "New Pod",
+            "detail": "Must: workload=tools. Likes: near the cache",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "workload=tools; zone=east",
+            "detail": "workload=tools, zone east",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "2",
             "label": "Worker B",
-            "detail": "workload=general; zone=west",
+            "detail": "workload=general, zone west",
             "type": "node",
             "state": "warning"
           },
           {
             "id": "3",
             "label": "Cache Pod",
-            "detail": "app=cache; zone=east",
+            "detail": "Runs in zone east",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Filter, score, bind",
+            "detail": "Cross out, give points, choose",
             "type": "control",
             "state": "idle"
           }
@@ -49,54 +49,54 @@
           {
             "from": "0",
             "to": "1",
-            "label": "label matches",
+            "label": "label fits",
             "state": "active"
           },
           {
             "from": "0",
             "to": "2",
-            "label": "label mismatch",
+            "label": "wrong label",
             "state": "blocked"
           }
         ],
         "code": "nodeSelector:\n  workload: tools"
       },
       {
-        "title": "Resolve Pod affinity",
-        "narration": "The cache Pod is selected by its Pod label. Its node zone identifies the locality domain for the preference.",
+        "title": "Then, look at the wishes",
+        "narration": "The Pod would like to be near the cache. The cache runs in zone east, and so does Worker A.",
         "nodes": [
           {
             "id": "0",
-            "label": "Client Pod",
-            "detail": "Needs workload=tools; prefers cache zone",
+            "label": "New Pod",
+            "detail": "Must: workload=tools. Likes: near the cache",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "workload=tools; zone=east",
+            "detail": "workload=tools, zone east",
             "type": "node",
             "state": "active"
           },
           {
             "id": "2",
             "label": "Worker B",
-            "detail": "workload=general; zone=west",
+            "detail": "workload=general, zone west",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Cache Pod",
-            "detail": "app=cache; zone=east",
+            "detail": "Runs in zone east",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Filter, score, bind",
+            "detail": "Cross out, give points, choose",
             "type": "control",
             "state": "idle"
           }
@@ -111,41 +111,41 @@
         ]
       },
       {
-        "title": "Score feasible nodes",
-        "narration": "Preferred Pod affinity only scores nodes that survived the hard filters; it cannot rescue Worker B.",
+        "title": "Give points to what is left",
+        "narration": "A wish only adds points. It cannot bring back a node that was crossed out.",
         "nodes": [
           {
             "id": "0",
-            "label": "Client Pod",
-            "detail": "Needs workload=tools; prefers cache zone",
+            "label": "New Pod",
+            "detail": "Must: workload=tools. Likes: near the cache",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "workload=tools; zone=east",
+            "detail": "workload=tools, zone east",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Worker B",
-            "detail": "workload=general; zone=west",
+            "detail": "workload=general, zone west",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Cache Pod",
-            "detail": "app=cache; zone=east",
+            "detail": "Runs in zone east",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Filter, score, bind",
+            "detail": "Cross out, give points, choose",
             "type": "control",
             "state": "active"
           }
@@ -154,53 +154,53 @@
           {
             "from": "1",
             "to": "4",
-            "label": "feasible + preferred",
+            "label": "more points",
             "state": "active"
           },
           {
             "from": "2",
             "to": "4",
-            "label": "filtered out",
+            "label": "crossed out",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Bind without continual relocation",
-        "narration": "Binding assigns the client to Worker A. IgnoredDuringExecution affinity does not continually reschedule it after label changes.",
+        "title": "Place the Pod",
+        "narration": "The Pod goes to Worker A. If somebody changes the labels later, the Pod stays where it is.",
         "nodes": [
           {
             "id": "0",
-            "label": "Client Pod",
-            "detail": "Needs workload=tools; prefers cache zone",
+            "label": "New Pod",
+            "detail": "Must: workload=tools. Likes: near the cache",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "workload=tools; zone=east",
+            "detail": "workload=tools, zone east",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "2",
             "label": "Worker B",
-            "detail": "workload=general; zone=west",
+            "detail": "workload=general, zone west",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Cache Pod",
-            "detail": "app=cache; zone=east",
+            "detail": "Runs in zone east",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Filter, score, bind",
+            "detail": "Cross out, give points, choose",
             "type": "control",
             "state": "idle"
           }
@@ -209,7 +209,7 @@
           {
             "from": "4",
             "to": "1",
-            "label": "bind client",
+            "label": "place the Pod",
             "state": "active"
           }
         ]
@@ -218,45 +218,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Required anti-affinity cannot fit",
-        "description": "Two replicas require different hostnames but only one worker is eligible.",
+        "label": "A rule that nobody can meet",
+        "description": "Two copies may not share a node, but only one node fits.",
         "frames": [
           {
-            "title": "First replica occupies Worker A",
-            "narration": "An existing replica occupies the only eligible hostname domain; the next replica must avoid that hostname.",
+            "title": "The first copy has its place",
+            "narration": "Copies of this app must run on different nodes. The first copy already uses Worker A.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Next replica",
-                "detail": "app=client; workload=tools; required hostname anti-affinity",
+                "label": "Second copy",
+                "detail": "Must not share a node with the first",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "workload=tools; zone=east",
+                "detail": "workload=tools, zone east",
                 "type": "node",
                 "state": "ready"
               },
               {
                 "id": "2",
                 "label": "Worker B",
-                "detail": "workload=general; zone=west",
+                "detail": "workload=general, zone west",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Existing replica",
-                "detail": "app=client; occupies Worker A hostname",
+                "label": "First copy",
+                "detail": "Already on Worker A",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Filter, score, bind",
+                "detail": "Cross out, give points, choose",
                 "type": "control",
                 "state": "idle"
               }
@@ -265,47 +265,47 @@
               {
                 "from": "3",
                 "to": "1",
-                "label": "first replica already placed",
+                "label": "runs here",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Second replica waits",
-            "narration": "Required anti-affinity rejects the occupied domain; the node-label mismatch rejects the other worker.",
+            "title": "The second copy waits",
+            "narration": "Worker A already has a copy. Worker B has the wrong label. No node is left, so the Pod stays Pending.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Next replica",
-                "detail": "app=client; workload=tools; required hostname anti-affinity",
+                "label": "Second copy",
+                "detail": "Must not share a node with the first",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "workload=tools; zone=east",
+                "detail": "workload=tools, zone east",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Worker B",
-                "detail": "workload=general; zone=west",
+                "detail": "workload=general, zone west",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Existing replica",
-                "detail": "app=client; occupies Worker A hostname",
+                "label": "First copy",
+                "detail": "Already on Worker A",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Filter, score, bind",
+                "detail": "Cross out, give points, choose",
                 "type": "control",
                 "state": "idle"
               }
@@ -314,53 +314,53 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "anti-affinity conflict",
+                "label": "already has a copy",
                 "state": "blocked"
               },
               {
                 "from": "0",
                 "to": "2",
-                "label": "wrong pool",
+                "label": "not the right label",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Choose a conscious trade-off",
-            "narration": "Add an eligible domain or make separation a preference if co-location is acceptable. More retries cannot satisfy an impossible constraint.",
+            "title": "Change the rule or add a node",
+            "narration": "Add a second node with the right label, or turn the rule into a wish. Waiting longer changes nothing.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Next replica",
-                "detail": "app=client; workload=tools; required hostname anti-affinity",
+                "label": "Second copy",
+                "detail": "Must not share a node with the first",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "workload=tools; zone=east",
+                "detail": "workload=tools, zone east",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Worker B",
-                "detail": "workload=general; zone=west",
+                "detail": "workload=general, zone west",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Existing replica",
-                "detail": "app=client; occupies Worker A hostname",
+                "label": "First copy",
+                "detail": "Already on Worker A",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Filter, score, bind",
+                "detail": "Cross out, give points, choose",
                 "type": "control",
                 "state": "active"
               }
@@ -369,7 +369,7 @@
               {
                 "from": "1",
                 "to": "4",
-                "label": "re-evaluate policy",
+                "label": "check the rule again",
                 "state": "active"
               }
             ]
@@ -380,47 +380,47 @@
     "id": "m07-l02-affinity"
   },
   {
-    "title": "Permission to enter is not an attraction",
+    "title": "A \"staff only\" sign is not an invitation",
     "kind": "policy",
-    "description": "Follow a dedicated pool taint and distinguish NoSchedule from NoExecute.",
-    "assumption": "A single training taint; other scheduler filters are assumed satisfied.",
+    "description": "See what a taint keeps out, and why a toleration alone does not bring a Pod in.",
+    "assumption": "One node with one taint. All other rules are fine.",
     "frames": [
       {
-        "title": "Repel ordinary placement",
-        "narration": "The dedicated NoSchedule taint rejects a new ordinary Pod without the matching toleration.",
+        "title": "The sign keeps others out",
+        "narration": "A taint is like a \"staff only\" sign on a node. An ordinary Pod has no pass, so it cannot go there.",
         "nodes": [
           {
             "id": "0",
             "label": "Ordinary Pod",
-            "detail": "No matching toleration",
+            "detail": "Has no pass",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "1",
             "label": "Tools Pod",
-            "detail": "Tolerates dedicated=tools",
+            "detail": "Has a pass for dedicated=tools",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Tools node",
-            "detail": "dedicated=tools:NoSchedule",
+            "detail": "Taint: dedicated=tools, NoSchedule",
             "type": "node",
             "state": "active"
           },
           {
             "id": "3",
             "label": "General node",
-            "detail": "Untainted",
+            "detail": "No taint",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Running Pod",
-            "detail": "Already on tools node",
+            "label": "Pod that already runs",
+            "detail": "On the tools node",
             "type": "pod",
             "state": "idle"
           }
@@ -429,47 +429,47 @@
           {
             "from": "0",
             "to": "2",
-            "label": "untolerated",
+            "label": "no pass",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Permit tools placement",
-        "narration": "A matching toleration lets the tools Pod pass this check. It says nothing about which feasible node wins.",
+        "title": "A pass lets you in",
+        "narration": "A toleration is the pass. The tools Pod may now use this node. It may also still go to the general node.",
         "nodes": [
           {
             "id": "0",
             "label": "Ordinary Pod",
-            "detail": "No matching toleration",
+            "detail": "Has no pass",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Tools Pod",
-            "detail": "Tolerates dedicated=tools",
+            "detail": "Has a pass for dedicated=tools",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "2",
             "label": "Tools node",
-            "detail": "dedicated=tools:NoSchedule",
+            "detail": "Taint: dedicated=tools, NoSchedule",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "General node",
-            "detail": "Untainted",
+            "detail": "No taint",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Running Pod",
-            "detail": "Already on tools node",
+            "label": "Pod that already runs",
+            "detail": "On the tools node",
             "type": "pod",
             "state": "idle"
           }
@@ -478,53 +478,53 @@
           {
             "from": "1",
             "to": "2",
-            "label": "taint tolerated",
+            "label": "pass is valid",
             "state": "active"
           },
           {
             "from": "1",
             "to": "3",
-            "label": "also eligible",
+            "label": "also allowed",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Select the intended pool",
-        "narration": "Adding workload=tools as a required selector restricts the tools Pod to the labeled pool.",
+        "title": "A label sends it there",
+        "narration": "To make sure that the tools Pod uses this node, also ask for the label workload=tools.",
         "nodes": [
           {
             "id": "0",
             "label": "Ordinary Pod",
-            "detail": "No matching toleration",
+            "detail": "Has no pass",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Tools Pod",
-            "detail": "Tolerates dedicated=tools; requires workload=tools",
+            "detail": "Has a pass and asks for workload=tools",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Tools node",
-            "detail": "dedicated=tools:NoSchedule; workload=tools",
+            "detail": "Taint NoSchedule, label workload=tools",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "General node",
-            "detail": "Untainted; workload=general",
+            "detail": "No taint, label workload=general",
             "type": "node",
             "state": "warning"
           },
           {
             "id": "4",
-            "label": "Running Pod",
-            "detail": "Already on tools node",
+            "label": "Pod that already runs",
+            "detail": "On the tools node",
             "type": "pod",
             "state": "idle"
           }
@@ -533,53 +533,53 @@
           {
             "from": "1",
             "to": "2",
-            "label": "selector + toleration",
+            "label": "pass and right label",
             "state": "active"
           },
           {
             "from": "1",
             "to": "3",
-            "label": "selector mismatch",
+            "label": "wrong label",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Leave existing Pods alone",
-        "narration": "NoSchedule does not remove the already running Pod. It restricts future scheduler placements on this node.",
+        "title": "Guests who are inside may stay",
+        "narration": "NoSchedule is only checked at the door. A Pod that already runs here is not sent away.",
         "nodes": [
           {
             "id": "0",
             "label": "Ordinary Pod",
-            "detail": "No matching toleration",
+            "detail": "Has no pass",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Tools Pod",
-            "detail": "Tolerates dedicated=tools",
+            "detail": "Has a pass for dedicated=tools",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Tools node",
-            "detail": "dedicated=tools:NoSchedule",
+            "detail": "Taint: dedicated=tools, NoSchedule",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "General node",
-            "detail": "Untainted",
+            "detail": "No taint",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Running Pod",
-            "detail": "Already on tools node",
+            "label": "Pod that already runs",
+            "detail": "On the tools node",
             "type": "pod",
             "state": "ready"
           }
@@ -588,7 +588,7 @@
           {
             "from": "4",
             "to": "2",
-            "label": "remains assigned",
+            "label": "stays",
             "state": "active"
           }
         ]
@@ -597,45 +597,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Change to NoExecute",
-        "description": "A new NoExecute taint also affects existing Pods.",
+        "label": "When the sign says \"everybody out\"",
+        "description": "NoExecute also counts for Pods that already run.",
         "frames": [
           {
-            "title": "Taint effect changes",
-            "narration": "NoExecute is evaluated for already assigned Pods as well as new candidates.",
+            "title": "A stronger sign",
+            "narration": "The taint changes to NoExecute. Now Kubernetes also looks at the Pods inside.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Ordinary Pod",
-                "detail": "No matching toleration",
+                "detail": "Has no pass",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Tools Pod",
-                "detail": "Tolerates dedicated=tools",
+                "detail": "Has a pass for dedicated=tools",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Tools node",
-                "detail": "dedicated=tools:NoExecute",
+                "detail": "Taint: dedicated=tools, NoExecute",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "3",
                 "label": "General node",
-                "detail": "Untainted",
+                "detail": "No taint",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Running Pod",
-                "detail": "Already on tools node",
+                "label": "Pod that already runs",
+                "detail": "On the tools node",
                 "type": "pod",
                 "state": "warning"
               }
@@ -644,47 +644,47 @@
               {
                 "from": "2",
                 "to": "4",
-                "label": "evaluate toleration",
+                "label": "does it have a pass?",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Untolerated Pod evicted",
-            "narration": "The running Pod without a matching NoExecute toleration becomes subject to taint-based eviction.",
+            "title": "No pass, so it leaves",
+            "narration": "The running Pod has no pass for this taint. Kubernetes removes it from the node.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Ordinary Pod",
-                "detail": "No matching toleration",
+                "detail": "Has no pass",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Tools Pod",
-                "detail": "Tolerates dedicated=tools",
+                "detail": "Has a pass for dedicated=tools",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Tools node",
-                "detail": "dedicated=tools:NoExecute",
+                "detail": "Taint: dedicated=tools, NoExecute",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "General node",
-                "detail": "Untainted",
+                "detail": "No taint",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Running Pod",
-                "detail": "Already on tools node",
+                "label": "Pod that already runs",
+                "detail": "On the tools node",
                 "type": "pod",
                 "state": "failed"
               }
@@ -693,47 +693,47 @@
               {
                 "from": "2",
                 "to": "4",
-                "label": "evict",
+                "label": "has to leave",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Bound the stay deliberately",
-            "narration": "A matching NoExecute toleration may include tolerationSeconds. Expiration ends the temporary permission to remain.",
+            "title": "A pass with an end time",
+            "narration": "A toleration can have tolerationSeconds. The Pod may stay for that time and then has to leave.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Ordinary Pod",
-                "detail": "No matching toleration",
+                "detail": "Has no pass",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Tools Pod",
-                "detail": "Tolerates dedicated=tools",
+                "detail": "Has a pass for dedicated=tools",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "2",
                 "label": "Tools node",
-                "detail": "dedicated=tools:NoExecute",
+                "detail": "Taint: dedicated=tools, NoExecute",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "General node",
-                "detail": "Untainted",
+                "detail": "No taint",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Running Pod",
-                "detail": "Already on tools node",
+                "label": "Pod that already runs",
+                "detail": "On the tools node",
                 "type": "pod",
                 "state": "idle"
               }
@@ -742,7 +742,7 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "temporary tolerance",
+                "label": "may stay for a while",
                 "state": "active"
               }
             ],

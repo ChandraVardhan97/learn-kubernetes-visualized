@@ -1,46 +1,46 @@
 [
   {
-    "title": "Three files, three lifetimes",
+    "title": "Whiteboard, locker, warehouse",
     "kind": "storage",
-    "description": "Compare a container writable layer, emptyDir and PVC data during restart and Pod replacement.",
-    "assumption": "Storage implementation remains available; the scene does not claim backup or node-loss recovery.",
+    "description": "Write the same file in three places and see which one is still there later.",
+    "assumption": "The storage itself keeps working. This is not about backups.",
     "frames": [
       {
-        "title": "Write at explicit paths",
-        "narration": "The same process can write to its own filesystem, a Pod-scoped emptyDir and a claim-backed mounted path.",
+        "title": "Write in three places",
+        "narration": "The app writes one file on its own whiteboard, one in the locker of the Pod, and one in the warehouse.",
         "nodes": [
           {
             "id": "0",
             "label": "Container",
-            "detail": "Instance can restart",
+            "detail": "Can be restarted",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "Writable layer",
-            "detail": "Fresh for a restarted container",
+            "label": "The container’s own files",
+            "detail": "New after every restart",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "emptyDir",
-            "detail": "Belongs to this Pod",
+            "detail": "Lives as long as the Pod",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "PVC app-data",
-            "detail": "Names a bound persistent volume",
+            "detail": "Your claim on real storage",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "PV data",
-            "detail": "Underlying storage lifecycle",
+            "label": "The storage itself",
+            "detail": "Outside the Pod",
             "type": "storage",
             "state": "idle"
           }
@@ -49,7 +49,7 @@
           {
             "from": "0",
             "to": "1",
-            "label": "/tmp/local",
+            "label": "/tmp",
             "state": "active"
           },
           {
@@ -67,47 +67,47 @@
           {
             "from": "3",
             "to": "4",
-            "label": "bound",
+            "label": "belongs to",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Restart the container",
-        "narration": "A new container filesystem starts from the image. The Pod is the same, so its emptyDir and PVC mounts remain available.",
+        "title": "The container restarts",
+        "narration": "The whiteboard is clean again. The locker and the warehouse still have their files.",
         "nodes": [
           {
             "id": "0",
             "label": "Container",
-            "detail": "Instance can restart",
+            "detail": "Can be restarted",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Writable layer",
-            "detail": "Fresh for a restarted container",
+            "label": "The container’s own files",
+            "detail": "New after every restart",
             "type": "storage",
             "state": "warning"
           },
           {
             "id": "2",
             "label": "emptyDir",
-            "detail": "Belongs to this Pod",
+            "detail": "Lives as long as the Pod",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "PVC app-data",
-            "detail": "Names a bound persistent volume",
+            "detail": "Your claim on real storage",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "PV data",
-            "detail": "Underlying storage lifecycle",
+            "label": "The storage itself",
+            "detail": "Outside the Pod",
             "type": "storage",
             "state": "ready"
           }
@@ -116,53 +116,53 @@
           {
             "from": "0",
             "to": "2",
-            "label": "same Pod volume",
+            "label": "same Pod, same folder",
             "state": "active"
           },
           {
             "from": "0",
             "to": "3",
-            "label": "remount claim",
+            "label": "same claim",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Replace the Pod",
-        "narration": "A replacement has a new Pod identity and new emptyDir. It can refer to the same PVC to recover persistent data.",
+        "title": "The Pod is replaced",
+        "narration": "The new Pod gets a new, empty locker. The warehouse still has the file, because the new Pod uses the same claim.",
         "nodes": [
           {
             "id": "0",
             "label": "Container",
-            "detail": "Instance can restart",
+            "detail": "Can be restarted",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Writable layer",
-            "detail": "Fresh for a restarted container",
+            "label": "The container’s own files",
+            "detail": "New after every restart",
             "type": "storage",
             "state": "warning"
           },
           {
             "id": "2",
             "label": "emptyDir",
-            "detail": "Belongs to this Pod",
+            "detail": "Lives as long as the Pod",
             "type": "storage",
             "state": "warning"
           },
           {
             "id": "3",
             "label": "PVC app-data",
-            "detail": "Names a bound persistent volume",
+            "detail": "Your claim on real storage",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "PV data",
-            "detail": "Underlying storage lifecycle",
+            "label": "The storage itself",
+            "detail": "Outside the Pod",
             "type": "storage",
             "state": "ready"
           }
@@ -171,47 +171,47 @@
           {
             "from": "0",
             "to": "3",
-            "label": "same claim name",
+            "label": "same name, same data",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Inspect the backing resource",
-        "narration": "Claim-backed persistence depends on the real storage provider and policy; a local node directory does not imply cross-node durability.",
+        "title": "Ask what is behind it",
+        "narration": "How safe the data is depends on the real storage. A folder on one node is lost with that node.",
         "nodes": [
           {
             "id": "0",
             "label": "Container",
-            "detail": "Instance can restart",
+            "detail": "Can be restarted",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Writable layer",
-            "detail": "Fresh for a restarted container",
+            "label": "The container’s own files",
+            "detail": "New after every restart",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "emptyDir",
-            "detail": "Belongs to this Pod",
+            "detail": "Lives as long as the Pod",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "PVC app-data",
-            "detail": "Names a bound persistent volume",
+            "detail": "Your claim on real storage",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "PV data",
-            "detail": "Underlying storage lifecycle",
+            "label": "The storage itself",
+            "detail": "Outside the Pod",
             "type": "storage",
             "state": "active"
           }
@@ -220,7 +220,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "inspect PV + driver",
+            "label": "what does it stand on?",
             "state": "active"
           }
         ],
@@ -230,45 +230,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Claim is deleted with Delete policy",
-        "description": "Deleting the storage request can lead to deletion of its underlying data.",
+        "label": "When somebody deletes the claim",
+        "description": "With the rule Delete, the disk goes too.",
         "frames": [
           {
-            "title": "Workload removed",
-            "narration": "Removing the workload alone can leave the independently created PVC and its data intact.",
+            "title": "Deleting the app is safe",
+            "narration": "When you delete the Deployment, the claim and the data stay.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Container",
-                "detail": "Instance can restart",
+                "detail": "Can be restarted",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Writable layer",
-                "detail": "Fresh for a restarted container",
+                "label": "The container’s own files",
+                "detail": "New after every restart",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "emptyDir",
-                "detail": "Belongs to this Pod",
+                "detail": "Lives as long as the Pod",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "PVC app-data",
-                "detail": "Names a bound persistent volume",
+                "detail": "Your claim on real storage",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "4",
-                "label": "PV data",
-                "detail": "Underlying storage lifecycle",
+                "label": "The storage itself",
+                "detail": "Outside the Pod",
                 "type": "storage",
                 "state": "ready"
               }
@@ -276,41 +276,41 @@
             "edges": []
           },
           {
-            "title": "Claim released",
-            "narration": "Deleting the claim enters the PV reclamation lifecycle after applicable protection conditions clear.",
+            "title": "Deleting the claim is not",
+            "narration": "Now Kubernetes looks at the rule of the volume. Here the rule is Delete.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Container",
-                "detail": "Instance can restart",
+                "detail": "Can be restarted",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Writable layer",
-                "detail": "Fresh for a restarted container",
+                "label": "The container’s own files",
+                "detail": "New after every restart",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "emptyDir",
-                "detail": "Belongs to this Pod",
+                "detail": "Lives as long as the Pod",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "PVC app-data",
-                "detail": "Names a bound persistent volume",
+                "detail": "Your claim on real storage",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "PV data",
-                "detail": "Underlying storage lifecycle",
+                "label": "The storage itself",
+                "detail": "Outside the Pod",
                 "type": "storage",
                 "state": "warning"
               }
@@ -319,47 +319,47 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "release",
+                "label": "let go",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Delete policy reclaims storage",
-            "narration": "The provisioner can delete the backing storage. Recreating a claim with the old name does not recover the old bytes.",
+            "title": "The data is gone",
+            "narration": "The disk is deleted. A new claim with the same name gets a new, empty disk.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Container",
-                "detail": "Instance can restart",
+                "detail": "Can be restarted",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Writable layer",
-                "detail": "Fresh for a restarted container",
+                "label": "The container’s own files",
+                "detail": "New after every restart",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "emptyDir",
-                "detail": "Belongs to this Pod",
+                "detail": "Lives as long as the Pod",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "PVC app-data",
-                "detail": "Names a bound persistent volume",
+                "detail": "Your claim on real storage",
                 "type": "object",
                 "state": "failed"
               },
               {
                 "id": "4",
-                "label": "PV data",
-                "detail": "Underlying storage lifecycle",
+                "label": "The storage itself",
+                "detail": "Outside the Pod",
                 "type": "storage",
                 "state": "failed"
               }
@@ -368,7 +368,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "delete backing storage",
+                "label": "delete the disk",
                 "state": "active"
               }
             ]
@@ -379,33 +379,33 @@
     "id": "m09-l01-lifetime"
   },
   {
-    "title": "One node is not one application writer",
+    "title": "One node is not one app",
     "kind": "storage",
-    "description": "Explain ReadWriteOnce, ReadWriteOncePod and reclaim policy without promising application locking.",
-    "assumption": "Driver supports the illustrated access mode; application consistency is outside mount admission.",
+    "description": "See what ReadWriteOnce promises, and what it does not.",
+    "assumption": "The storage supports this access mode.",
     "frames": [
       {
-        "title": "Request an access arrangement",
-        "narration": "ReadWriteOnce asks for read-write mounting on one node and must be supported by the volume.",
+        "title": "Ask for one node",
+        "narration": "ReadWriteOnce means that one node may use the volume for reading and writing.",
         "nodes": [
           {
             "id": "0",
             "label": "Pod A",
-            "detail": "Writer on Node 1",
+            "detail": "Writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Pod B",
-            "detail": "Another writer on Node 1",
+            "detail": "Also writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Node 1",
-            "detail": "One mounting node",
+            "detail": "The only node that may use it",
             "type": "node",
             "state": "idle"
           },
@@ -418,8 +418,8 @@
           },
           {
             "id": "4",
-            "label": "PV",
-            "detail": "Reclaim policy Retain or Delete",
+            "label": "Volume",
+            "detail": "Kept or deleted later",
             "type": "storage",
             "state": "active"
           }
@@ -428,33 +428,33 @@
           {
             "from": "3",
             "to": "4",
-            "label": "RWO request",
+            "label": "one node may write",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Mount on the first node",
-        "narration": "The driver attaches or mounts according to its implementation and the Pod uses the claim.",
+        "title": "Connect it",
+        "narration": "The volume is connected to Node 1, and Pod A gets its folder.",
         "nodes": [
           {
             "id": "0",
             "label": "Pod A",
-            "detail": "Writer on Node 1",
+            "detail": "Writes, on Node 1",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "Pod B",
-            "detail": "Another writer on Node 1",
+            "detail": "Also writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Node 1",
-            "detail": "One mounting node",
+            "detail": "The only node that may use it",
             "type": "node",
             "state": "ready"
           },
@@ -467,8 +467,8 @@
           },
           {
             "id": "4",
-            "label": "PV",
-            "detail": "Reclaim policy Retain or Delete",
+            "label": "Volume",
+            "detail": "Kept or deleted later",
             "type": "storage",
             "state": "idle"
           }
@@ -477,39 +477,39 @@
           {
             "from": "4",
             "to": "2",
-            "label": "one node",
+            "label": "connected to one node",
             "state": "active"
           },
           {
             "from": "2",
             "to": "0",
-            "label": "mount",
+            "label": "folder",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Same-node second Pod may mount",
-        "narration": "ReadWriteOnce does not itself mean one Pod. Both same-node writers can need application-level coordination.",
+        "title": "A second Pod on the same node",
+        "narration": "Pod B runs on the same node, so it gets the folder too. \"Once\" counts nodes, not Pods.",
         "nodes": [
           {
             "id": "0",
             "label": "Pod A",
-            "detail": "Writer on Node 1",
+            "detail": "Writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Pod B",
-            "detail": "Another writer on Node 1",
+            "detail": "Also writes, on Node 1",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "2",
             "label": "Node 1",
-            "detail": "One mounting node",
+            "detail": "The only node that may use it",
             "type": "node",
             "state": "idle"
           },
@@ -522,8 +522,8 @@
           },
           {
             "id": "4",
-            "label": "PV",
-            "detail": "Reclaim policy Retain or Delete",
+            "label": "Volume",
+            "detail": "Kept or deleted later",
             "type": "storage",
             "state": "idle"
           }
@@ -532,33 +532,33 @@
           {
             "from": "2",
             "to": "1",
-            "label": "same-node access",
+            "label": "same node, also allowed",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Separate access from reclamation",
-        "narration": "Access modes concern use; reclaim policy concerns what happens after claim release. Neither is a database transaction lock.",
+        "title": "Two different questions",
+        "narration": "The access mode says who may use the volume now. The reclaim policy says what happens after the claim is deleted.",
         "nodes": [
           {
             "id": "0",
             "label": "Pod A",
-            "detail": "Writer on Node 1",
+            "detail": "Writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Pod B",
-            "detail": "Another writer on Node 1",
+            "detail": "Also writes, on Node 1",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Node 1",
-            "detail": "One mounting node",
+            "detail": "The only node that may use it",
             "type": "node",
             "state": "idle"
           },
@@ -571,8 +571,8 @@
           },
           {
             "id": "4",
-            "label": "PV",
-            "detail": "Reclaim policy Retain or Delete",
+            "label": "Volume",
+            "detail": "Kept or deleted later",
             "type": "storage",
             "state": "active"
           }
@@ -581,7 +581,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "release policy",
+            "label": "what happens later",
             "state": "active"
           }
         ]
@@ -590,31 +590,31 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Application assumes RWO is a lock",
-        "description": "Two same-node processes concurrently modify an unsafe data format.",
+        "label": "When two writers fight",
+        "description": "The storage does not act as a referee.",
         "frames": [
           {
-            "title": "Both mounts succeed",
-            "narration": "The access arrangement is compatible with the one-node mode.",
+            "title": "Both Pods have the folder",
+            "narration": "The rule is one node, and both Pods are on it.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Pod A",
-                "detail": "Writer on Node 1",
+                "detail": "Writes, on Node 1",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "1",
                 "label": "Pod B",
-                "detail": "Another writer on Node 1",
+                "detail": "Also writes, on Node 1",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "2",
                 "label": "Node 1",
-                "detail": "One mounting node",
+                "detail": "The only node that may use it",
                 "type": "node",
                 "state": "idle"
               },
@@ -627,8 +627,8 @@
               },
               {
                 "id": "4",
-                "label": "PV",
-                "detail": "Reclaim policy Retain or Delete",
+                "label": "Volume",
+                "detail": "Kept or deleted later",
                 "type": "storage",
                 "state": "idle"
               }
@@ -637,39 +637,39 @@
               {
                 "from": "2",
                 "to": "0",
-                "label": "mount",
+                "label": "folder",
                 "state": "active"
               },
               {
                 "from": "2",
                 "to": "1",
-                "label": "mount",
+                "label": "folder",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Concurrent writes conflict",
-            "narration": "The storage mode has not supplied application leader election or transactional coordination.",
+            "title": "They write over each other",
+            "narration": "Nobody decides who may write first. The file can get damaged.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Pod A",
-                "detail": "Writer on Node 1",
+                "detail": "Writes, on Node 1",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Pod B",
-                "detail": "Another writer on Node 1",
+                "detail": "Also writes, on Node 1",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Node 1",
-                "detail": "One mounting node",
+                "detail": "The only node that may use it",
                 "type": "node",
                 "state": "idle"
               },
@@ -682,8 +682,8 @@
               },
               {
                 "id": "4",
-                "label": "PV",
-                "detail": "Reclaim policy Retain or Delete",
+                "label": "Volume",
+                "detail": "Kept or deleted later",
                 "type": "storage",
                 "state": "failed"
               }
@@ -692,39 +692,39 @@
               {
                 "from": "0",
                 "to": "4",
-                "label": "write A",
+                "label": "writes",
                 "state": "active"
               },
               {
                 "from": "1",
                 "to": "4",
-                "label": "write B",
+                "label": "writes too",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Choose the right boundary",
-            "narration": "Use a supported single-Pod mode when appropriate and implement application consistency; retain backups independently.",
+            "title": "Ask for one Pod",
+            "narration": "Use ReadWriteOncePod if your storage supports it. You still need a backup.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Pod A",
-                "detail": "Writer on Node 1",
+                "detail": "Writes, on Node 1",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Pod B",
-                "detail": "Another writer on Node 1",
+                "detail": "Also writes, on Node 1",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Node 1",
-                "detail": "One mounting node",
+                "detail": "The only node that may use it",
                 "type": "node",
                 "state": "idle"
               },
@@ -737,8 +737,8 @@
               },
               {
                 "id": "4",
-                "label": "PV",
-                "detail": "Reclaim policy Retain or Delete",
+                "label": "Volume",
+                "detail": "Kept or deleted later",
                 "type": "storage",
                 "state": "idle"
               }
@@ -747,7 +747,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "ReadWriteOncePod if supported",
+                "label": "ask for ReadWriteOncePod",
                 "state": "active"
               }
             ],

@@ -1,0 +1,222 @@
+---
+{
+  "lessonId": "m27-l01",
+  "title": "How CPU and memory are really shared",
+  "description": "Look behind the numbers. See how Linux shares CPU time, why an app gets slow, and what happens on a full node.",
+  "level": "intermediate",
+  "module": "m27",
+  "order": 1,
+  "minutes": 11,
+  "prerequisites": [
+    "m07-l03"
+  ],
+  "objectives": [
+    "Explain what happens on a busy CPU, with and without limits.",
+    "Recognise throttling and memory kills from their traces.",
+    "Choose sensible requests and limits for a real app."
+  ],
+  "concepts": [
+    {
+      "id": "m27-l01-shares",
+      "title": "CPU sharing by request",
+      "scene": "m27-l01-cpu"
+    },
+    {
+      "id": "m27-l01-throttling",
+      "title": "CPU quota and throttling",
+      "scene": "m27-l01-cpu"
+    },
+    {
+      "id": "m27-l01-oom",
+      "title": "Out-of-memory kills",
+      "scene": "m27-l01-memory"
+    },
+    {
+      "id": "m27-l01-node-pressure",
+      "title": "Node pressure eviction",
+      "scene": "m27-l01-memory"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Resource management for Pods and containers",
+      "url": "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+    },
+    {
+      "title": "Node-pressure eviction",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/"
+    },
+    {
+      "title": "About cgroup v2",
+      "url": "https://kubernetes.io/docs/concepts/architecture/cgroups/"
+    },
+    {
+      "title": "Reserve compute resources for system daemons",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/"
+    }
+  ],
+  "lab": "m27",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## From paper to reality
+
+You can write requests and limits. Now find out what they really *do* on the node. This is what helps you when an app is slow and nobody knows why.
+
+Kubernetes itself does not share out anything. It hands your numbers to the Linux kernel, and Linux does the work. The feature is called **cgroups**, or control groups. You met it in Foundations as the electricity meter with a cut-off.
+
+## CPU: a share of time
+
+A core can only do one thing at any moment. It seems to do many, because it switches between them very quickly. So "sharing the CPU" means sharing *time*.
+
+<RealLife title="one oven, two cooks">
+
+Two cooks share one oven. They agreed: Asha gets twice as much time as Ben.
+
+When Ben has nothing to bake, Asha may use the oven all day long. Why should it stay empty? But as soon as both want it, the agreement counts: two parts for Asha, one part for Ben.
+
+That agreement is the **CPU request**. It only matters when there is a queue.
+
+Now the landlord adds a rule: "Nobody may use the oven for more than 30 minutes in each hour." Asha's half hour is over, and Ben is not even there. She must still wait, in front of an empty oven. That is a **CPU limit**.
+
+</RealLife>
+
+So the two numbers do different things:
+
+- **Request:** your share when everybody wants CPU at the same time. If you requested `200m` and your neighbour `100m`, you get twice as much.
+- **Limit:** a hard stop, even when the CPU is idle. Linux counts in small slices of a tenth of a second. A limit of `500m` means 50 milliseconds in each slice. If they are used up after 20, you wait for the rest of the slice. That is **throttling**.
+
+<Scene id="m27-l01-cpu" />
+
+That explains a riddle. An app shows an average use of 30%, far below its limit, and still some requests are slow. In a short burst, several threads use up the slice in no time and then all stand still.
+
+## See throttling
+
+This Pod wants a full core and may use only a tenth. Save it as `hungry.yaml`:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hungry
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: loop
+      image: busybox:1.36
+      command: ["sh", "-c", "while true; do :; done"]
+      resources:
+        requests: { cpu: 50m }
+        limits: { cpu: 100m }
+```
+
+```bash
+kubectl apply -f hungry.yaml
+kubectl wait --for=condition=Ready pod/hungry --timeout=60s
+sleep 10
+kubectl exec hungry -- cat /sys/fs/cgroup/cpu.max
+kubectl exec hungry -- cat /sys/fs/cgroup/cpu.stat
+kubectl delete pod hungry
+```
+
+`cpu.max` shows your limit in the language of Linux: `10000 100000`, so 10 milliseconds out of every 100. In `cpu.stat`, compare `nr_periods` with `nr_throttled`. Nearly every slice ended with waiting. In Prometheus, the same numbers are called `container_cpu_cfs_throttled_periods_total`.
+
+## Memory: there is no "wait a moment"
+
+If memory runs out, somebody has to go. There are two very different cases.
+
+**1. The container reaches its own limit.** The node may have plenty of memory. Linux ends a process in this container, and you see `OOMKilled` and exit code 137. The kubelet restarts the container.
+
+**2. The node itself runs out.** Now the kubelet has to choose. It throws whole Pods out, and their status says `Evicted`. It looks at three things, in this order:
+
+1. Does the Pod use more memory than it requested?
+2. How important is it? You will see how to say that in the next lesson.
+3. By how much does it exceed its request?
+
+A Pod that stays within its request is nearly always safe. So the memory request is your insurance.
+
+<Scene id="m27-l01-memory" />
+
+Watch the first case:
+
+```bash
+kubectl run glutton --image=busybox:1.36 --restart=Never \
+  --overrides='{"spec":{"containers":[{"name":"glutton","image":"busybox:1.36","command":["sh","-c","x=a; while true; do x=$x$x; done"],"resources":{"limits":{"memory":"32Mi"}}}]}}'
+sleep 10
+kubectl get pod glutton
+kubectl get pod glutton -o jsonpath='{.status.containerStatuses[0].state.terminated}{"\n"}'
+kubectl delete pod glutton
+```
+
+The kubelet can also evict because the *disk* is full. The node then shows the condition `DiskPressure` instead of `MemoryPressure`.
+
+## What a node keeps for itself
+
+A node with 8 GB does not give 8 GB to your Pods. The kubelet and Linux need some, and a small reserve is kept so that the kubelet can still act when it gets tight.
+
+```bash
+kubectl get nodes -o custom-columns='NAME:.metadata.name,HAS:.status.capacity.memory,GIVES:.status.allocatable.memory,PODS:.status.allocatable.pods'
+```
+
+The last column is a limit that people forget. By default, a node takes at most 110 Pods, no matter how small they are.
+
+## So which numbers should you choose?
+
+People argue about this. Here is a good start for most apps:
+
+- **Memory:** request what the app needs at a busy time. Set the limit to the same value, or a little above. Memory cannot be taken back gently, so do not promise too much.
+- **CPU request:** what it needs on a normal busy day. This is the number that protects you from your neighbours.
+- **CPU limit:** think twice. It protects others from a wild app, but it also makes your app slow while cores are idle. Many teams set none for their own services. If everyone shares the cluster with strangers, set one.
+
+Then measure for a week and correct it. The VPA in "recommend only" mode can do the measuring for you.
+
+And if an app needs a whole core all for itself, for example to work with sound or video, there is the kubelet's `static` CPU manager. It gives a core to one container alone, if the Pod is `Guaranteed` and asks for whole cores.
+
+## Mistakes people make
+
+**Reading "average CPU" and feeling safe.** Look at the throttling numbers.
+
+**A Java or Node app that ignores its limit.** Older versions look at the memory of the whole *node* and take far too much. Use a current version, or set the maximum yourself.
+
+**Taking a memory leak for a limit that is too low.** If memory only ever goes up, a higher limit just makes it take longer.
+
+**Forgetting files in memory.** An `emptyDir` with `medium: Memory` counts towards your memory limit.
+
+<KeyPoints>
+
+- The CPU request is your share in a queue. The CPU limit is a stop, even on an idle node.
+- Throttling makes apps slow without any restart.
+- `OOMKilled`: its own limit. `Evicted`: the node was in trouble.
+- Stay within your memory request, and you are nearly always safe.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Exit code 137 together with the reason `OOMKilled` means: raise the memory limit, or repair the app. For an evicted Pod, look at `kubectl describe node` and its conditions.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Two containers run on a busy node with one core. A requests 300m, B requests 100m, and neither has a limit. How much does each get?</summary>
+
+A gets about three quarters of the core and B a quarter, because their requests are 3 to 1. If B is idle, A can use everything.
+
+</details>
+
+<details>
+
+<summary>A container is OOMKilled although the node has 20 GB free. How can that be?</summary>
+
+It reached its own limit. The free memory of the node does not matter for that.
+
+</details>
+
+Practise in the [compute lab](/labs/m27/). Next: when there is not enough for everybody, who goes first?

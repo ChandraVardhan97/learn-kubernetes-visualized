@@ -1,10 +1,10 @@
-# Render Kustomize and diagnose unavailable HPA metrics
+# Find out why the autoscaler does nothing
 
 Guided exercise
 
 ## Objective
 
-Inspect the generated configuration and determine why the baseline HPA cannot calculate CPU utilization.
+Create an app from a Kustomize folder, and find out what its autoscaler is missing.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Inspect the generated configuration and determine why the baseline HPA cannot ca
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- The default kind profile has no Metrics Server. Leave it uninstalled to reproduce the expected condition.
+- The practice cluster has no Metrics Server. Do not install one for this lab.
 
 **Initial state**
 
-The local Kustomization declares two replicas and generates a ConfigMap. Applying it creates a CPU-target HPA and its target Deployment.
+The folder has an app with two copies and an autoscaler that looks at the CPU.
 
 **Expected results**
 
-- The rendered configuration contains a generated ConfigMap and two replicas.
-- The HPA target resolves, but ScalingActive=False reports FailedGetResourceMetric.
+- The YAML from Kustomize has two copies and a ConfigMap that Kustomize made.
+- The autoscaler says ScalingActive=False with the reason FailedGetResourceMetric.
 
 ## Setup
 
-1. Render and apply the Kustomization, then wait for the target Deployment.
+1. Apply the folder and wait until the app runs.
 
    ```bash
    bash run.sh
@@ -33,7 +33,7 @@ The local Kustomization declares two replicas and generates a ConfigMap. Applyin
 
 ## Diagnose
 
-1. Inspect the rendered YAML, the target Deployment CPU requests and the HPA conditions. The generated ConfigMap is not mounted by this Deployment.
+1. Read the YAML that Kustomize makes, the CPU requests of the app, and the messages of the autoscaler. The app does not use the ConfigMap.
 
    ```bash
    (
@@ -49,13 +49,13 @@ The local Kustomization declares two replicas and generates a ConfigMap. Applyin
 <details>
 <summary>Reveal solution</summary>
 
-1. The HPA needs resource metrics from the metrics API to compute observed CPU utilization. It uses the declared CPU requests when metrics arrive. Here the expected outcome is diagnosing missing metrics; the exercise does not require traffic generation or a scaling event.
+1. The autoscaler divides the CPU use by the CPU request. The request is there, but nobody measures the use, because there is no Metrics Server. So it cannot decide, and the app keeps its two copies.
 
 </details>
 
 ## Verify
 
-1. Wait for the metrics failure reason and confirm that the target Deployment remains available.
+1. Check the reason, and check that the app still runs.
 
    ```bash
    (

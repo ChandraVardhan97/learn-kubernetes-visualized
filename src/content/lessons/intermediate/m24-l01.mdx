@@ -1,0 +1,251 @@
+---
+{
+  "lessonId": "m24-l01",
+  "title": "Build your own image",
+  "description": "Turn a small program into an image, keep it small and safe, and run it on your cluster.",
+  "level": "intermediate",
+  "module": "m24",
+  "order": 1,
+  "minutes": 11,
+  "prerequisites": [
+    "m06-l03"
+  ],
+  "objectives": [
+    "Write a Dockerfile and explain every line of it.",
+    "Build an image, give it a version and run it on the cluster.",
+    "Make an image smaller and safer."
+  ],
+  "concepts": [
+    {
+      "id": "m24-l01-dockerfile",
+      "title": "Dockerfile",
+      "scene": "m24-l01-build"
+    },
+    {
+      "id": "m24-l01-layer-cache",
+      "title": "Layer order and the build cache",
+      "scene": "m24-l01-cache"
+    },
+    {
+      "id": "m24-l01-multistage",
+      "title": "Multi-stage builds",
+      "scene": "m24-l01-build"
+    },
+    {
+      "id": "m24-l01-publish",
+      "title": "Tagging and publishing images",
+      "scene": "m24-l01-build"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Images",
+      "url": "https://kubernetes.io/docs/concepts/containers/images/"
+    },
+    {
+      "title": "Dockerfile reference",
+      "url": "https://docs.docker.com/reference/dockerfile/"
+    },
+    {
+      "title": "Building best practices",
+      "url": "https://docs.docker.com/build/building/best-practices/"
+    },
+    {
+      "title": "Multi-stage builds",
+      "url": "https://docs.docker.com/build/building/multi-stage/"
+    },
+    {
+      "title": "Loading an image into a kind cluster",
+      "url": "https://kind.sigs.k8s.io/docs/user/quick-start/#loading-an-image-into-your-cluster"
+    }
+  ],
+  "lab": "m24",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Your own dish
+
+So far you have run other people's software. nginx, busybox, ready to go. But the reason to learn all this is to run *your own* app.
+
+Kubernetes does not take a folder with code. It takes an **image**. So your first step is always the same: pack your program into an image. The packing list is called a **Dockerfile**.
+
+<RealLife title="writing the meal kit yourself">
+
+You know the sealed meal kits from Foundations. Now you make one.
+
+You write down the steps: "Take our standard box. Put the spices in. Put the sauce in. On the lid, write: heat for ten minutes." Anyone who follows the list gets exactly the same box. The list is the **Dockerfile**, and the box is the **image**.
+
+</RealLife>
+
+## A small program
+
+Make a new folder and save this as `server.py`. It is a tiny web server that shows one sentence.
+
+```python
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+TEXT = os.environ.get("MENU", "Mango curry")
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(f"Today: {TEXT}\n".encode())
+
+HTTPServer(("", 8080), Handler).serve_forever()
+```
+
+You do not need to know Python. Three things matter. It listens on port 8080. It reads one setting, `MENU`, from the environment. And it runs until somebody stops it.
+
+## The packing list
+
+Save this next to it as `Dockerfile`, with a capital D and no ending:
+
+```dockerfile
+FROM python:3.13-alpine
+WORKDIR /app
+COPY server.py .
+USER 1000
+EXPOSE 8080
+CMD ["python", "-u", "server.py"]
+```
+
+| Line | In plain words |
+|---|---|
+| `FROM` | Start with this box. It already contains Python and a tiny Linux |
+| `WORKDIR` | From now on, work in this folder |
+| `COPY` | Put my file into the box |
+| `USER` | Run as a normal user, not as root |
+| `EXPOSE` | A note for people: it listens on 8080. It opens nothing |
+| `CMD` | What to run when a container starts |
+
+There is one more line that you will often see: `RUN`. It executes a command *while the image is being built*, for example to install something. `CMD` is what happens later, when a container starts.
+
+<Scene id="m24-l01-build" />
+
+## Build it and run it
+
+The dot at the end means "use the files in this folder". `mango:1.0` is the name and the version.
+
+```bash
+docker build -t mango:1.0 .
+docker run -d --rm --name taste -p 18080:8080 mango:1.0
+sleep 1
+curl http://127.0.0.1:18080
+docker stop taste
+```
+
+It works on your computer. Now it has to get to the cluster. Normally you **push** an image to a registry, and the nodes pull it from there:
+
+```bash
+docker tag mango:1.0 registry.example.com/me/mango:1.0
+docker push registry.example.com/me/mango:1.0
+```
+
+For practice you do not need a registry. kind can carry the image straight to its nodes. Replace `kv-lab` if your cluster has another name:
+
+```bash
+kind load docker-image mango:1.0 --name kv-lab
+kubectl create deployment mango --image=mango:1.0 --port=8080
+kubectl set env deployment/mango MENU="Lentil soup"
+kubectl rollout status deployment/mango --timeout=60s
+kubectl expose deployment mango --port=80 --target-port=8080
+kubectl run guest --rm -i --restart=Never --image=busybox:1.36 -- wget -qO- http://mango
+kubectl delete deployment,service mango
+```
+
+`Today: Lentil soup`. Your own program, in your own image, on Kubernetes, with a setting from outside.
+
+## The order of the lines matters
+
+Every line makes a layer, and Docker remembers the layers. If nothing has changed up to a line, it takes the old layer, and that costs no time. As soon as *one* line has changed, everything after it is done again.
+
+So put what changes rarely at the top, and what changes often at the bottom. For a program with extra packages, it looks like this:
+
+```dockerfile
+FROM python:3.13-alpine
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+CMD ["python", "-u", "server.py"]
+```
+
+If you change your code, only the last two lines run again. If you copied everything first, every small change would install all packages again.
+
+<Scene id="m24-l01-cache" />
+
+## Leave the tools at home
+
+Some languages, such as Go or Java, need big tools to *build* a program, but not to *run* it. A **multi-stage build** uses two boxes. In the first you work. Into the second you put only the result.
+
+```dockerfile
+FROM golang:1.25-alpine AS workshop
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /menu .
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=workshop /menu /menu
+CMD ["/menu"]
+```
+
+The first box has hundreds of megabytes and stays behind. The second has a few. It contains your program and almost nothing else, not even a shell. That is faster to load, and an intruder finds no tools in it.
+
+<RealLife title="sawdust stays in the workshop">
+
+A carpenter builds your table in a workshop full of saws and glue. You get the table. Nobody delivers the workshop with it.
+
+</RealLife>
+
+## Mistakes people make
+
+**Using `latest`.** The tag says nothing about the version, and Kubernetes then asks the registry again at every start. Give every image its own version, and never use one twice.
+
+**Packing secrets.** Whatever was in a layer once stays there, even if a later line deletes it. Passwords are handed over at the start, as you have learned.
+
+**Copying too much.** `COPY . .` also takes your Git history and your local settings. Write a `.dockerignore` file with everything that should stay out.
+
+**`ErrImageNeverPull` or `ImagePullBackOff` in kind.** You forgot `kind load`, or your tag is `latest`.
+
+**Built on a Mac, crashed in the cloud.** `exec format error` means that the image is for another type of processor. Build with `--platform linux/amd64`.
+
+<KeyPoints>
+
+- A Dockerfile is a packing list. The image is the packed box.
+- What changes rarely goes to the top.
+- Build in one box, and deliver in a small, empty one.
+- Never put passwords into an image, and never use a version number twice.
+
+</KeyPoints>
+
+<ExamTip for="CKAD">
+
+You may be asked to build an image from a given Dockerfile, tag it and save it to a file. Know `docker build -t NAME:TAG .` and `docker save -o file.tar NAME:TAG`. The tool `podman` takes the same commands.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>What is the difference between RUN and CMD?</summary>
+
+`RUN` works while the image is built, and its result becomes part of the image. `CMD` is only written down. It runs each time a container starts.
+
+</details>
+
+<details>
+
+<summary>You change one line of your program, and the build installs all packages again. What is wrong?</summary>
+
+The code is copied before the packages are installed. Copy the package list first, install, and copy the code last.
+
+</details>
+
+Practise in the [build and release lab](/labs/m24/). Next: you have a version 2. How do you show it to people without a risk?

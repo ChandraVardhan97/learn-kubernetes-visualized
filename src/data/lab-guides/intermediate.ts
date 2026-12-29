@@ -1,5 +1,5 @@
 import {
-  blocked, component, diagnose, explainAndFinish, finish, linked, object, picture, pod, service, setup, solve, storage, works,
+  blocked, component, diagnose, explainAndFinish, finish, linked, machine, object, picture, pod, service, setup, solve, storage, terminal, works,
   type LabGuides,
 } from './format';
 import { servicePath } from './foundations';
@@ -38,7 +38,201 @@ const autoscaler = (focus?: 'metrics') => picture([
   object('deployment', 'Deployment m13', '2 replicas, running', focus ? 'idle' : 'ready'),
 ], blocked('hpa', 'metrics', 'asks for CPU use'), linked('hpa', 'deployment', 'would scale'));
 
+const release = (sign: 'blue' | 'green', both = false) => picture([
+  terminal('visitor', 'Visitors'), service('service', 'Service m24', 'Looks for m24-' + sign, 'active'),
+  pod('blue', 'Blue Pods', 'Menu 1', sign === 'blue' ? 'ready' : 'idle'),
+  ...(both ? [pod('green', 'Green Pods', 'Menu 2', sign === 'green' ? 'ready' : 'idle')] : []),
+], works('visitor', 'service'), works('service', sign));
+
+const nameless = (dns: boolean, tried: boolean) => picture([
+  pod('client', 'm25-client', dns ? 'Finds the name' : 'Cannot find the name', dns ? 'ready' : 'warning'),
+  service('dns', 'DNS', 'Knows the name m25', dns ? 'ready' : 'idle'),
+  service('web', 'Service m25', tried ? 'Answers' : undefined, tried ? 'ready' : 'idle'),
+], (dns ? works : blocked)('client', 'dns', 'port 53'), ...(tried ? [works('client', 'web', dns ? 'by name' : 'by address')] : []));
+
+const locker = (state: 'Released' | 'Available' | 'Bound', owner: 'gone' | 'none' | 'new') => picture([
+  storage('volume', 'Volume', state + ', with order 1', state === 'Released' ? 'warning' : state === 'Bound' ? 'ready' : 'active'),
+  ...(owner === 'gone' ? [object('claim', 'Old claim m26', 'Deleted', 'failed')] : []),
+  ...(owner === 'new' ? [object('claim', 'New claim m26', 'Bound', 'ready'), pod('pod', 'Pod m26', 'Reads the order', 'ready')] : []),
+], ...(owner === 'gone' ? [blocked('claim', 'volume', 'still named as owner')] : []), ...(owner === 'new' ? [works('pod', 'claim', 'uses'), works('claim', 'volume', 'owns')] : []));
+
+const seats = (shop: boolean) => picture([
+  machine('node', 'kv-lab-worker', shop ? 'The shop runs here' : 'Full', shop ? 'ready' : 'warning'),
+  pod('report', 'Report', shop ? 'Has to wait' : 'Uses 70%', shop ? 'warning' : 'ready'),
+  pod('shop', 'Shop', shop ? 'Priority 1000' : 'Needs 50%, waits', shop ? 'ready' : 'warning'),
+], ...(shop ? [works('shop', 'node', 'runs on'), blocked('report', 'node', 'no room')] : [works('report', 'node', 'runs on'), blocked('shop', 'node', 'no room')]));
+
 export const intermediateGuides: LabGuides = {
+  m24: {
+    icon: 'file',
+    summary: 'Pack your own page into an image, run it, and switch to a new version.',
+    intro: 'You will build two versions of a small web page. Then you turn the sign at the door, and every visitor sees the new one.',
+    steps: [
+      {
+        id: 'start', name: 'Build', title: 'Build and start version 1.0', steps: setup, look: 'deployment "m24-blue" successfully rolled out',
+        picture: picture([terminal('you', 'Your computer', 'docker build'), object('image', 'kv-m24:1.0', 'Your image', 'active'), machine('nodes', 'Nodes', 'Have the image'), pod('blue', 'Blue Pods', 'Menu 1', 'ready')],
+          works('you', 'image'), works('image', 'nodes', 'kind load'), works('nodes', 'blue')),
+        caption: 'The nodes do not see the images on your computer. You carry them over with kind load.',
+      },
+      {
+        id: 'open', name: 'Open', title: 'Ask for the page', steps: diagnose(), look: 'Menu 1: lentil soup',
+        picture: release('blue'), caption: 'The Service sends all visitors to the blue Pods.',
+      },
+      {
+        id: 'green', name: 'Green', title: 'Build version 2.0 next to it', steps: solve(0), look: 'Menu 1: lentil soup',
+        picture: release('blue', true), caption: 'The green Pods are ready, but no visitor sees them yet.',
+      },
+      {
+        id: 'switch', name: 'Switch', title: 'Turn the sign', steps: solve(1), look: 'service/m24 patched',
+        picture: release('green', true), caption: 'You changed one word in the Service. The way back is just as short.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'Menu 2: mango curry',
+        picture: release('green', true), caption: 'Every new visitor sees menu 2, and no Pod had to stop for that.',
+      },
+    ],
+  },
+  m25: {
+    icon: 'cut',
+    summary: 'The app answers, but nobody can find its name. Repair it.',
+    intro: 'Somebody made the cluster safer with a new policy. Since then, the client says that the web app is gone. Is it?',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Break it on purpose', steps: setup, look: 'HTTP_OK first, then HTTP_FAILED',
+        picture: nameless(false, false), caption: 'The page opened until the policy arrived.',
+      },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Try the name, then the address', steps: diagnose(), look: 'No answer for the name, but the page from the address',
+        picture: nameless(false, true), caption: 'With the address, the page opens. So the app and the Service work. Only the name gets no answer.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Fix it', steps: solve(), look: 'networkpolicy.networking.k8s.io/m25-allow-dns created',
+        picture: nameless(false, true), caption: 'The client may only call the web app. Whom does it have to ask before that?',
+        answer: {
+          hint: 'Try it yourself first. The DNS Pods run in the namespace kube-system and listen on port 53.',
+          picture: nameless(true, true), caption: 'A second policy opens the way to directory assistance, and to nothing else.',
+        },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'HTTP_OK',
+        picture: nameless(true, true), caption: 'The name works again, and the first policy is still there.',
+      },
+    ],
+  },
+  m26: {
+    icon: 'disk',
+    summary: 'Somebody deleted the claim. Bring the data back.',
+    intro: 'An order is on a disk, but the claim for this disk is gone. The disk was set to Retain, so nothing is lost yet.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Make the accident happen', steps: setup, look: 'The volume is Released',
+        picture: locker('Released', 'gone'), caption: 'The claim is gone. The volume still has the order.',
+      },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Whose volume is it?', steps: diagnose(), look: 'Released, and the old owner in claimRef',
+        picture: locker('Released', 'gone'), caption: 'There is still a note on the door with the name and the UID of the old claim.',
+      },
+      {
+        id: 'free', name: 'Free', title: 'Free the volume', steps: solve(0), look: 'condition met',
+        picture: locker('Released', 'gone'), caption: 'How can the volume get a new owner?',
+        answer: {
+          hint: 'Try it yourself first. One field of the volume remembers the old owner.',
+          picture: locker('Available', 'none'), caption: 'Without claimRef, the volume is Available. The order is still on it.',
+        },
+      },
+      {
+        id: 'claim', name: 'Claim', title: 'Give it to a new claim', steps: solve(1), look: 'pod/m26 condition met',
+        picture: locker('Available', 'none'), caption: 'A new claim could also get a new, empty disk. How do you ask for this one?',
+        answer: {
+          hint: 'Try it yourself first. A claim can name the volume it wants.',
+          picture: locker('Bound', 'new'), caption: 'volumeName makes sure that the claim gets exactly this volume.',
+        },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Is the order back?', steps: finish, look: 'order 1: mango curry',
+        picture: locker('Bound', 'new'), caption: 'The order is back. You did this once in peace, so you can do it again in an emergency.',
+      },
+    ],
+  },
+  m27: {
+    icon: 'node',
+    summary: 'The node is full, and the shop has to wait. Let it in first.',
+    intro: 'A report that could run tonight takes the place of the shop. Tell Kubernetes what is more important.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Fill the node', steps: setup, look: 'The report runs. The shop is Pending',
+        picture: seats(false), caption: 'First come, first served. The report was first.',
+      },
+      {
+        id: 'inspect', name: 'Inspect', title: 'Why does the shop wait?', steps: diagnose(), look: 'Insufficient cpu',
+        picture: seats(false), caption: 'Both Pods have priority 0. So Kubernetes does not know who matters more.',
+      },
+      {
+        id: 'fix', name: 'Fix', title: 'Let the shop in', steps: solve(), look: 'deployment.apps/m27-shop patched',
+        picture: seats(false), caption: 'You may not touch the report. How do you tell Kubernetes that the shop is an ambulance?',
+        answer: {
+          hint: 'Try it yourself first. You need a PriorityClass, and the shop has to name it.',
+          picture: seats(true), caption: 'The shop now has priority 1000. The scheduler asks the report to leave.',
+        },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check who runs', steps: finish, look: 'deployment "m27-shop" successfully rolled out',
+        picture: seats(true), caption: 'The shop runs. The report waits until there is room again.',
+      },
+    ],
+  },
+  m31: {
+    icon: 'loop',
+    summary: 'Five short tasks, one timer. Practise for the exam.',
+    intro: 'This lab is different. You get five tasks and 15 minutes, and you should try them all before you look at an answer. The tasks are listed below under "Before you start".',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the timer', steps: setup, look: '15 minutes for five tasks',
+        picture: picture([terminal('you', 'You', '15 minutes'), object('tasks', 'Five tasks', 'Read them all first', 'active'), pod('pods', 'Three Pods', 'For task 5', 'ready')], works('you', 'tasks')),
+        caption: 'Read all five tasks first. Then begin with the easiest one.',
+      },
+      {
+        id: 'look', name: 'Look', title: 'Look around', steps: diagnose(), look: 'kind: Deployment',
+        picture: picture([terminal('kubectl', 'kubectl', '--dry-run=client -o yaml', 'active'), object('file', 'YAML', 'Written for you', 'ready')], works('kubectl', 'file', 'prints')),
+        caption: 'Do not type YAML from an empty page. kubectl can print it.',
+      },
+      {
+        id: 'app', name: 'Tasks 1-3', title: 'App, Service and ConfigMap', steps: solve(0), look: 'Three lines that end with "created" or "exposed"',
+        picture: picture([object('one', 'Deployment', 'Task 1'), service('two', 'Service', 'Task 2'), object('three', 'ConfigMap', 'Task 3')]),
+        caption: 'Each of these tasks is one command.',
+        answer: {
+          hint: 'Try it yourself first. The three commands begin with create, expose and create.',
+          picture: picture([object('one', 'Deployment', '3 copies', 'ready'), service('two', 'Service', 'Port 80', 'ready'), object('three', 'ConfigMap', 'soup: lentil', 'ready')], works('two', 'one')),
+          caption: 'kubectl expose copies the labels of the Deployment, so the selector fits.',
+        },
+      },
+      {
+        id: 'rights', name: 'Task 4', title: 'An account with few rights', steps: solve(1), look: 'rolebinding.rbac.authorization.k8s.io/m31-reader created',
+        picture: picture([object('bot', 'ServiceAccount', 'm31-bot'), object('binding', 'RoleBinding', 'm31-reader'), object('role', 'Role', 'm31-reader')]),
+        caption: 'Who, what, and the link between the two.',
+        answer: {
+          hint: 'Try it yourself first. You need three objects, and kubectl can create all of them.',
+          picture: picture([object('bot', 'ServiceAccount', 'm31-bot', 'ready'), object('binding', 'RoleBinding', 'm31-reader', 'ready'), object('role', 'Role', 'get and list Pods', 'ready')], works('binding', 'bot', 'for'), works('binding', 'role', 'gives')),
+          caption: 'In --serviceaccount, the namespace comes first: kv-lab:m31-bot.',
+        },
+      },
+      {
+        id: 'names', name: 'Task 5', title: 'Only the names', steps: solve(2), look: 'm31-asha and m31-chitra',
+        picture: picture([pod('asha', 'm31-asha', 'shift=early', 'ready'), pod('ben', 'm31-ben', 'shift=late'), pod('chitra', 'm31-chitra', 'shift=early', 'ready'), object('file', 'early.txt', 'Two names')]),
+        caption: 'Do not copy the names by hand.',
+        answer: {
+          hint: 'Try it yourself first. Use -l for the label and -o jsonpath or custom-columns for the names.',
+          picture: picture([pod('asha', 'm31-asha', 'shift=early', 'ready'), pod('ben', 'm31-ben', 'shift=late'), pod('chitra', 'm31-chitra', 'shift=early', 'ready'), object('file', 'early.txt', 'Two names', 'ready')], works('asha', 'file'), works('chitra', 'file')),
+          caption: 'The label picks the Pods, and JSONPath picks the names.',
+        },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check your work', steps: finish, look: 'yes',
+        picture: picture([terminal('you', 'You'), object('tasks', 'Five tasks', 'Done and checked', 'ready')], works('you', 'tasks')),
+        caption: 'How long did you need? Clean up and try again tomorrow. It gets faster every time.',
+      },
+    ],
+  },
   m08: {
     icon: 'lock',
     summary: 'A NetworkPolicy blocks everyone. Let one client back in.',

@@ -1,0 +1,222 @@
+---
+{
+  "lessonId": "m27-l02",
+  "title": "Priority and preemption",
+  "description": "Tell Kubernetes which Pods are more important, and see what happens to the others when there is no room.",
+  "level": "intermediate",
+  "module": "m27",
+  "order": 2,
+  "minutes": 10,
+  "prerequisites": [
+    "m27-l01"
+  ],
+  "objectives": [
+    "Give Pods a priority.",
+    "Predict which Pod has to leave when an important one needs room.",
+    "Keep spare room in a cluster with placeholder Pods."
+  ],
+  "concepts": [
+    {
+      "id": "m27-l02-class",
+      "title": "PriorityClass",
+      "scene": "m27-l02-preempt"
+    },
+    {
+      "id": "m27-l02-preemption",
+      "title": "Preemption",
+      "scene": "m27-l02-preempt"
+    },
+    {
+      "id": "m27-l02-overprovision",
+      "title": "Placeholder capacity",
+      "scene": "m27-l02-spare"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Pod priority and preemption",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/"
+    },
+    {
+      "title": "Node-pressure eviction",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/"
+    },
+    {
+      "title": "Overprovision node capacity",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/node-overprovisioning/"
+    }
+  ],
+  "lab": "m27",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Not all work is equally important
+
+Your cluster is full. The shop needs one more copy because it is the busiest hour of the year. But the room is taken by a report that could just as well run tonight.
+
+Normally the shop has to wait. First come, first served. Unless you tell Kubernetes what is important.
+
+<RealLife title="the ambulance">
+
+Traffic is heavy, and everybody waits at the red light. Then an ambulance comes. It does not wait at the end of the line. The other cars move aside, and somebody may even have to leave the road.
+
+Nobody is angry, because the rule was known before. An ambulance has priority. But imagine if every car had a siren.
+
+</RealLife>
+
+In Kubernetes, you give work a **priority** with a **PriorityClass**. That is a name and a number. A higher number is more important.
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: shop-critical
+value: 100000
+globalDefault: false
+description: "The shop. May push others out."
+```
+
+And in the Pod, only the name:
+
+```yaml
+spec:
+  priorityClassName: shop-critical
+```
+
+Pods without a class have priority 0. The parts of Kubernetes itself use the built-in classes `system-node-critical` and `system-cluster-critical`, with numbers around two billion. Do not use those for your apps.
+
+## Three things that change
+
+1. **The queue.** Important Pods are placed first.
+2. **Preemption.** If an important Pod fits nowhere, the scheduler looks for a node where it *would* fit if some less important Pods were gone. Then it asks them to leave.
+3. **A full node.** You saw it in the last lesson: when a node is short of memory, less important Pods go first.
+
+The second one is the big one, so look at it step by step.
+
+<Scene id="m27-l02-preempt" />
+
+The Pods that have to leave are treated politely. They get their grace period to finish. Kubernetes also tries to respect PodDisruptionBudgets, but it does not promise to. If they belong to a Deployment, it makes new ones, and those wait for room.
+
+## Try it
+
+You need a node that is full. To keep it small, one PriorityClass and two Deployments are enough. Save this as `priority.yaml`:
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: demo-low
+value: -5
+description: "Can wait."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: demo-high
+value: 1000
+description: "Goes first."
+```
+
+First, find out how much CPU one of your workers can give away, and then take 80% of it with an unimportant app. The label sends everything to the same worker. Replace `LAB_WORKER`:
+
+```bash
+kubectl apply -f priority.yaml
+kubectl label node LAB_WORKER demo=priority
+CORES=$(kubectl get node LAB_WORKER -o jsonpath='{.status.allocatable.cpu}')
+echo "This worker gives $CORES cores. We take $((CORES * 800))m."
+kubectl create deployment report --image=nginx:1.27.5 --dry-run=client -o yaml > report.yaml
+kubectl apply -f report.yaml
+kubectl patch deployment report -p "{\"spec\":{\"template\":{\"spec\":{\"priorityClassName\":\"demo-low\",\"nodeSelector\":{\"demo\":\"priority\"},\"containers\":[{\"name\":\"nginx\",\"resources\":{\"requests\":{\"cpu\":\"$((CORES * 800))m\"}}}]}}}}"
+kubectl rollout status deployment/report --timeout=90s
+```
+
+Now comes the shop, which wants half of the same worker. That cannot fit:
+
+```bash
+kubectl create deployment shop --image=nginx:1.27.5 --replicas=0
+kubectl patch deployment shop -p "{\"spec\":{\"replicas\":1,\"template\":{\"spec\":{\"priorityClassName\":\"demo-high\",\"nodeSelector\":{\"demo\":\"priority\"},\"containers\":[{\"name\":\"nginx\",\"resources\":{\"requests\":{\"cpu\":\"$((CORES * 500))m\"}}}]}}}}"
+sleep 15
+kubectl get pods -l 'app in (shop,report)' -o wide
+kubectl get events --field-selector reason=Preempted
+```
+
+The shop runs. The report has been pushed out, and its replacement is `Pending`. The event says who pushed out whom.
+
+```bash
+kubectl delete deployment shop report
+kubectl delete -f priority.yaml
+kubectl label node LAB_WORKER demo-
+```
+
+## First in line, but no pushing
+
+Perhaps you want an app to be placed first, but not at the expense of others. Then add one line to the class:
+
+```yaml
+preemptionPolicy: Never
+```
+
+It waits at the front of the queue, but it throws nobody out. This is good for large calculations that would like to start soon.
+
+## A clever trick: keeping a table free
+
+A new machine takes a minute or two. If your shop suddenly needs more copies, that is too slow. So you can keep room free with **placeholder Pods**. They do nothing, they reserve some space, and their priority is lower than everybody's.
+
+<RealLife title="the reserved sign">
+
+There is a "reserved" sign on one table. If the restaurant is full and important guests come, the waiter just takes the sign away, and they sit down at once. Meanwhile somebody brings another table from the cellar and puts the sign there.
+
+</RealLife>
+
+If the shop needs room, the placeholders are pushed out immediately, and the shop starts in seconds. The placeholders are now `Pending`, and so the node autoscaler orders a new machine. You pay for a little spare room and win speed.
+
+<Scene id="m27-l02-spare" />
+
+## Mistakes people make
+
+**Making everything important.** If every car has a siren, nobody moves aside. Three or four classes are enough: critical, normal, can wait.
+
+**Setting `globalDefault: true` without thinking.** All new Pods without a class get this priority. Only one class may have it.
+
+**Letting anyone use high classes.** A team could push out all the others. A ResourceQuota can limit who may use which class.
+
+**Expecting preemption to solve everything.** If the Pod does not fit for another reason, such as a missing label on the node, nobody is pushed out. It would not help.
+
+<KeyPoints>
+
+- A PriorityClass is a name and a number. Higher is more important.
+- An important Pod that fits nowhere may push out less important ones.
+- `preemptionPolicy: Never` means first in the queue, but no pushing.
+- Placeholder Pods with a low priority keep room free.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+`kubectl create priorityclass high --value=1000 --description="..."` makes a class. A task may ask for "a class with a value one lower than the highest that a user has made". List them with `kubectl get priorityclass`, and ignore the two that begin with `system-`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A Pod with priority 1000 is Pending because of an untolerated taint. Will it push others out?</summary>
+
+No. Making room does not remove a taint. Preemption only happens if it would make the Pod fit.
+
+</details>
+
+<details>
+
+<summary>Two Pods with the same priority both need the last free place. What happens?</summary>
+
+The one that was first in the queue gets it. Equal priority never pushes out equal priority.
+
+</details>
+
+Practise in the [compute lab](/labs/m27/). Next: Pods that no scheduler has ever seen.

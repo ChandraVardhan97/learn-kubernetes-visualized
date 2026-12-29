@@ -123,7 +123,37 @@ replicaset   replicas-demo-6d8f9c7b5
 pod          replicas-demo-6d8f9c7b5-x2kfp
 ```
 
-The middle part is calculated from the Pod template. A different template gives a different number, and so a different ReplicaSet. That is how versions are kept apart.
+Want to see the shift leader's own file? Kubernetes wrote it for you:
+
+```bash
+kubectl get replicaset -l app=replicas-demo -o yaml
+```
+
+It is nearly the same form as yours. You could also write one by hand:
+
+```yaml
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: counter-only
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: counter-only
+  template:
+    metadata:
+      labels:
+        app: counter-only
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27.5
+```
+
+This keeps two Pods running. But if you change the image in it, the Pods that already run stay old. A shift leader only counts. That is why you write a Deployment and let it make the ReplicaSets.
+
+The middle part of the name is calculated from the Pod template. A different template gives a different number, and so a different ReplicaSet. That is how versions are kept apart.
 
 ## <span id="practice-scale-delete-and-observe-the-right-repair" aria-hidden="true" />More copies, fewer copies
 

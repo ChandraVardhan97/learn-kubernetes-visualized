@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m25
+  namespace: kv-lab
+  labels:
+    lab: m25
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: m25
+  template:
+    metadata:
+      labels:
+        app: m25
+        lab: m25
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.28.0-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m25
+  namespace: kv-lab
+  labels:
+    lab: m25
+spec:
+  selector:
+    app: m25
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m25-client
+  namespace: kv-lab
+  labels:
+    lab: m25
+    app: m25-client
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]

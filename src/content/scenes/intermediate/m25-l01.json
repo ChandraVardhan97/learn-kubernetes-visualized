@@ -1,0 +1,534 @@
+[
+  {
+    "id": "m25-l01-path",
+    "title": "A letter goes from house to house",
+    "kind": "flow",
+    "description": "Follow one packet from a Pod to a Pod on another node.",
+    "assumption": "An overlay network with VXLAN. With plain routing, the second envelope is not needed.",
+    "frames": [
+      {
+        "title": "Down the chute",
+        "narration": "Pod A writes the address of Pod B on the packet. A virtual cable takes it to the node.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Pod A",
+            "type": "pod",
+            "state": "active",
+            "detail": "10.244.1.5"
+          },
+          {
+            "id": "c",
+            "label": "Cable",
+            "type": "object",
+            "state": "active",
+            "detail": "eth0 in the Pod, veth on the node"
+          },
+          {
+            "id": "n1",
+            "label": "Node 1",
+            "type": "node",
+            "state": "idle",
+            "detail": "The mail room"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "n1",
+            "label": "to 10.244.2.7",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The mail room looks at its list",
+        "narration": "Addresses with 10.244.2 live on Node 2. So the packet has to go there.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Pod A",
+            "type": "pod",
+            "state": "ready",
+            "detail": "10.244.1.5"
+          },
+          {
+            "id": "n1",
+            "label": "Node 1",
+            "type": "node",
+            "state": "active",
+            "detail": "The mail room"
+          },
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "idle",
+            "detail": "The other mail room"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "10.244.2.x lives here",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A second envelope",
+        "narration": "The node puts the packet into another envelope with the address of Node 2 on it. The network in between sees only nodes.",
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "Node 1",
+            "type": "node",
+            "state": "active",
+            "detail": "The mail room"
+          },
+          {
+            "id": "e",
+            "label": "Second envelope",
+            "type": "object",
+            "state": "active",
+            "detail": "To: Node 2"
+          },
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "active",
+            "detail": "The other mail room"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "e",
+            "label": "wrap",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "n2",
+            "label": "UDP",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Delivered",
+        "narration": "Node 2 opens the envelope and sends the packet up the cable to Pod B.",
+        "nodes": [
+          {
+            "id": "n2",
+            "label": "Node 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "The other mail room"
+          },
+          {
+            "id": "c",
+            "label": "Cable",
+            "type": "object",
+            "state": "active",
+            "detail": "eth0 in the Pod, veth on the node"
+          },
+          {
+            "id": "b",
+            "label": "Pod B",
+            "type": "pod",
+            "state": "ready",
+            "detail": "10.244.2.7"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n2",
+            "to": "c",
+            "label": "unwrap",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "b",
+            "label": "port 8080",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The road between the houses is closed",
+        "description": "A firewall does not let the second envelope through.",
+        "frames": [
+          {
+            "title": "Same house works",
+            "narration": "Two Pods on the same node can talk. They do not need the road.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Pod A",
+                "type": "pod",
+                "state": "ready",
+                "detail": "10.244.1.5"
+              },
+              {
+                "id": "n1",
+                "label": "Node 1",
+                "type": "node",
+                "state": "ready",
+                "detail": "The mail room"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "n1",
+                "label": "inside the house",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The other house gets nothing",
+            "narration": "The firewall blocks the UDP port of the overlay. The call ends with a timeout.",
+            "nodes": [
+              {
+                "id": "n1",
+                "label": "Node 1",
+                "type": "node",
+                "state": "active",
+                "detail": "The mail room"
+              },
+              {
+                "id": "e",
+                "label": "Second envelope",
+                "type": "object",
+                "state": "warning",
+                "detail": "To: Node 2"
+              },
+              {
+                "id": "n2",
+                "label": "Node 2",
+                "type": "node",
+                "state": "failed",
+                "detail": "The other mail room"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n1",
+                "to": "e",
+                "label": "wrap",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "n2",
+                "label": "blocked",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Open the right port",
+            "narration": "VXLAN needs UDP port 8472 or 4789 between the nodes. It depends on the network add-on.",
+            "nodes": [
+              {
+                "id": "n1",
+                "label": "Node 1",
+                "type": "node",
+                "state": "ready",
+                "detail": "The mail room"
+              },
+              {
+                "id": "e",
+                "label": "Second envelope",
+                "type": "object",
+                "state": "ready",
+                "detail": "To: Node 2"
+              },
+              {
+                "id": "n2",
+                "label": "Node 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "The other mail room"
+              },
+              {
+                "id": "b",
+                "label": "Pod B",
+                "type": "pod",
+                "state": "ready",
+                "detail": "10.244.2.7"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n1",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "n2",
+                "label": "port is open",
+                "state": "active"
+              },
+              {
+                "from": "n2",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m25-l01-ranges",
+    "title": "Three kinds of house numbers",
+    "kind": "ownership",
+    "description": "A cluster uses three ranges of addresses. See who gets which one.",
+    "assumption": "These are the default numbers of a kind cluster. Yours can be different.",
+    "frames": [
+      {
+        "title": "Addresses for the machines",
+        "narration": "The nodes are in a real network. Their addresses come from there.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Nodes",
+            "type": "node",
+            "state": "active",
+            "detail": "172.18.0.0/16"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Addresses for the Pods",
+        "narration": "Every Pod gets its own address from one big range.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Nodes",
+            "type": "node",
+            "state": "ready",
+            "detail": "172.18.0.0/16"
+          },
+          {
+            "id": "p",
+            "label": "All Pods",
+            "type": "pod",
+            "state": "active",
+            "detail": "10.244.0.0/16"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "p",
+            "label": "run",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A slice for each node",
+        "narration": "Each node gets 256 addresses of its own. That is why you can often see from the address where a Pod runs.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "All Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": "10.244.0.0/16"
+          },
+          {
+            "id": "p1",
+            "label": "Pods on Node 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "10.244.1.0/24"
+          },
+          {
+            "id": "p2",
+            "label": "Pods on Node 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "10.244.2.0/24"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "p1",
+            "label": "slice 1",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "p2",
+            "label": "slice 2",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Addresses for the Services",
+        "narration": "These belong to no machine. They exist only as rules on the nodes.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Nodes",
+            "type": "node",
+            "state": "ready",
+            "detail": "172.18.0.0/16"
+          },
+          {
+            "id": "p",
+            "label": "All Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": "10.244.0.0/16"
+          },
+          {
+            "id": "s",
+            "label": "Services",
+            "type": "service",
+            "state": "active",
+            "detail": "10.96.0.0/16"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "p",
+            "label": "forwards to",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Two streets with the same name",
+        "description": "The Pod range is also used in the company network.",
+        "frames": [
+          {
+            "title": "The same numbers twice",
+            "narration": "The company already uses 10.244.0.0/16 for its own computers.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "All Pods",
+                "type": "pod",
+                "state": "warning",
+                "detail": "10.244.0.0/16"
+              },
+              {
+                "id": "co",
+                "label": "Company network",
+                "type": "object",
+                "state": "warning",
+                "detail": "10.244.0.0/16 too"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "co",
+                "label": "same range",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Letters go to the wrong house",
+            "narration": "A Pod wants to reach a company computer. The node thinks that this address is a Pod.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "All Pods",
+                "type": "pod",
+                "state": "active",
+                "detail": "10.244.0.0/16"
+              },
+              {
+                "id": "n",
+                "label": "Nodes",
+                "type": "node",
+                "state": "warning",
+                "detail": "172.18.0.0/16"
+              },
+              {
+                "id": "co",
+                "label": "Company network",
+                "type": "object",
+                "state": "failed",
+                "detail": "10.244.0.0/16 too"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "n",
+                "label": "10.244.3.9",
+                "state": "active"
+              },
+              {
+                "from": "n",
+                "to": "co",
+                "label": "never arrives",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Plan it before you build",
+            "narration": "Choose ranges that nobody uses. It is very hard to change them later.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Nodes",
+                "type": "node",
+                "state": "ready",
+                "detail": "172.18.0.0/16"
+              },
+              {
+                "id": "p",
+                "label": "All Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": "10.244.0.0/16"
+              },
+              {
+                "id": "s",
+                "label": "Services",
+                "type": "service",
+                "state": "ready",
+                "detail": "10.96.0.0/16"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

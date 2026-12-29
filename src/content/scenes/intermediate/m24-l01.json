@@ -1,0 +1,612 @@
+[
+  {
+    "id": "m24-l01-build",
+    "title": "From your code to a running Pod",
+    "kind": "flow",
+    "description": "Follow your own program into an image and onto a node.",
+    "assumption": "The practice cluster takes the image from your computer. A real cluster gets it from a registry.",
+    "frames": [
+      {
+        "title": "Start with a box",
+        "narration": "FROM takes a ready-made box. It already has a small Linux and Python inside.",
+        "nodes": [
+          {
+            "id": "list",
+            "label": "Dockerfile",
+            "type": "object",
+            "state": "active",
+            "detail": "The packing list"
+          },
+          {
+            "id": "base",
+            "label": "python image",
+            "type": "object",
+            "state": "active",
+            "detail": "A box with Python in it"
+          },
+          {
+            "id": "code",
+            "label": "server.py",
+            "type": "object",
+            "state": "idle",
+            "detail": "Your program"
+          }
+        ],
+        "edges": [
+          {
+            "from": "list",
+            "to": "base",
+            "label": "FROM",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Put your things in",
+        "narration": "COPY puts your program into the box. The box gets one more layer.",
+        "nodes": [
+          {
+            "id": "list",
+            "label": "Dockerfile",
+            "type": "object",
+            "state": "active",
+            "detail": "The packing list"
+          },
+          {
+            "id": "base",
+            "label": "python image",
+            "type": "object",
+            "state": "idle",
+            "detail": "A box with Python in it"
+          },
+          {
+            "id": "code",
+            "label": "server.py",
+            "type": "object",
+            "state": "active",
+            "detail": "Your program"
+          },
+          {
+            "id": "img",
+            "label": "mango:1.0",
+            "type": "object",
+            "state": "active",
+            "detail": "Your image"
+          }
+        ],
+        "edges": [
+          {
+            "from": "code",
+            "to": "img",
+            "label": "COPY",
+            "state": "active"
+          },
+          {
+            "from": "base",
+            "to": "img",
+            "label": "first layers",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Write on the lid what to run",
+        "narration": "CMD says which program starts later. Now the image is ready and has a name and a version.",
+        "nodes": [
+          {
+            "id": "list",
+            "label": "Dockerfile",
+            "type": "object",
+            "state": "active",
+            "detail": "The packing list"
+          },
+          {
+            "id": "img",
+            "label": "mango:1.0",
+            "type": "object",
+            "state": "ready",
+            "detail": "Your image"
+          }
+        ],
+        "edges": [
+          {
+            "from": "list",
+            "to": "img",
+            "label": "CMD",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Bring it to the cluster",
+        "narration": "The image goes to the node, and a Pod starts from it. Everyone who uses this image gets exactly the same box.",
+        "nodes": [
+          {
+            "id": "img",
+            "label": "mango:1.0",
+            "type": "object",
+            "state": "ready",
+            "detail": "Your image"
+          },
+          {
+            "id": "node",
+            "label": "Worker node",
+            "type": "node",
+            "state": "active",
+            "detail": "Has the image"
+          },
+          {
+            "id": "pod",
+            "label": "Your app",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Listens on 8080"
+          }
+        ],
+        "edges": [
+          {
+            "from": "img",
+            "to": "node",
+            "label": "load",
+            "state": "active"
+          },
+          {
+            "from": "node",
+            "to": "pod",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "When the node cannot find your image",
+        "description": "The image is on your computer, but not on the node.",
+        "frames": [
+          {
+            "title": "Built, but only at home",
+            "narration": "docker build puts the image on your computer. The nodes of the cluster do not see it.",
+            "nodes": [
+              {
+                "id": "img",
+                "label": "mango:1.0",
+                "type": "object",
+                "state": "ready",
+                "detail": "Your image"
+              },
+              {
+                "id": "node",
+                "label": "Worker node",
+                "type": "node",
+                "state": "idle",
+                "detail": "Has the image"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The node looks in the registry",
+            "narration": "The Pod asks for mango:1.0. The registry does not know it, and the Pod shows ErrImagePull.",
+            "nodes": [
+              {
+                "id": "reg",
+                "label": "Registry",
+                "type": "service",
+                "state": "warning",
+                "detail": "Keeps images for the nodes"
+              },
+              {
+                "id": "node",
+                "label": "Worker node",
+                "type": "node",
+                "state": "active",
+                "detail": "Has the image"
+              },
+              {
+                "id": "pod",
+                "label": "Your app",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Listens on 8080"
+              }
+            ],
+            "edges": [
+              {
+                "from": "node",
+                "to": "reg",
+                "label": "mango:1.0?",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Push it or load it",
+            "narration": "Push the image to a registry that the nodes can reach. In kind, load it straight into the nodes.",
+            "nodes": [
+              {
+                "id": "img",
+                "label": "mango:1.0",
+                "type": "object",
+                "state": "ready",
+                "detail": "Your image"
+              },
+              {
+                "id": "reg",
+                "label": "Registry",
+                "type": "service",
+                "state": "ready",
+                "detail": "Keeps images for the nodes"
+              },
+              {
+                "id": "node",
+                "label": "Worker node",
+                "type": "node",
+                "state": "active",
+                "detail": "Has the image"
+              },
+              {
+                "id": "pod",
+                "label": "Your app",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Listens on 8080"
+              }
+            ],
+            "edges": [
+              {
+                "from": "img",
+                "to": "reg",
+                "label": "push",
+                "state": "active"
+              },
+              {
+                "from": "reg",
+                "to": "node",
+                "label": "pull",
+                "state": "active"
+              },
+              {
+                "from": "node",
+                "to": "pod",
+                "label": "start",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m24-l01-cache",
+    "title": "Do not chop the onions again",
+    "kind": "flow",
+    "description": "See which lines of a Dockerfile run again after a small change.",
+    "assumption": "Docker still has the layers from the last build.",
+    "frames": [
+      {
+        "title": "The first build",
+        "narration": "Every line runs once. Docker keeps each result as a layer.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Base image",
+            "type": "object",
+            "state": "active",
+            "detail": "Never changes"
+          },
+          {
+            "id": "r",
+            "label": "List of packages",
+            "type": "object",
+            "state": "active",
+            "detail": "Changes rarely"
+          },
+          {
+            "id": "i",
+            "label": "Install packages",
+            "type": "object",
+            "state": "active",
+            "detail": "Takes two minutes"
+          },
+          {
+            "id": "c",
+            "label": "Your code",
+            "type": "object",
+            "state": "active",
+            "detail": "Changes every day"
+          },
+          {
+            "id": "out",
+            "label": "New image",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "i",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "out",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "You change one line of code",
+        "narration": "Docker checks from the top. The first three lines did not change, so it takes the old layers.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Base image",
+            "type": "object",
+            "state": "ready",
+            "detail": "Never changes"
+          },
+          {
+            "id": "r",
+            "label": "List of packages",
+            "type": "object",
+            "state": "ready",
+            "detail": "Changes rarely"
+          },
+          {
+            "id": "i",
+            "label": "Install packages",
+            "type": "object",
+            "state": "ready",
+            "detail": "Takes two minutes"
+          },
+          {
+            "id": "c",
+            "label": "Your code",
+            "type": "object",
+            "state": "warning",
+            "detail": "Changes every day"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "r",
+            "label": "ready",
+            "state": "idle"
+          },
+          {
+            "from": "r",
+            "to": "i",
+            "label": "ready",
+            "state": "idle"
+          },
+          {
+            "from": "i",
+            "to": "c",
+            "label": "changed",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only the end runs again",
+        "narration": "The packages are not installed again. The build takes a second and not two minutes.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Base image",
+            "type": "object",
+            "state": "ready",
+            "detail": "Never changes"
+          },
+          {
+            "id": "r",
+            "label": "List of packages",
+            "type": "object",
+            "state": "ready",
+            "detail": "Changes rarely"
+          },
+          {
+            "id": "i",
+            "label": "Install packages",
+            "type": "object",
+            "state": "ready",
+            "detail": "Takes two minutes"
+          },
+          {
+            "id": "c",
+            "label": "Your code",
+            "type": "object",
+            "state": "active",
+            "detail": "Changes every day"
+          },
+          {
+            "id": "out",
+            "label": "New image",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "out",
+            "label": "new",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "When the code comes first",
+        "description": "All files are copied before the packages are installed.",
+        "frames": [
+          {
+            "title": "Everything goes in at once",
+            "narration": "The Dockerfile copies your code first and then installs the packages.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Base image",
+                "type": "object",
+                "state": "ready",
+                "detail": "Never changes"
+              },
+              {
+                "id": "c",
+                "label": "Your code",
+                "type": "object",
+                "state": "active",
+                "detail": "Changes every day"
+              },
+              {
+                "id": "i",
+                "label": "Install packages",
+                "type": "object",
+                "state": "idle",
+                "detail": "Takes two minutes"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "i",
+                "label": "",
+                "state": "idle"
+              }
+            ]
+          },
+          {
+            "title": "One small change",
+            "narration": "The code layer is new. So everything after it has to run again.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Base image",
+                "type": "object",
+                "state": "ready",
+                "detail": "Never changes"
+              },
+              {
+                "id": "c",
+                "label": "Your code",
+                "type": "object",
+                "state": "warning",
+                "detail": "Changes every day"
+              },
+              {
+                "id": "i",
+                "label": "Install packages",
+                "type": "object",
+                "state": "warning",
+                "detail": "Takes two minutes"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "c",
+                "label": "changed",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "i",
+                "label": "old layer is useless",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Two minutes, every time",
+            "narration": "Move the list of packages up and your code down. What changes often belongs at the end.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Base image",
+                "type": "object",
+                "state": "ready",
+                "detail": "Never changes"
+              },
+              {
+                "id": "r",
+                "label": "List of packages",
+                "type": "object",
+                "state": "ready",
+                "detail": "Changes rarely"
+              },
+              {
+                "id": "i",
+                "label": "Install packages",
+                "type": "object",
+                "state": "ready",
+                "detail": "Takes two minutes"
+              },
+              {
+                "id": "c",
+                "label": "Your code",
+                "type": "object",
+                "state": "active",
+                "detail": "Changes every day"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "r",
+                "to": "i",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "i",
+                "to": "c",
+                "label": "moved to the end",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -2,18 +2,18 @@
 {
   "lessonId": "m11-l01",
   "title": "Authentication, RBAC, and ServiceAccounts",
-  "description": "Give a workload its own Kubernetes identity and verify which API actions it can perform.",
+  "description": "Find out how the cluster knows who you are, and how to give a person or an app exactly the rights it needs.",
   "level": "intermediate",
   "module": "m11",
   "order": 1,
-  "minutes": 18,
+  "minutes": 12,
   "prerequisites": [
     "m10-l03"
   ],
   "objectives": [
-    "Follow a workload credential through authentication to a ServiceAccount identity.",
-    "Build a namespaced Role and bind it to the intended subject.",
-    "Check allowed and denied operations without displaying the token."
+    "Tell \"who are you?\" from \"are you allowed to do that?\".",
+    "Give an app the right to read Pods in one namespace, and nothing else.",
+    "Check what somebody is allowed to do, without trying it."
   ],
   "concepts": [
     {
@@ -57,24 +57,55 @@
     }
   ],
   "lab": "m11",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-establish-identity-then-evaluate-the-requested-action" aria-hidden="true" />How the API identifies and authorizes a caller
+## <span id="mental-model-establish-identity-then-evaluate-the-requested-action" aria-hidden="true" />Two questions at the counter
 
-A reporting app needs to list Pods in the `learning` namespace. It should be able to read their status, and that is the extent of its job. When it sends a request, the API server first authenticates it. **Authentication** establishes who is calling using a credential the server trusts. **Authorization** evaluates what that identity is allowed to do for this particular request.
+Every request to the cluster arrives at the API server. It asks two questions, always in this order:
 
-A **ServiceAccount** is a namespaced Kubernetes identity that a Pod can use. The Pod chooses it with `spec.serviceAccountName`. In a modern cluster, a Pod that mounts the standard API credentials receives a projected, time-limited token. The kubelet refreshes it before expiration. Projected tokens have an intended audience and are typically bound to the Pod. In the first scene, trace the credential to the resulting name `system:serviceaccount:learning:pod-reader`.
+1. **Who are you?** This is **authentication**.
+2. **Are you allowed to do this?** This is **authorization**.
+
+<RealLife title="the badge and the doors">
+
+At the entrance, Maya's staff show a **badge** with their name. That proves who they are. It does not open a single door yet.
+
+Which doors open is decided by a list in the office. "Kitchen staff: kitchen, storeroom. Accountants: office." The badge says who you are, and the list says where you may go.
+
+</RealLife>
+
+Two error messages tell you which question failed:
+
+- `401 Unauthorized`: "I do not know you." The badge is missing or expired.
+- `403 Forbidden`: "I know you, but you may not do that."
+
+## People and apps
+
+People and programs get their badges in different ways.
+
+**People** are not stored in Kubernetes. There is no user object and no command to create a user. The cluster trusts somebody else to say who you are: a certificate, or the login system of your company.
+
+**Apps** in the cluster have a badge of their own, the **ServiceAccount**. That is a normal object in a namespace. Every Pod has one. If you do not choose, it is the one called `default`.
+
+The Pod receives its badge as a small file, a **token**. It is only valid for a while, and the kubelet renews it.
 
 <Scene id="m11-l01-identity" />
 
-## <span id="walkthrough-bind-one-narrow-role-to-one-workload-identity" aria-hidden="true" />Grant read access in one namespace
+## <span id="walkthrough-bind-one-narrow-role-to-one-workload-identity" aria-hidden="true" />Rights: roles and bindings
 
-**Role-based access control**, or RBAC, describes permitted API actions. The example Role allows `get`, `list`, and `watch` on `pods` in its namespace. The empty API group means the core API. The RoleBinding grants those rules to the `pod-reader` ServiceAccount in `learning`. A ClusterRole can describe permissions for cluster-scoped resources or be reused via bindings. A RoleBinding limits the grant to its own namespace. A ClusterRoleBinding can grant applicable permissions cluster-wide.
+The list in the office is called **RBAC**, role-based access control. It has two parts:
+
+- A **Role** says *what* may be done. "Read Pods."
+- A **RoleBinding** says *who* gets that role. "The reporting app."
+
+Why not put it all in one object? So that you can write "accountant" once and hand it to three people.
+
+Save this as `pod-reader.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -85,59 +116,168 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: read-pod-state
+  name: read-pods
 rules:
-  - apiGroups: [""]       # Empty group is the core API group.
+  - apiGroups: [""] # The empty name is the core group: Pods, Services, Secrets...
     resources: [pods]
     verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: pod-reader-state
+  name: pod-reader-may-read-pods
+subjects: # Who?
+  - kind: ServiceAccount
+    name: pod-reader
+    namespace: learning
+roleRef: # Gets which role?
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: read-pods
+```
+
+The **verbs** are the actions: `get` one, `list` them all, `watch` for changes, `create`, `update`, `patch`, `delete`.
+
+As with network policies, there is no "deny". Nothing is allowed until some role allows it, and the roles of one person add up.
+
+<Scene id="m11-l01-authorization" />
+
+## One namespace or the whole cluster?
+
+A Role and a RoleBinding live in one namespace and only count there. For things that belong to no namespace, such as nodes, and for rights everywhere, there are the big versions:
+
+| Role | Binding | Result |
+|---|---|---|
+| Role | RoleBinding | rights in this namespace |
+| ClusterRole | RoleBinding | the rules are written once, but the rights count in this namespace only |
+| ClusterRole | ClusterRoleBinding | rights in the whole cluster |
+
+The middle line is the useful one. Kubernetes brings ready-made ClusterRoles: `view`, `edit` and `admin`. Hand one of them to a team with a RoleBinding, and it works in their namespace only.
+
+This is how the big version looks. A monitoring app may look at all nodes, and nodes belong to no namespace:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: read-nodes
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pod-reader-may-read-nodes
 subjects:
   - kind: ServiceAccount
     name: pod-reader
     namespace: learning
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: read-pod-state
+  kind: ClusterRole
+  name: read-nodes
 ```
 
-RBAC permissions are additive. A second binding can grant an action that this Role omits. In the scene, try listing Pods, deleting one, and accessing a resource governed by a different rule. Check the verb, resource, namespace, and identity for every request.
+Save it as `node-reader.yaml` for the test below. Be careful with a ClusterRoleBinding. It counts in every namespace, also in those that are made next year.
 
-<Scene id="m11-l01-authorization" />
+## <span id="practice-verify-permissions-without-printing-credentials" aria-hidden="true" />Try it
 
-Open **Inspect the permission check** to compare two requests made by the same ServiceAccount. The lab’s reader can list Pods because its Role includes `list`. A request to delete a Pod changes the verb and receives `403 Forbidden`.
-
-## <span id="practice-verify-permissions-without-printing-credentials" aria-hidden="true" />Test allowed and denied operations
-
-Create `learning` if needed in your disposable cluster. Save the manifest as `pod-reader-rbac.yaml` and run the checks with a lab user allowed to impersonate the ServiceAccount. Expect listing Pods to succeed, deletion to be denied, and reading Secrets to be denied with only the grant shown. If an action returns an unexpected answer, inspect other bindings and check that the command targets the right identity and namespace.
+You can ask "would this be allowed?" without doing it:
 
 ```bash
-kubectl apply -n learning -f pod-reader-rbac.yaml
-# These impersonation checks need permission to impersonate the subject.
-kubectl auth can-i list pods -n learning \
-  --as=system:serviceaccount:learning:pod-reader
-kubectl auth can-i delete pods -n learning \
-  --as=system:serviceaccount:learning:pod-reader
-kubectl auth can-i get secrets -n learning \
-  --as=system:serviceaccount:learning:pod-reader
+kubectl create namespace learning
+kubectl apply -n learning -f pod-reader.yaml
+READER=system:serviceaccount:learning:pod-reader
+kubectl auth can-i list pods -n learning --as=$READER
+kubectl auth can-i delete pods -n learning --as=$READER
+kubectl auth can-i get secrets -n learning --as=$READER
+kubectl auth can-i list pods -n default --as=$READER
 ```
 
-In the [permissions lab](/labs/m11/), record the allowed and denied results. Add only a documented permission if the application needs a new API operation, then repeat the original checks.
+Yes, no, no, no. Now add the second file and ask about the nodes:
 
-## <span id="pitfalls-unnecessary-credentials-enlarge-the-boundary" aria-hidden="true" />Mount credentials only where needed
+```bash
+READER=system:serviceaccount:learning:pod-reader
+kubectl auth can-i list nodes --as=$READER
+kubectl apply -f node-reader.yaml
+kubectl auth can-i list nodes --as=$READER
+kubectl delete -f node-reader.yaml
+```
 
-If a Pod only serves HTTP and never calls the Kubernetes API, set `automountServiceAccountToken: false` where appropriate. The app still runs under its workload configuration and no default API token is mounted. Keep credentials out of diagnostic output. Authorization checks can demonstrate the grant without reading the token.
+First no, then yes. The full name of a ServiceAccount is always `system:serviceaccount:` plus the namespace plus the name.
+
+`--as` lets you slip into somebody else's role. This only works because you are the administrator of your practice cluster. To see everything that the reader may do:
+
+```bash
+kubectl auth can-i --list -n learning --as=$READER
+kubectl delete namespace learning
+```
+
+Open **Inspect the permission check** below the second drawing to follow one request that is allowed and one that ends with `403`.
+
+## <span id="pitfalls-unnecessary-credentials-enlarge-the-boundary" aria-hidden="true" />An app that needs no badge
+
+Most apps never talk to the API server. They serve a website and that is it. But the token is still placed in their Pod. If someone breaks in, they find it there.
+
+Leave it out:
+
+```yaml
+spec:
+  automountServiceAccountToken: false
+```
+
+## Mistakes people make
+
+**Making everything `cluster-admin`.** It removes the error, and every protection with it. An app with this right can delete the whole cluster.
+
+**Using a star.** `resources: ["*"]` also means Secrets, and also things that do not exist yet.
+
+**Giving rights to the `default` ServiceAccount.** Then every Pod in the namespace has them. Make a separate ServiceAccount for each app.
+
+**Forgetting that creating Pods is a strong right.** Anyone who may create Pods in a namespace can mount its Secrets and read them that way.
+
+**Trying to change the `roleRef`.** It cannot be changed. Delete the binding and make a new one.
+
+<KeyPoints>
+
+- First: who are you? Then: may you do that?
+- 401 means unknown, 403 means not allowed.
+- A Role says what, and a binding says who.
+- Give as little as possible, and check it with `kubectl auth can-i`.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD, CKS">
+
+Do not write RBAC by hand:
+
+```bash
+kubectl create role read-pods --verb=get,list,watch --resource=pods -n learning
+kubectl create rolebinding reader --role=read-pods --serviceaccount=learning:pod-reader -n learning
+```
+
+Then prove it with `kubectl auth can-i`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The reporting job moves to a namespace called reports and uses a ServiceAccount also named pod-reader. Does the existing binding apply?</summary>
+<summary>A ServiceAccount has a RoleBinding to the ClusterRole view in the namespace shop. Can it read Pods in the namespace office?</summary>
 
-The namespace is part of the identity. `system:serviceaccount:reports:pod-reader` differs from the existing subject in `learning`. If the job still needs to list Pods in `learning`, bind the new subject to the intended Role in that namespace.
+No. The binding is a RoleBinding, so it counts only in its own namespace, even though the role is a ClusterRole.
 
 </details>
+
+<details>
+
+<summary>One role allows a person to read Pods. Another allows them to delete Pods. Can you add a third role that forbids deleting?</summary>
+
+No. RBAC has no "forbid". Take away the binding that allows deleting.
+
+</details>
+
+Practise in the [security lab](/labs/m11/). Next: the app is now allowed to do little in the cluster. But what may it do on the machine it runs on?

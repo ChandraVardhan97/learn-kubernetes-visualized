@@ -1,46 +1,46 @@
 [
   {
-    "title": "CPU utilization divides usage by request",
+    "title": "More guests, more cooks",
     "kind": "chart",
-    "description": "Follow resource metrics through an HPA ratio recommendation into actual ready replicas.",
-    "assumption": "Simple homogeneous-Pod CPU example; real HPA includes tolerance, missing-metric and readiness handling.",
+    "description": "Follow the sum that Kubernetes does before it adds copies.",
+    "assumption": "All Pods are the same. A real autoscaler also ignores small changes and waits a little.",
     "frames": [
       {
-        "title": "Measure a defined utilization",
-        "narration": "CPU use is compared with the request, not the limit. Missing relevant requests can prevent this utilization metric from being defined.",
+        "title": "How busy are they?",
+        "narration": "The CPU use is compared with the request. 80% means that the Pods use 80% of what they asked for.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pods",
-            "detail": "4 replicas; average CPU 80% of request",
+            "detail": "4 copies, 80% busy",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "Metrics pipeline",
-            "detail": "Resource metrics available",
+            "label": "Metrics",
+            "detail": "Measures CPU use",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "HPA",
-            "detail": "CPU target 50%; bounded replicas",
+            "label": "Autoscaler (HPA)",
+            "detail": "Wants 50%",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Deployment scale",
-            "detail": "Raw recommendation 7 replicas",
+            "label": "Deployment",
+            "detail": "Should have 7 copies",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "New Pods",
-            "detail": "Must schedule, start and become ready",
+            "detail": "Need a node and some time",
             "type": "pod",
             "state": "idle"
           }
@@ -49,47 +49,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "usage / requests",
+            "label": "use compared with request",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Compute the simple ratio",
-        "narration": "Four multiplied by 80/50 is 6.4, rounded up to seven before considering bounds and stabilization details.",
+        "title": "Do the sum",
+        "narration": "4 copies times 80 divided by 50 is 6.4. Kubernetes rounds up to 7.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pods",
-            "detail": "4 replicas; average CPU 80% of request",
+            "detail": "4 copies, 80% busy",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Metrics pipeline",
-            "detail": "Resource metrics available",
+            "label": "Metrics",
+            "detail": "Measures CPU use",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "HPA",
-            "detail": "CPU target 50%; bounded replicas",
+            "label": "Autoscaler (HPA)",
+            "detail": "Wants 50%",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Deployment scale",
-            "detail": "Raw recommendation 7 replicas",
+            "label": "Deployment",
+            "detail": "Should have 7 copies",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "New Pods",
-            "detail": "Must schedule, start and become ready",
+            "detail": "Need a node and some time",
             "type": "pod",
             "state": "idle"
           }
@@ -98,48 +98,48 @@
           {
             "from": "1",
             "to": "2",
-            "label": "80% observed",
+            "label": "80% busy",
             "state": "active"
           }
         ],
         "code": "kubectl get hpa api -o yaml"
       },
       {
-        "title": "Write desired scale",
-        "narration": "HPA updates the workload scale. That changes desired replicas but does not directly create worker capacity.",
+        "title": "Change the number",
+        "narration": "The autoscaler writes 7 into the Deployment. It does not start Pods itself.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pods",
-            "detail": "4 replicas; average CPU 80% of request",
+            "detail": "4 copies, 80% busy",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Metrics pipeline",
-            "detail": "Resource metrics available",
+            "label": "Metrics",
+            "detail": "Measures CPU use",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "HPA",
-            "detail": "CPU target 50%; bounded replicas",
+            "label": "Autoscaler (HPA)",
+            "detail": "Wants 50%",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Deployment scale",
-            "detail": "Raw recommendation 7 replicas",
+            "label": "Deployment",
+            "detail": "Should have 7 copies",
             "type": "object",
             "state": "active"
           },
           {
             "id": "4",
             "label": "New Pods",
-            "detail": "Must schedule, start and become ready",
+            "detail": "Need a node and some time",
             "type": "pod",
             "state": "idle"
           }
@@ -148,47 +148,47 @@
           {
             "from": "2",
             "to": "3",
-            "label": "replicas = 7",
+            "label": "make it 7",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Verify useful capacity",
-        "narration": "The workload controller creates Pods, which must pass scheduling, startup and readiness before they serve requests.",
+        "title": "Wait until they can work",
+        "narration": "The new Pods need a node, have to start and must become ready. Only then do they help.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pods",
-            "detail": "4 replicas; average CPU 80% of request",
+            "detail": "4 copies, 80% busy",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Metrics pipeline",
-            "detail": "Resource metrics available",
+            "label": "Metrics",
+            "detail": "Measures CPU use",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "HPA",
-            "detail": "CPU target 50%; bounded replicas",
+            "label": "Autoscaler (HPA)",
+            "detail": "Wants 50%",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Deployment scale",
-            "detail": "Raw recommendation 7 replicas",
+            "label": "Deployment",
+            "detail": "Should have 7 copies",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "New Pods",
-            "detail": "Must schedule, start and become ready",
+            "detail": "Need a node and some time",
             "type": "pod",
             "state": "ready"
           }
@@ -197,7 +197,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "create replicas",
+            "label": "start 3 more",
             "state": "active"
           }
         ],
@@ -207,45 +207,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Resource metrics are unavailable",
-        "description": "The controller cannot obtain the expected CPU metric.",
+        "label": "When nobody measures",
+        "description": "The app runs, but the autoscaler is blind.",
         "frames": [
           {
-            "title": "Workload still exists",
-            "narration": "The application can run while its autoscaling metrics path is absent or failing.",
+            "title": "The app is fine",
+            "narration": "The four Pods run, but there is no Metrics Server.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pods",
-                "detail": "4 replicas; current CPU utilization unavailable",
+                "detail": "4 copies, nobody knows how busy",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "1",
-                "label": "Metrics pipeline",
-                "detail": "Resource metrics unavailable",
+                "label": "Metrics",
+                "detail": "Not working",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "HPA",
-                "detail": "CPU target 50%; bounded replicas",
+                "label": "Autoscaler (HPA)",
+                "detail": "Wants 50%",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Deployment scale",
-                "detail": "No new ratio recommendation from the missing metric",
+                "label": "Deployment",
+                "detail": "Stays at 4 copies",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "New Pods",
-                "detail": "Must schedule, start and become ready",
+                "detail": "Need a node and some time",
                 "type": "pod",
                 "state": "idle"
               }
@@ -253,41 +253,41 @@
             "edges": []
           },
           {
-            "title": "HPA cannot evaluate demand",
-            "narration": "Metric retrieval fails and conditions expose the problem; blindly increasing a limit does not install Metrics Server.",
+            "title": "No numbers, no decision",
+            "narration": "kubectl describe hpa shows FailedGetResourceMetric.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pods",
-                "detail": "4 replicas; current CPU utilization unavailable",
+                "detail": "4 copies, nobody knows how busy",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Metrics pipeline",
-                "detail": "Resource metrics unavailable",
+                "label": "Metrics",
+                "detail": "Not working",
                 "type": "control",
                 "state": "failed"
               },
               {
                 "id": "2",
-                "label": "HPA",
-                "detail": "CPU target 50%; bounded replicas",
+                "label": "Autoscaler (HPA)",
+                "detail": "Wants 50%",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "Deployment scale",
-                "detail": "No new ratio recommendation from the missing metric",
+                "label": "Deployment",
+                "detail": "Stays at 4 copies",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "New Pods",
-                "detail": "Must schedule, start and become ready",
+                "detail": "Need a node and some time",
                 "type": "pod",
                 "state": "idle"
               }
@@ -296,47 +296,47 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "metric unavailable",
+                "label": "no numbers",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Inspect the pipeline and requests",
-            "narration": "Check metrics availability, HPA conditions and CPU requests, then verify a fresh observed value before testing scaling.",
+            "title": "Repair the measuring",
+            "narration": "Install or repair the Metrics Server, and check that the Pods have CPU requests. Then look at the autoscaler again.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pods",
-                "detail": "4 replicas; current CPU utilization unavailable",
+                "detail": "4 copies, nobody knows how busy",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Metrics pipeline",
-                "detail": "Resource metrics unavailable",
+                "label": "Metrics",
+                "detail": "Not working",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "HPA",
-                "detail": "CPU target 50%; bounded replicas",
+                "label": "Autoscaler (HPA)",
+                "detail": "Wants 50%",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Deployment scale",
-                "detail": "No new ratio recommendation from the missing metric",
+                "label": "Deployment",
+                "detail": "Stays at 4 copies",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "4",
                 "label": "New Pods",
-                "detail": "Must schedule, start and become ready",
+                "detail": "Need a node and some time",
                 "type": "pod",
                 "state": "idle"
               }
@@ -345,7 +345,7 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "no valid new signal",
+                "label": "nothing to do",
                 "state": "blocked"
               }
             ],
@@ -357,54 +357,54 @@
     "id": "m13-l02-hpa-loop"
   },
   {
-    "title": "Replicas, Pod size and nodes are different control decisions",
+    "title": "More cooks, stronger cooks, or another kitchen",
     "kind": "scheduling",
-    "description": "Connect HPA demand, VPA sizing and an installed provider node autoscaler, including their interaction risks.",
-    "assumption": "Optional VPA and node autoscaler are installed in this scenario; a plain local cluster need not have either.",
+    "description": "Three helpers, and each one changes something else.",
+    "assumption": "The helpers for Pod size and for nodes are installed. A small local cluster has neither.",
     "frames": [
       {
-        "title": "Increase replica demand",
-        "narration": "HPA can create more desired Pods, but placement may fail if the existing workers lack room.",
+        "title": "More cooks",
+        "narration": "The HPA wants more copies. If all nodes are full, the new Pods wait.",
         "nodes": [
           {
             "id": "0",
             "label": "HPA",
-            "detail": "Changes replica demand",
+            "detail": "Changes the number of copies",
             "type": "control",
             "state": "active"
           },
           {
             "id": "1",
             "label": "VPA",
-            "detail": "Recommends/updates requests",
+            "detail": "Changes the size of each Pod",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Pending Pods",
-            "detail": "Need fitting node capacity",
+            "label": "Waiting Pods",
+            "detail": "Need room on a node",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "3",
             "label": "Node autoscaler",
-            "detail": "Provider choices and limits",
+            "detail": "Orders new nodes",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "New worker",
-            "detail": "Labels, resources, integrations",
+            "label": "New node",
+            "detail": "Must join and get ready",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Ready application",
-            "detail": "Actual useful serving capacity",
+            "label": "App",
+            "detail": "Can serve more customers",
             "type": "pod",
             "state": "idle"
           }
@@ -413,54 +413,54 @@
           {
             "from": "0",
             "to": "2",
-            "label": "more replicas",
+            "label": "more copies",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Size each Pod separately",
-        "narration": "VPA changes or recommends requests. Those requests affect fit and can change CPU-utilization denominators used by HPA.",
+        "title": "Cooks with the right tools",
+        "narration": "The VPA looks at how much a Pod really uses and changes its requests. Do not let both work with CPU at the same time.",
         "nodes": [
           {
             "id": "0",
             "label": "HPA",
-            "detail": "Changes replica demand",
+            "detail": "Changes the number of copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VPA",
-            "detail": "Recommends/updates requests",
+            "detail": "Changes the size of each Pod",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Pending Pods",
-            "detail": "Need fitting node capacity",
+            "label": "Waiting Pods",
+            "detail": "Need room on a node",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Node autoscaler",
-            "detail": "Provider choices and limits",
+            "detail": "Orders new nodes",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "New worker",
-            "detail": "Labels, resources, integrations",
+            "label": "New node",
+            "detail": "Must join and get ready",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Ready application",
-            "detail": "Actual useful serving capacity",
+            "label": "App",
+            "detail": "Can serve more customers",
             "type": "pod",
             "state": "idle"
           }
@@ -469,60 +469,60 @@
           {
             "from": "1",
             "to": "2",
-            "label": "per-Pod size",
+            "label": "size of a Pod",
             "state": "active"
           },
           {
             "from": "1",
             "to": "0",
-            "label": "denominator interaction",
+            "label": "changes the sum",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Supply suitable infrastructure",
-        "narration": "An installed node autoscaler evaluates whether provider capacity can satisfy the unschedulable Pods within configured limits.",
+        "title": "Another kitchen",
+        "narration": "The node autoscaler sees waiting Pods and orders a new node that would fit them.",
         "nodes": [
           {
             "id": "0",
             "label": "HPA",
-            "detail": "Changes replica demand",
+            "detail": "Changes the number of copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VPA",
-            "detail": "Recommends/updates requests",
+            "detail": "Changes the size of each Pod",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Pending Pods",
-            "detail": "Need fitting node capacity",
+            "label": "Waiting Pods",
+            "detail": "Need room on a node",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Node autoscaler",
-            "detail": "Provider choices and limits",
+            "detail": "Orders new nodes",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "New worker",
-            "detail": "Labels, resources, integrations",
+            "label": "New node",
+            "detail": "Must join and get ready",
             "type": "node",
             "state": "active"
           },
           {
             "id": "5",
-            "label": "Ready application",
-            "detail": "Actual useful serving capacity",
+            "label": "App",
+            "detail": "Can serve more customers",
             "type": "pod",
             "state": "idle"
           }
@@ -531,60 +531,60 @@
           {
             "from": "2",
             "to": "3",
-            "label": "unschedulable demand",
+            "label": "no room",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "create suitable node",
+            "label": "order a node",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Wait for readiness",
-        "narration": "The new node and its network/storage agents must work, then Pods must start and pass readiness before demand is actually served.",
+        "title": "Then it takes a moment",
+        "narration": "The node has to start and join. Then the Pods start and get ready. Only now can the app serve more.",
         "nodes": [
           {
             "id": "0",
             "label": "HPA",
-            "detail": "Changes replica demand",
+            "detail": "Changes the number of copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VPA",
-            "detail": "Recommends/updates requests",
+            "detail": "Changes the size of each Pod",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Pending Pods",
-            "detail": "Need fitting node capacity",
+            "label": "Waiting Pods",
+            "detail": "Need room on a node",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Node autoscaler",
-            "detail": "Provider choices and limits",
+            "detail": "Orders new nodes",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "New worker",
-            "detail": "Labels, resources, integrations",
+            "label": "New node",
+            "detail": "Must join and get ready",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Ready application",
-            "detail": "Actual useful serving capacity",
+            "label": "App",
+            "detail": "Can serve more customers",
             "type": "pod",
             "state": "ready"
           }
@@ -593,7 +593,7 @@
           {
             "from": "4",
             "to": "5",
-            "label": "place and start",
+            "label": "start here",
             "state": "active"
           }
         ]
@@ -602,52 +602,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Hard affinity has no matching provider option",
-        "description": "Adding generic nodes cannot satisfy the workload constraint.",
+        "label": "When no new node would help",
+        "description": "The Pods ask for something that no node has.",
         "frames": [
           {
-            "title": "Pods request an unavailable label",
-            "narration": "The workload requires a node attribute that no configured infrastructure option supplies.",
+            "title": "A special wish",
+            "narration": "The waiting Pods want a label that no node type has.",
             "nodes": [
               {
                 "id": "0",
                 "label": "HPA",
-                "detail": "Changes replica demand",
+                "detail": "Changes the number of copies",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "VPA",
-                "detail": "Recommends/updates requests",
+                "detail": "Changes the size of each Pod",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Pending Pods",
-                "detail": "Need fitting node capacity",
+                "label": "Waiting Pods",
+                "detail": "Need room on a node",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "3",
                 "label": "Node autoscaler",
-                "detail": "Provider choices and limits",
+                "detail": "Orders new nodes",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "New worker",
-                "detail": "Labels, resources, integrations",
+                "label": "New node",
+                "detail": "Must join and get ready",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Ready application",
-                "detail": "Actual useful serving capacity",
+                "label": "App",
+                "detail": "Can serve more customers",
                 "type": "pod",
                 "state": "idle"
               }
@@ -655,48 +655,48 @@
             "edges": []
           },
           {
-            "title": "Autoscaler cannot make a fitting node",
-            "narration": "Creating another generic worker would still fail the hard affinity rule, so this demand does not justify a viable node.",
+            "title": "Ordering makes no sense",
+            "narration": "A new normal node would not fit either, so nothing is ordered.",
             "nodes": [
               {
                 "id": "0",
                 "label": "HPA",
-                "detail": "Changes replica demand",
+                "detail": "Changes the number of copies",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "VPA",
-                "detail": "Recommends/updates requests",
+                "detail": "Changes the size of each Pod",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Pending Pods",
-                "detail": "Need fitting node capacity",
+                "label": "Waiting Pods",
+                "detail": "Need room on a node",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Node autoscaler",
-                "detail": "Provider choices and limits",
+                "detail": "Orders new nodes",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "New worker",
-                "detail": "Labels, resources, integrations",
+                "label": "New node",
+                "detail": "Must join and get ready",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Ready application",
-                "detail": "Actual useful serving capacity",
+                "label": "App",
+                "detail": "Can serve more customers",
                 "type": "pod",
                 "state": "idle"
               }
@@ -705,54 +705,54 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "no suitable option",
+                "label": "nothing fits",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Repair constraint or node offering",
-            "narration": "Correct the workload requirement or configure a real matching node offering; increasing maxReplicas does not change satisfiability.",
+            "title": "Fix the wish or the offer",
+            "narration": "Correct the rule in the Pod or add a node type with this label. A higher maximum for the HPA changes nothing.",
             "nodes": [
               {
                 "id": "0",
                 "label": "HPA",
-                "detail": "Changes replica demand",
+                "detail": "Changes the number of copies",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "VPA",
-                "detail": "Recommends/updates requests",
+                "detail": "Changes the size of each Pod",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Pending Pods",
-                "detail": "Need fitting node capacity",
+                "label": "Waiting Pods",
+                "detail": "Need room on a node",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Node autoscaler",
-                "detail": "Provider choices and limits",
+                "detail": "Orders new nodes",
                 "type": "control",
                 "state": "active"
               },
               {
                 "id": "4",
-                "label": "New worker",
-                "detail": "Labels, resources, integrations",
+                "label": "New node",
+                "detail": "Must join and get ready",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Ready application",
-                "detail": "Actual useful serving capacity",
+                "label": "App",
+                "detail": "Can serve more customers",
                 "type": "pod",
                 "state": "idle"
               }
@@ -761,7 +761,7 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "review fit evidence",
+                "label": "what do they need?",
                 "state": "active"
               }
             ],

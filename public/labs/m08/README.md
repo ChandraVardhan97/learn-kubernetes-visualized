@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Use observed HTTP traffic and Pod labels to reason about a deny policy, then allow the intended client.
+Find the policy that blocks all visitors, and let one client in again.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Use observed HTTP traffic and Pod labels to reason about a deny policy, then all
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Use the pinned kind networking configuration. A functioning policy implementation is necessary for the deny test.
+- Use the practice cluster from the setup page. Its network add-on enforces policies.
 
 **Initial state**
 
-Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, and waits for a new request to fail.
+At first the client can open the page. Then a policy blocks everybody.
 
 **Expected results**
 
-- The labeled client succeeds after applying the narrow allow rule.
-- The deny policy remains in place and the allow policy names the intended client through its selector.
+- The client can open the page again.
+- The policy that blocks everybody is still there. A second policy names the one client that may come in.
 
 ## Setup
 
@@ -31,7 +31,7 @@ Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, an
    bash -c 'source ./_common.sh'
    ```
 
-2. Confirm the baseline succeeds before applying the deny policy.
+2. First check that the page opens. Then lock the door and check again.
 
    ```bash
    (
@@ -61,7 +61,7 @@ Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, an
 
 ## Diagnose
 
-1. Inspect the two workloads, the deny policy, and the ready Service backends. Then confirm a fresh request now fails.
+1. Look at the Pods, their labels, the policy and the list of ready Pods. Then try to open the page.
 
    ```bash
    (
@@ -85,7 +85,7 @@ Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, an
 <details>
 <summary>Reveal solution</summary>
 
-1. Apply the allow policy. Policies are additive, so this grants the selected client access without deleting the deny policy.
+1. Add a second policy. Policies add up, so this lets the client in, and everybody else stays out.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab apply -f allow.yaml
@@ -95,7 +95,7 @@ Setup confirms a working HTTP path from m08-client to m08, applies deny.yaml, an
 
 ## Verify
 
-1. Check both policies and make a new HTTP request from the same client.
+1. Check that both policies exist and that the client gets an answer.
 
    ```bash
    (

@@ -1,10 +1,10 @@
-# Compare identity, node coverage, and completion
+# Compare four ways to run Pods
 
 Guided exercise
 
 ## Objective
 
-Read the status of a StatefulSet, DaemonSet, Job, suspended CronJob, and disruption budget.
+Start a StatefulSet, a DaemonSet, a Job and a CronJob, and see what each one promises.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Read the status of a StatefulSet, DaemonSet, Job, suspended CronJob, and disrupt
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Use the regular three-node topology. Leave the nodes schedulable and the CronJob suspended.
+- Use the practice cluster with its three nodes. Do not start the CronJob.
 
 **Initial state**
 
-The runner creates one StatefulSet replica, a DaemonSet, a short-lived Job, a suspended CronJob and a PodDisruptionBudget.
+The lab creates one of each kind, and a disruption budget. The CronJob is switched off.
 
 **Expected results**
 
-- StatefulSet m10 has a Ready m10-0 Pod. DaemonSet m10-agent has a Ready agent on each eligible node.
-- Job m10-job completes and the suspended CronJob does not create a scheduled run.
+- The StatefulSet has a Pod called m10-0. The DaemonSet has one Pod on every node that it may use.
+- The Job is complete. The CronJob is suspended and starts nothing.
 
 ## Setup
 
-1. Create the workload controllers and wait for the StatefulSet and Job.
+1. Create them all and wait until they are ready.
 
    ```bash
    bash run.sh
@@ -33,7 +33,7 @@ The runner creates one StatefulSet replica, a DaemonSet, a short-lived Job, a su
 
 ## Diagnose
 
-1. Inspect the stable ordinal and the DaemonSet node placement, then read the Job result and scheduled workload state.
+1. Look at the name m10-0, at the nodes of the agents, at the log of the Job and at the CronJob.
 
    ```bash
    (
@@ -52,13 +52,13 @@ The runner creates one StatefulSet replica, a DaemonSet, a short-lived Job, a su
 <details>
 <summary>Reveal solution</summary>
 
-1. Read identity from the StatefulSet ordinal, coverage from the DaemonSet desired count, and success from the Job Complete condition. The suspended CronJob holds a schedule for future Jobs. A disruption budget governs voluntary disruptions to matching Pods.
+1. A StatefulSet gives each Pod a fixed name. A DaemonSet counts nodes, not copies. A Job is done when its Pod has finished. A CronJob makes a new Job at each planned time, if it is not suspended. The disruption budget says how many Pods must stay when somebody empties a node.
 
 </details>
 
 ## Verify
 
-1. Check the distinct controller signals.
+1. Check all four.
 
    ```bash
    (

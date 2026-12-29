@@ -2,18 +2,18 @@
 {
   "lessonId": "m08-l02",
   "title": "NetworkPolicy and isolation",
-  "description": "Restrict which clients can connect to an API and prove the policy using allowed and blocked requests.",
+  "description": "Decide which Pods may talk to which, and prove that the rule really works.",
   "level": "intermediate",
   "module": "m08",
   "order": 2,
-  "minutes": 18,
+  "minutes": 11,
   "prerequisites": [
     "m08-l01"
   ],
   "objectives": [
-    "Identify which Pods a NetworkPolicy isolates and in which directions.",
-    "Read namespace and Pod selectors within each peer entry.",
-    "Verify a working baseline and both outcomes after applying a rule."
+    "Block all traffic to an app and then allow only what is needed.",
+    "Read a policy and say who gets in and who does not.",
+    "Test a policy with one caller that is allowed and one that is not."
   ],
   "concepts": [
     {
@@ -48,79 +48,186 @@
     }
   ],
   "lab": "m08",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-policies-add-allowed-edges-to-an-isolated-direction" aria-hidden="true" />When a NetworkPolicy blocks a connection
+## <span id="mental-model-policies-add-allowed-edges-to-an-isolated-direction" aria-hidden="true" />An open house
 
-An API should accept requests from the shop frontend, but another application in the cluster can currently call it. A **NetworkPolicy** lets you describe allowed connections to or from selected Pods. A compatible network implementation has to enforce the policy. Creating the object alone does not prove traffic changed.
+In a fresh cluster, every Pod can call every other Pod. The blog can talk to the payment system. A test app can talk to the customer database.
 
-Policies select Pods in their own namespace. A Pod becomes isolated for **ingress** when an ingress policy selects it, and for **egress** when an egress policy selects it. A new connection between two Pods must satisfy the source’s egress rules if it is egress-isolated, and the destination’s ingress rules if it is ingress-isolated. Reply traffic for an allowed connection is implicitly allowed. Toggle each direction in the scene and check both ends before predicting the outcome.
+As long as everyone behaves, this is convenient. But if an attacker breaks into the blog, they can now try every door in the whole cluster, from the inside.
 
-Open **Inspect the policy decision** to compare three fresh probes from the lab’s original client. Follow the working baseline, the blocked request, and the narrow allowance that restores HTTP.
+A **NetworkPolicy** is how you close doors. It is a list of who may talk to a group of Pods.
+
+<RealLife title="the guest list">
+
+Normally anyone can walk into the back office of the Mango Tree. Then Maya puts a doorman there with a **list**. From that moment, only people on the list get in.
+
+She does not write a list of people who are *not* allowed. There is no such list. If you are not on it, you stay outside. And if there are two lists, being on one of them is enough.
+
+</RealLife>
+
+That story contains the three rules that you need:
+
+1. **No policy for a Pod: everything is allowed.**
+2. **As soon as one policy picks a Pod, only what is listed is allowed.** Everything else is blocked.
+3. **Policies only add.** There is no "deny" line. Several policies together allow everything that any of them allows.
+
+There are two directions. **Ingress** means traffic coming in, and **egress** means traffic going out. They are separate. A Pod with an ingress policy can still call anyone it likes.
 
 <Scene id="m08-l02-directions" />
 
-## <span id="walkthrough-select-a-server-then-select-its-clients" aria-hidden="true" />Allow the shop frontend to call the API
+Open **Inspect the policy decision** below the drawing if you want to see three real requests: one before the policy, one that is blocked, and one that is allowed again.
 
-The example selects Pods labeled `app: api` in the policy’s namespace. Its one peer entry lists both a `namespaceSelector` and a `podSelector`, so a client must satisfy both. It needs `role: frontend` and its namespace needs `team: shop`. The rule applies to TCP port 8080 on the backend. A separate Service might expose port 80 to the caller and forward it to 8080.
+## <span id="walkthrough-select-a-server-then-select-its-clients" aria-hidden="true" />Write one
+
+Every policy has the same two parts: *which Pods do I protect*, and *who may come in*.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: api-from-shop-frontend
+  name: api-from-frontend
 spec:
-  podSelector:
-    matchLabels: {app: api}
+  podSelector: # Protect these Pods.
+    matchLabels:
+      app: api
   policyTypes: [Ingress]
-  ingress:
+  ingress: # And let these in.
     - from:
-        - namespaceSelector:
-            matchLabels: {team: shop}
-          podSelector:
-            matchLabels: {role: frontend}
+        - podSelector:
+            matchLabels:
+              role: frontend
       ports:
         - protocol: TCP
-          port: 8080
+          port: 80 # The port of the Pod, not of the Service.
 ```
 
-Indentation matters. Putting the two selectors in separate list entries would allow either group. A Pod selector by itself refers to Pods in the policy’s namespace. NetworkPolicy permissions are additive across the policies that select a Pod in a direction. A second policy granting broader access can permit a connection excluded by the first policy’s peer list. Inspect the selector scene and predict which clients pass.
+As a sentence: "Pods with `app: api` accept connections on port 80, but only from Pods with `role: frontend` in the same namespace."
+
+What if the frontend lives in another namespace? Then you add a `namespaceSelector`. And here, one little dash changes everything:
+
+```yaml
+# One entry: Pods with role=frontend AND in a namespace of team shop.
+- from:
+    - namespaceSelector:
+        matchLabels: { team: shop }
+      podSelector:
+        matchLabels: { role: frontend }
+```
+
+```yaml
+# Two entries: anyone from team shop OR any frontend from here.
+- from:
+    - namespaceSelector:
+        matchLabels: { team: shop }
+    - podSelector:
+        matchLabels: { role: frontend }
+```
+
+The second one is much more open than it looks. Count the dashes. One dash is one entry on the guest list.
 
 <Scene id="m08-l02-selectors" />
 
-## <span id="practice-baseline-deny-then-allow" aria-hidden="true" />Test before and after the policy
+## <span id="practice-baseline-deny-then-allow" aria-hidden="true" />Try it
 
-Start with a successful request from each test client. Record its namespace labels, Pod labels, and the Service port. Apply the policy, then open a fresh connection from the permitted frontend and another from a client outside the allowed set. A successful baseline helps rule out a bad hostname or a missing endpoint. Enforcement can take time after the API accepts the policy.
+Always test three times: before the policy, with an allowed caller, and with a stranger. If you skip the first test, you do not know whether the policy blocked the call or it never worked.
+
+Save the first policy above as `api-policy.yaml`. Then:
 
 ```bash
-kubectl get networkpolicies
-kubectl get namespaces --show-labels
-kubectl get pods --show-labels -o wide
-# Establish a working baseline from the example client first.
-# This assumes a Service exposing port 80 and forwarding to backend 8080.
-kubectl exec client -- wget -T 3 -qO- http://api:80
-kubectl apply -f api-policy.yaml
-kubectl describe networkpolicy api-from-shop-frontend
-# Repeat from one permitted and one deliberately unpermitted client.
+kubectl create namespace doors
+kubectl create deployment api -n doors --image=nginx:1.27.5
+kubectl expose deployment api -n doors --port=80
+kubectl run frontend -n doors --image=busybox:1.36 --labels=role=frontend --command -- sleep 3600
+kubectl run stranger -n doors --image=busybox:1.36 --command -- sleep 3600
+kubectl rollout status deployment/api -n doors --timeout=120s
+kubectl wait --for=condition=Ready pod/frontend pod/stranger -n doors --timeout=120s
 ```
 
-Use the [networking lab](/labs/m08/) to inspect the environment. Follow the policy experiment only after confirming your cluster has a policy-capable network implementation. A basic kind setup may require an additional network setup for enforcement.
+Before the policy, both get in:
 
-## <span id="pitfalls-one-broad-allow-can-defeat-a-careful-default" aria-hidden="true" />Check for other rules and DNS failures
+```bash
+kubectl exec -n doors frontend -- wget -T 3 -qO- http://api | head -n 4
+kubectl exec -n doors stranger -- wget -T 3 -qO- http://api | head -n 4
+```
 
-A policy that isolates egress can block DNS, so separate name lookup from the application request. Existing connections and traffic involving nodes can have implementation-specific behavior or exceptions. Start fresh connections from known clients and make one change at a time. That gives you a reproducible result to explain.
+Now put the doorman there and ask again:
+
+```bash
+kubectl apply -n doors -f api-policy.yaml
+sleep 3
+kubectl exec -n doors frontend -- wget -T 3 -qO- http://api | head -n 4
+kubectl exec -n doors stranger -- wget -T 3 -qO- http://api
+```
+
+The frontend still gets the page. The stranger waits three seconds and gives up: `download timed out`. That is typical. A blocked call gets no "no". It gets silence.
+
+```bash
+kubectl delete namespace doors
+```
+
+If the stranger still gets in, your network plugin does not support policies. Kubernetes accepts the object anyway and says nothing. That is why you must test.
+
+## A good starting point
+
+Many teams begin with one policy per namespace that blocks everything coming in. After that, they open the doors they need, one by one.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {} # Empty means: every Pod in this namespace.
+  policyTypes: [Ingress] # And no ingress rules, so nobody is on the list.
+```
+
+## <span id="pitfalls-one-broad-allow-can-defeat-a-careful-default" aria-hidden="true" />Mistakes people make
+
+**Blocking outgoing traffic and forgetting DNS.** The Pod can no longer look up names, so *everything* seems broken. If you limit egress, allow port 53 to the cluster's DNS, for both UDP and TCP.
+
+**Using the port of the Service.** Policies look at the Pod. If the Service has port 80 and the app listens on 8080, write 8080.
+
+**Trying to write a "deny".** You cannot. Look for the policy that allows too much and make it smaller.
+
+**Checking only one end.** If the caller has an egress policy and the server has an ingress policy, both must allow the call.
+
+<KeyPoints>
+
+- Without a policy, everybody can talk to everybody.
+- Once a policy picks a Pod, only what is listed is allowed.
+- One dash is one entry. Selectors in the same entry must both match.
+- Test before, with a friend, and with a stranger.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, CKS">
+
+NetworkPolicy appears in all three. Start from an example in the documentation, change the selectors, and count the dashes. An empty `podSelector: {}` means all Pods. A missing `ingress` list means nobody.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A frontend Pod has the right role label, but is in a namespace with team: payments. Does the example allow it?</summary>
+<summary>Policy A allows only the frontend to call the API. Policy B, for the same Pods, allows the whole namespace. Can another Pod from the namespace call the API?</summary>
 
-The namespace does not match `team: shop`, so the peer entry does not allow that client. Inspect other policies that select the API as well, since permissions from an additional policy are added to this one.
+Yes. Policies add up, and being on one list is enough. To close the door, you have to change or remove policy B.
 
 </details>
+
+<details>
+
+<summary>After a new egress policy, an app says "could not resolve host". What did somebody forget?</summary>
+
+DNS. The app is no longer allowed to ask for the address that belongs to a name. Allow port 53 to the DNS Pods.
+
+</details>
+
+Practise in the [networking lab](/labs/m08/). Next, you open the front door on purpose: how do visitors from the internet get in?

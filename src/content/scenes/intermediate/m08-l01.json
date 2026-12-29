@@ -1,13 +1,13 @@
 [
   {
-    "title": "Build a cross-node Pod path",
+    "title": "From one Pod to a Pod on another node",
     "kind": "flow",
-    "description": "Follow sandbox network setup and a packet between Pods on different workers.",
-    "assumption": "CNI providers implement this contract differently; arrows do not prescribe an overlay or particular kernel hook.",
+    "description": "Follow a message between two Pods on different nodes.",
+    "assumption": "Network add-ons do this in different ways. The drawing shows what they all have to achieve.",
     "frames": [
       {
-        "title": "Prepare the network namespace",
-        "narration": "Before application traffic, the runtime arranges the Pod sandbox and asks the configured network integration to connect it.",
+        "title": "A new Pod needs a line",
+        "narration": "Before the app starts, the node asks the network add-on to connect the Pod.",
         "nodes": [
           {
             "id": "0",
@@ -19,28 +19,28 @@
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "Runtime invokes configured network integration",
+            "detail": "Asks the network add-on for help",
             "type": "node",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "CNI implementation",
-            "detail": "IP allocation, interfaces, routes",
+            "label": "Network add-on (CNI)",
+            "detail": "Gives addresses and builds roads",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
             "label": "Worker B",
-            "detail": "Underlay or overlay path",
+            "detail": "Reached over the node network",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Pod B",
-            "detail": "10.10.2.7 listens on 8080",
+            "detail": "10.10.2.7, listens on 8080",
             "type": "pod",
             "state": "idle"
           }
@@ -49,14 +49,14 @@
           {
             "from": "1",
             "to": "2",
-            "label": "network setup",
+            "label": "connect this Pod",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Assign a Pod address",
-        "narration": "The implementation configures an address and forwarding path. The CNI interface alone does not require a specific routing technology.",
+        "title": "The Pod gets its own address",
+        "narration": "The add-on gives the Pod an IP address and tells the nodes how to reach it.",
         "nodes": [
           {
             "id": "0",
@@ -68,28 +68,28 @@
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "Runtime invokes configured network integration",
+            "detail": "Asks the network add-on for help",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "CNI implementation",
-            "detail": "IP allocation, interfaces, routes",
+            "label": "Network add-on (CNI)",
+            "detail": "Gives addresses and builds roads",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
             "label": "Worker B",
-            "detail": "Underlay or overlay path",
+            "detail": "Reached over the node network",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Pod B",
-            "detail": "10.10.2.7 listens on 8080",
+            "detail": "10.10.2.7, listens on 8080",
             "type": "pod",
             "state": "idle"
           }
@@ -98,14 +98,14 @@
           {
             "from": "2",
             "to": "0",
-            "label": "address + interface",
+            "label": "address and network card",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Cross the worker boundary",
-        "narration": "A packet for Pod B follows the implementation path across workers; this could be native routing or an encapsulated overlay.",
+        "title": "Across to the other node",
+        "narration": "The message leaves Worker A and goes to Worker B. Some add-ons use normal routes. Others put the message into an envelope first.",
         "nodes": [
           {
             "id": "0",
@@ -117,28 +117,28 @@
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "Runtime invokes configured network integration",
+            "detail": "Asks the network add-on for help",
             "type": "node",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "CNI implementation",
-            "detail": "IP allocation, interfaces, routes",
+            "label": "Network add-on (CNI)",
+            "detail": "Gives addresses and builds roads",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Worker B",
-            "detail": "Underlay or overlay path",
+            "detail": "Reached over the node network",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
             "label": "Pod B",
-            "detail": "10.10.2.7 listens on 8080",
+            "detail": "10.10.2.7, listens on 8080",
             "type": "pod",
             "state": "idle"
           }
@@ -147,20 +147,20 @@
           {
             "from": "0",
             "to": "1",
-            "label": "packet",
+            "label": "message",
             "state": "active"
           },
           {
             "from": "1",
             "to": "3",
-            "label": "provider path",
+            "label": "between the nodes",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Reach the listening port",
-        "narration": "Worker B delivers traffic to Pod B if routing, policy and its application listener all permit the request.",
+        "title": "Delivered",
+        "narration": "Worker B hands the message to Pod B. The app must listen on this port, and no policy may block it.",
         "nodes": [
           {
             "id": "0",
@@ -172,28 +172,28 @@
           {
             "id": "1",
             "label": "Worker A",
-            "detail": "Runtime invokes configured network integration",
+            "detail": "Asks the network add-on for help",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "CNI implementation",
-            "detail": "IP allocation, interfaces, routes",
+            "label": "Network add-on (CNI)",
+            "detail": "Gives addresses and builds roads",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Worker B",
-            "detail": "Underlay or overlay path",
+            "detail": "Reached over the node network",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Pod B",
-            "detail": "10.10.2.7 listens on 8080",
+            "detail": "10.10.2.7, listens on 8080",
             "type": "pod",
             "state": "ready"
           }
@@ -202,7 +202,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "TCP 8080",
+            "label": "port 8080",
             "state": "active"
           }
         ]
@@ -211,12 +211,12 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Cross-node path broken",
-        "description": "The application listens, but the route between workers is missing or blocked.",
+        "label": "When the road between the nodes is closed",
+        "description": "Both Pods are fine, but the message does not arrive.",
         "frames": [
           {
-            "title": "Local listener is healthy",
-            "narration": "Pod B can answer on its own network interface, so the application is not the first failing boundary.",
+            "title": "Pod B works",
+            "narration": "From inside its own node, Pod B answers. So the app is not the problem.",
             "nodes": [
               {
                 "id": "0",
@@ -228,28 +228,28 @@
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "Runtime invokes configured network integration",
+                "detail": "Asks the network add-on for help",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "CNI implementation",
-                "detail": "IP allocation, interfaces, routes",
+                "label": "Network add-on (CNI)",
+                "detail": "Gives addresses and builds roads",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Worker B",
-                "detail": "Underlay or overlay path",
+                "detail": "Reached over the node network",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Pod B",
-                "detail": "10.10.2.7 listens on 8080",
+                "detail": "10.10.2.7, listens on 8080",
                 "type": "pod",
                 "state": "ready"
               }
@@ -257,8 +257,8 @@
             "edges": []
           },
           {
-            "title": "Cross-node packet stops",
-            "narration": "The worker-to-worker path fails before delivery to Pod B. Service DNS cannot repair this route.",
+            "title": "The message stops halfway",
+            "narration": "The nodes cannot reach each other. A Service or a DNS name cannot repair this.",
             "nodes": [
               {
                 "id": "0",
@@ -270,28 +270,28 @@
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "Runtime invokes configured network integration",
+                "detail": "Asks the network add-on for help",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "2",
-                "label": "CNI implementation",
-                "detail": "IP allocation, interfaces, routes",
+                "label": "Network add-on (CNI)",
+                "detail": "Gives addresses and builds roads",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Worker B",
-                "detail": "Underlay or overlay path",
+                "detail": "Reached over the node network",
                 "type": "node",
                 "state": "failed"
               },
               {
                 "id": "4",
                 "label": "Pod B",
-                "detail": "10.10.2.7 listens on 8080",
+                "detail": "10.10.2.7, listens on 8080",
                 "type": "pod",
                 "state": "idle"
               }
@@ -300,14 +300,14 @@
               {
                 "from": "1",
                 "to": "3",
-                "label": "route unavailable",
+                "label": "road is closed",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Compare source locations",
-            "narration": "Compare same-node and cross-node clients and inspect the provider implementation; a missing overlay port or route can explain the difference.",
+            "title": "Compare two callers",
+            "narration": "Call Pod B from a Pod on the same node and from a Pod on another node. If only the second one fails, look at the network add-on or the firewall between the nodes.",
             "nodes": [
               {
                 "id": "0",
@@ -319,28 +319,28 @@
               {
                 "id": "1",
                 "label": "Worker A",
-                "detail": "Runtime invokes configured network integration",
+                "detail": "Asks the network add-on for help",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "CNI implementation",
-                "detail": "IP allocation, interfaces, routes",
+                "label": "Network add-on (CNI)",
+                "detail": "Gives addresses and builds roads",
                 "type": "control",
                 "state": "active"
               },
               {
                 "id": "3",
                 "label": "Worker B",
-                "detail": "Underlay or overlay path",
+                "detail": "Reached over the node network",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Pod B",
-                "detail": "10.10.2.7 listens on 8080",
+                "detail": "10.10.2.7, listens on 8080",
                 "type": "pod",
                 "state": "idle"
               }
@@ -349,7 +349,7 @@
               {
                 "from": "3",
                 "to": "2",
-                "label": "inspect provider",
+                "label": "check the add-on",
                 "state": "active"
               }
             ],
@@ -361,54 +361,54 @@
     "id": "m08-l01-pod-path"
   },
   {
-    "title": "A virtual IP forwards only to usable backends",
+    "title": "One phone number, many phones",
     "kind": "flow",
-    "description": "Trace controller-produced EndpointSlices and Service data-plane programming through a readiness change.",
-    "assumption": "Ordinary selector Service without publishNotReadyAddresses; all-unready variant is non-terminating; existing connections are not modeled.",
+    "description": "See how a call to a Service reaches a Pod that is ready.",
+    "assumption": "A normal Service with a selector. Calls that are already open are not shown.",
     "frames": [
       {
-        "title": "Select matching Pods",
-        "narration": "The controller observes Pods matching app=api and publishes backend addresses and conditions in EndpointSlices.",
+        "title": "Who can take calls?",
+        "narration": "Kubernetes keeps a list of all Pods with the label app=api, and marks which ones are ready.",
         "nodes": [
           {
             "id": "0",
             "label": "Client",
-            "detail": "Connect to api:80",
+            "detail": "Calls api:80",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Service api",
-            "detail": "ClusterIP; targetPort 8080",
+            "detail": "One address that stays",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "EndpointSlice",
-            "detail": "Pod addresses + readiness",
+            "detail": "List of Pods and if they are ready",
             "type": "object",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Node data plane",
-            "detail": "kube-proxy or provider replacement",
+            "label": "Rules on the node",
+            "detail": "Written by kube-proxy or the network add-on",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Pod ready",
-            "detail": "app=api; port 8080",
+            "label": "Pod, ready",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Pod unready",
-            "detail": "app=api; readiness false",
+            "label": "Pod, not ready",
+            "detail": "app=api, check fails",
             "type": "pod",
             "state": "warning"
           }
@@ -417,60 +417,60 @@
           {
             "from": "4",
             "to": "2",
-            "label": "ready=true",
+            "label": "ready",
             "state": "active"
           },
           {
             "from": "5",
             "to": "2",
-            "label": "ready=false",
+            "label": "not ready",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Program the forwarding path",
-        "narration": "The node implementation watches Service and endpoint state. Kube-proxy can program kernel rules such as iptables or nftables; a provider replacement can program eBPF hooks and backend maps. Neither requires a central userspace Service relay for every packet.",
+        "title": "Every node learns the list",
+        "narration": "Each node turns the list into its own forwarding rules. There is no central switchboard that every call goes through.",
         "nodes": [
           {
             "id": "0",
             "label": "Client",
-            "detail": "Connect to api:80",
+            "detail": "Calls api:80",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Service api",
-            "detail": "ClusterIP; targetPort 8080",
+            "detail": "One address that stays",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "EndpointSlice",
-            "detail": "Pod addresses + readiness",
+            "detail": "List of Pods and if they are ready",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node data plane",
-            "detail": "kube-proxy or provider replacement",
+            "label": "Rules on the node",
+            "detail": "Written by kube-proxy or the network add-on",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Pod ready",
-            "detail": "app=api; port 8080",
+            "label": "Pod, ready",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Pod unready",
-            "detail": "app=api; readiness false",
+            "label": "Pod, not ready",
+            "detail": "app=api, check fails",
             "type": "pod",
             "state": "idle"
           }
@@ -479,60 +479,60 @@
           {
             "from": "1",
             "to": "3",
-            "label": "virtual IP + port",
+            "label": "the lasting address",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "usable endpoints",
+            "label": "Pods to choose from",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Client connects",
-        "narration": "DNS returned the ClusterIP. The packet meets the configured kernel forwarding path, whether rule-based or an eBPF provider path. API semantics are shared, while hook placement and address translation vary by implementation.",
+        "title": "The client calls",
+        "narration": "DNS gave the client the address of the Service. The node of the client catches the call.",
         "nodes": [
           {
             "id": "0",
             "label": "Client",
-            "detail": "Connect to api:80",
+            "detail": "Calls api:80",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
             "label": "Service api",
-            "detail": "ClusterIP; targetPort 8080",
+            "detail": "One address that stays",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "EndpointSlice",
-            "detail": "Pod addresses + readiness",
+            "detail": "List of Pods and if they are ready",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node data plane",
-            "detail": "kube-proxy or provider replacement",
+            "label": "Rules on the node",
+            "detail": "Written by kube-proxy or the network add-on",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Pod ready",
-            "detail": "app=api; port 8080",
+            "label": "Pod, ready",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Pod unready",
-            "detail": "app=api; readiness false",
+            "label": "Pod, not ready",
+            "detail": "app=api, check fails",
             "type": "pod",
             "state": "idle"
           }
@@ -541,54 +541,54 @@
           {
             "from": "0",
             "to": "3",
-            "label": "ClusterIP:80",
+            "label": "call the Service",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Choose a ready backend",
-        "narration": "The ordinary forwarding path selects a ready endpoint and sends the request to its target port; the unready backend is excluded from new normal traffic.",
+        "title": "A ready Pod answers",
+        "narration": "The rules pick one ready Pod and change the destination to its address. The other Pod gets no new calls.",
         "nodes": [
           {
             "id": "0",
             "label": "Client",
-            "detail": "Connect to api:80",
+            "detail": "Calls api:80",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Service api",
-            "detail": "ClusterIP; targetPort 8080",
+            "detail": "One address that stays",
             "type": "service",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "EndpointSlice",
-            "detail": "Pod addresses + readiness",
+            "detail": "List of Pods and if they are ready",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Node data plane",
-            "detail": "kube-proxy or provider replacement",
+            "label": "Rules on the node",
+            "detail": "Written by kube-proxy or the network add-on",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Pod ready",
-            "detail": "app=api; port 8080",
+            "label": "Pod, ready",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Pod unready",
-            "detail": "app=api; readiness false",
+            "label": "Pod, not ready",
+            "detail": "app=api, check fails",
             "type": "pod",
             "state": "warning"
           }
@@ -597,13 +597,13 @@
           {
             "from": "3",
             "to": "4",
-            "label": "PodIP:8080",
+            "label": "forward to port 8080",
             "state": "active"
           },
           {
             "from": "3",
             "to": "5",
-            "label": "not ready",
+            "label": "skipped",
             "state": "blocked"
           }
         ],
@@ -613,52 +613,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Readiness removes every backend",
-        "description": "All selected Pods become unready while DNS still resolves.",
+        "label": "When nobody is ready",
+        "description": "The number exists, but no phone is picked up.",
         "frames": [
           {
-            "title": "Names still resolve",
-            "narration": "The Service remains in the API and DNS still returns its ClusterIP.",
+            "title": "The name still works",
+            "narration": "The Service exists, and DNS still gives its address. That does not prove the app works.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client",
-                "detail": "Connect to api:80",
+                "detail": "Calls api:80",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Service api",
-                "detail": "ClusterIP; targetPort 8080",
+                "detail": "One address that stays",
                 "type": "service",
                 "state": "ready"
               },
               {
                 "id": "2",
                 "label": "EndpointSlice",
-                "detail": "Pod addresses + readiness",
+                "detail": "List of Pods and if they are ready",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Node data plane",
-                "detail": "kube-proxy or provider replacement",
+                "label": "Rules on the node",
+                "detail": "Written by kube-proxy or the network add-on",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Pod now unready",
-                "detail": "app=api; readiness false",
+                "label": "Pod, not ready",
+                "detail": "app=api, check fails",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Pod unready",
-                "detail": "app=api; readiness false",
+                "label": "Pod, not ready",
+                "detail": "app=api, check fails",
                 "type": "pod",
                 "state": "idle"
               }
@@ -667,54 +667,54 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "DNS result",
+                "label": "DNS still answers",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "No usable endpoint",
-            "narration": "EndpointSlice conditions show no ready backends. The data plane cannot deliver ordinary Service traffic to a healthy choice.",
+            "title": "Nobody to forward to",
+            "narration": "Every Pod fails its readiness check. The list has no ready Pod, so the call fails.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client",
-                "detail": "Connect to api:80",
+                "detail": "Calls api:80",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Service api",
-                "detail": "ClusterIP; targetPort 8080",
+                "detail": "One address that stays",
                 "type": "service",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "EndpointSlice",
-                "detail": "Pod addresses + readiness",
+                "detail": "List of Pods and if they are ready",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "Node data plane",
-                "detail": "kube-proxy or provider replacement",
+                "label": "Rules on the node",
+                "detail": "Written by kube-proxy or the network add-on",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Pod now unready",
-                "detail": "app=api; readiness false",
+                "label": "Pod, not ready",
+                "detail": "app=api, check fails",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Pod unready",
-                "detail": "app=api; readiness false",
+                "label": "Pod, not ready",
+                "detail": "app=api, check fails",
                 "type": "pod",
                 "state": "idle"
               }
@@ -723,54 +723,54 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "empty usable set",
+                "label": "the list has nobody ready",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Repair readiness or application",
-            "narration": "Inspect probe errors and the listening port. Rewriting DNS would change the wrong layer.",
+            "title": "Fix the Pods, not the name",
+            "narration": "Read why the readiness check fails. When a Pod is ready again, calls work again.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Client",
-                "detail": "Connect to api:80",
+                "detail": "Calls api:80",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Service api",
-                "detail": "ClusterIP; targetPort 8080",
+                "detail": "One address that stays",
                 "type": "service",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "EndpointSlice",
-                "detail": "Pod addresses + readiness",
+                "detail": "List of Pods and if they are ready",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "3",
-                "label": "Node data plane",
-                "detail": "kube-proxy or provider replacement",
+                "label": "Rules on the node",
+                "detail": "Written by kube-proxy or the network add-on",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Pod ready",
-                "detail": "app=api; port 8080",
+                "label": "Pod, ready",
+                "detail": "app=api, port 8080",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "5",
-                "label": "Pod unready",
-                "detail": "app=api; readiness false",
+                "label": "Pod, not ready",
+                "detail": "app=api, check fails",
                 "type": "pod",
                 "state": "idle"
               }
@@ -779,7 +779,7 @@
               {
                 "from": "4",
                 "to": "2",
-                "label": "readiness recovers",
+                "label": "ready again",
                 "state": "active"
               }
             ],

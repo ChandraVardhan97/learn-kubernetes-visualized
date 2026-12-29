@@ -1,0 +1,571 @@
+[
+  {
+    "id": "m27-l02-preempt",
+    "title": "Make way for the ambulance",
+    "kind": "scheduling",
+    "description": "See how an important Pod gets a place on a full cluster.",
+    "assumption": "The report belongs to a Deployment. All other rules are fine.",
+    "frames": [
+      {
+        "title": "Every seat is taken",
+        "narration": "The report uses almost the whole node.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Worker node",
+            "type": "node",
+            "state": "warning",
+            "detail": "Full"
+          },
+          {
+            "id": "r",
+            "label": "Report",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Priority 0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "n",
+            "label": "runs here",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The shop needs a place",
+        "narration": "The shop asks for more than what is free. Normally it would have to wait.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "active",
+            "detail": "Priority 1000"
+          },
+          {
+            "id": "c",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "Worker node",
+            "type": "node",
+            "state": "warning",
+            "detail": "Full"
+          },
+          {
+            "id": "r",
+            "label": "Report",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Priority 0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "c",
+            "label": "please place me",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "n",
+            "label": "no room",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Who is less important?",
+        "narration": "The scheduler sees that the shop would fit without the report. The report has a lower number, so it is asked to leave.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "active",
+            "detail": "Priority 1000"
+          },
+          {
+            "id": "c",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Report",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Priority 0"
+          },
+          {
+            "id": "n",
+            "label": "Worker node",
+            "type": "node",
+            "state": "active",
+            "detail": "Full"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "r",
+            "label": "please leave",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The shop runs",
+        "narration": "The report gets time to finish, then the shop starts. The new copy of the report waits until there is room.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Priority 1000"
+          },
+          {
+            "id": "n",
+            "label": "Worker node",
+            "type": "node",
+            "state": "ready",
+            "detail": "Room for the shop"
+          },
+          {
+            "id": "r",
+            "label": "Report, new copy",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Priority 0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "n",
+            "label": "runs here",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "n",
+            "label": "waits",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "First in line, but no pushing",
+        "description": "The class has preemptionPolicy: Never.",
+        "frames": [
+          {
+            "title": "An important Pod that is polite",
+            "narration": "It has a high number but may not push anybody out.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "active",
+                "detail": "Priority 1000"
+              },
+              {
+                "id": "c",
+                "label": "Scheduler",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "n",
+                "label": "Worker node",
+                "type": "node",
+                "state": "warning",
+                "detail": "Full"
+              },
+              {
+                "id": "r",
+                "label": "Report",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Priority 0"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "c",
+                "label": "place me next",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It waits",
+            "narration": "The report may finish. Nobody is sent away.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Priority 1000"
+              },
+              {
+                "id": "r",
+                "label": "Report",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Priority 0"
+              },
+              {
+                "id": "n",
+                "label": "Worker node",
+                "type": "node",
+                "state": "warning",
+                "detail": "Full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "n",
+                "label": "finishes",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Then it is the first one",
+            "narration": "As soon as there is room, this Pod is placed before the less important ones.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Priority 1000"
+              },
+              {
+                "id": "n",
+                "label": "Worker node",
+                "type": "node",
+                "state": "ready",
+                "detail": "Room for the shop"
+              },
+              {
+                "id": "r",
+                "label": "Report, new copy",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Priority 0"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "n",
+                "label": "first in line",
+                "state": "active"
+              },
+              {
+                "from": "r",
+                "to": "n",
+                "label": "after that",
+                "state": "idle"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m27-l02-spare",
+    "title": "A table with a \"reserved\" sign",
+    "kind": "scheduling",
+    "description": "Keep some room free, so that new copies start in seconds.",
+    "assumption": "A node autoscaler is installed. The placeholder has the lowest priority of all.",
+    "frames": [
+      {
+        "title": "Put up the sign",
+        "narration": "A placeholder Pod reserves room on the node. It does nothing else.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node 1",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Placeholder",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Does nothing, priority -10"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "n",
+            "label": "keeps a place free",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Important guests arrive",
+        "narration": "The shop needs one more copy right now, and the node is full.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node 1",
+            "type": "node",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Placeholder",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Does nothing, priority -10"
+          },
+          {
+            "id": "s",
+            "label": "Shop, one more copy",
+            "type": "pod",
+            "state": "active",
+            "detail": "Priority 1000"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "p",
+            "label": "please leave",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "They sit down at once",
+        "narration": "The placeholder has to go, and the shop starts in seconds. Nobody waits for a new machine.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node 1",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Shop, one more copy",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Priority 1000"
+          },
+          {
+            "id": "p",
+            "label": "Placeholder",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Does nothing, priority -10"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "n",
+            "label": "runs here",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Bring another table",
+        "narration": "The placeholder is waiting now. The autoscaler sees that and orders a new node. The placeholder moves there.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Node 1",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Shop, one more copy",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Priority 1000"
+          },
+          {
+            "id": "p",
+            "label": "Placeholder",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Does nothing, priority -10"
+          },
+          {
+            "id": "a",
+            "label": "Node autoscaler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Node 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "New"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "a",
+            "label": "needs a place",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "m",
+            "label": "order",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "m",
+            "label": "keeps a place free",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Without a placeholder",
+        "description": "You save money and lose time.",
+        "frames": [
+          {
+            "title": "The node is full",
+            "narration": "The shop needs one more copy.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Node 1",
+                "type": "node",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Shop, one more copy",
+                "type": "pod",
+                "state": "active",
+                "detail": "Priority 1000"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "n",
+                "label": "no room",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Order a machine",
+            "narration": "The autoscaler orders a node. This takes a minute or two.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shop, one more copy",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Priority 1000"
+              },
+              {
+                "id": "a",
+                "label": "Node autoscaler",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "Node 2",
+                "type": "node",
+                "state": "active",
+                "detail": "New"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "a",
+                "label": "needs a place",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "m",
+                "label": "starting",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Your visitors wait",
+            "narration": "Then the shop starts. If your visitors can wait for that, you need no placeholder.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shop, one more copy",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Priority 1000"
+              },
+              {
+                "id": "m",
+                "label": "Node 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "New"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "m",
+                "label": "runs here",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

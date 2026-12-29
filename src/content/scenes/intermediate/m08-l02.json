@@ -1,13 +1,13 @@
 [
   {
-    "title": "A connection crosses two independent policy gates",
+    "title": "Two doors, and both must be open",
     "kind": "policy",
-    "description": "Trace frontend-to-api traffic through egress and ingress isolation with additive allow rules.",
-    "assumption": "An enforcing implementation and ordinary cross-Pod TCP connection; reply traffic is implicit; self and own-node exceptions are outside this path.",
+    "description": "See why one connection can need permission on both sides.",
+    "assumption": "The network add-on enforces policies. Answers to an allowed call are always allowed.",
     "frames": [
       {
-        "title": "Isolate API ingress",
-        "narration": "An ingress policy selects the API. An empty allow set blocks new inbound connections in that direction.",
+        "title": "Lock the way in",
+        "narration": "A policy selects the API and allows nobody. All new connections to the API are now blocked.",
         "nodes": [
           {
             "id": "0",
@@ -18,29 +18,29 @@
           },
           {
             "id": "1",
-            "label": "Egress gate",
-            "detail": "Policies selecting frontend",
+            "label": "Way out",
+            "detail": "Policies for the frontend",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Ingress gate",
-            "detail": "Policies selecting api",
+            "label": "Way in",
+            "detail": "Policies for the API",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "3",
             "label": "API",
-            "detail": "app=api; TCP 8080",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Extra allow policy",
-            "detail": "Permissions are unioned",
+            "label": "One more policy",
+            "detail": "Policies add up",
             "type": "object",
             "state": "idle"
           }
@@ -49,15 +49,15 @@
           {
             "from": "2",
             "to": "3",
-            "label": "no ingress allow",
+            "label": "nobody may come in",
             "state": "blocked"
           }
         ],
         "code": "policyTypes: [Ingress]\ningress: []"
       },
       {
-        "title": "Add the required ingress edge",
-        "narration": "A second policy can allow frontend TCP 8080. It adds permission even while default-deny remains present.",
+        "title": "Give the frontend a key",
+        "narration": "A second policy allows the frontend on port 8080. The first policy stays. Permissions add up.",
         "nodes": [
           {
             "id": "0",
@@ -68,29 +68,29 @@
           },
           {
             "id": "1",
-            "label": "Egress gate",
-            "detail": "Policies selecting frontend",
+            "label": "Way out",
+            "detail": "Policies for the frontend",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Ingress gate",
-            "detail": "Policies selecting api",
+            "label": "Way in",
+            "detail": "Policies for the API",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "API",
-            "detail": "app=api; TCP 8080",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Extra allow policy",
-            "detail": "Permissions are unioned",
+            "label": "One more policy",
+            "detail": "Policies add up",
             "type": "object",
             "state": "active"
           }
@@ -99,20 +99,20 @@
           {
             "from": "4",
             "to": "2",
-            "label": "add allowed edge",
+            "label": "open the door for the frontend",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "TCP 8080",
+            "label": "port 8080",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check source egress too",
-        "narration": "If frontend egress is isolated without a matching allow, the connection still fails before reaching the permitted destination.",
+        "title": "Look at the other door",
+        "narration": "If a policy also locks the way out of the frontend, the call still fails. It never leaves.",
         "nodes": [
           {
             "id": "0",
@@ -123,29 +123,29 @@
           },
           {
             "id": "1",
-            "label": "Egress gate",
-            "detail": "Policies selecting frontend",
+            "label": "Way out",
+            "detail": "Policies for the frontend",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "2",
-            "label": "Ingress gate",
-            "detail": "Policies selecting api",
+            "label": "Way in",
+            "detail": "Policies for the API",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "API",
-            "detail": "app=api; TCP 8080",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Extra allow policy",
-            "detail": "Permissions are unioned",
+            "label": "One more policy",
+            "detail": "Policies add up",
             "type": "object",
             "state": "idle"
           }
@@ -154,14 +154,14 @@
           {
             "from": "0",
             "to": "1",
-            "label": "egress denied",
+            "label": "not allowed to leave",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Both directions permit",
-        "narration": "Once the relevant source egress and destination ingress allow this edge, the connection and its return traffic can pass.",
+        "title": "Both doors are open",
+        "narration": "The frontend may go out, and the API lets it in. The answer comes back without an extra rule.",
         "nodes": [
           {
             "id": "0",
@@ -172,29 +172,29 @@
           },
           {
             "id": "1",
-            "label": "Egress gate",
-            "detail": "Policies selecting frontend",
+            "label": "Way out",
+            "detail": "Policies for the frontend",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "2",
-            "label": "Ingress gate",
-            "detail": "Policies selecting api",
+            "label": "Way in",
+            "detail": "Policies for the API",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "API",
-            "detail": "app=api; TCP 8080",
+            "detail": "app=api, port 8080",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Extra allow policy",
-            "detail": "Permissions are unioned",
+            "label": "One more policy",
+            "detail": "Policies add up",
             "type": "object",
             "state": "idle"
           }
@@ -203,19 +203,19 @@
           {
             "from": "0",
             "to": "1",
-            "label": "allow",
+            "label": "allowed",
             "state": "active"
           },
           {
             "from": "1",
             "to": "2",
-            "label": "TCP 8080",
+            "label": "port 8080",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "allow",
+            "label": "allowed",
             "state": "active"
           }
         ]
@@ -224,12 +224,12 @@
     "variants": [
       {
         "id": "failure",
-        "label": "An unexpected allow-all exists",
-        "description": "An additional policy broadens API ingress because policies do not have deny precedence.",
+        "label": "Somebody left a door open",
+        "description": "A third policy allows everybody.",
         "frames": [
           {
-            "title": "Default deny is selected",
-            "narration": "The direction is isolated and appears restrictive when viewed alone.",
+            "title": "It looks locked",
+            "narration": "You see the \"allow nobody\" policy and think the API is safe.",
             "nodes": [
               {
                 "id": "0",
@@ -240,29 +240,29 @@
               },
               {
                 "id": "1",
-                "label": "Egress gate",
-                "detail": "Policies selecting frontend",
+                "label": "Way out",
+                "detail": "Policies for the frontend",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Ingress gate",
-                "detail": "Policies selecting api",
+                "label": "Way in",
+                "detail": "Policies for the API",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "3",
                 "label": "API",
-                "detail": "app=api; TCP 8080",
+                "detail": "app=api, port 8080",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Extra allow policy",
-                "detail": "Permissions are unioned",
+                "label": "One more policy",
+                "detail": "Policies add up",
                 "type": "object",
                 "state": "idle"
               }
@@ -270,8 +270,8 @@
             "edges": []
           },
           {
-            "title": "Broad policy adds all peers",
-            "narration": "Another selected policy permits all peers. The union now allows those peers despite the default-deny object.",
+            "title": "Another policy allows everybody",
+            "narration": "Policies add up. One policy that allows everybody wins over your locked door.",
             "nodes": [
               {
                 "id": "0",
@@ -282,29 +282,29 @@
               },
               {
                 "id": "1",
-                "label": "Egress gate",
-                "detail": "Policies selecting frontend",
+                "label": "Way out",
+                "detail": "Policies for the frontend",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Ingress gate",
-                "detail": "Policies selecting api",
+                "label": "Way in",
+                "detail": "Policies for the API",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "3",
                 "label": "API",
-                "detail": "app=api; TCP 8080",
+                "detail": "app=api, port 8080",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Extra allow policy",
-                "detail": "Permissions are unioned",
+                "label": "One more policy",
+                "detail": "Policies add up",
                 "type": "object",
                 "state": "warning"
               }
@@ -313,14 +313,14 @@
               {
                 "from": "4",
                 "to": "2",
-                "label": "union adds all",
+                "label": "lets everybody in",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Audit the full selected set",
-            "narration": "Inspect every selected policy rather than ordering objects by creation time; there is no last-rule-wins behavior.",
+            "title": "Read all policies for this Pod",
+            "narration": "List every policy that selects the API. The order and the age of the policies do not matter.",
             "nodes": [
               {
                 "id": "0",
@@ -331,29 +331,29 @@
               },
               {
                 "id": "1",
-                "label": "Egress gate",
-                "detail": "Policies selecting frontend",
+                "label": "Way out",
+                "detail": "Policies for the frontend",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Ingress gate",
-                "detail": "Policies selecting api",
+                "label": "Way in",
+                "detail": "Policies for the API",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "API",
-                "detail": "app=api; TCP 8080",
+                "detail": "app=api, port 8080",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Extra allow policy",
-                "detail": "Permissions are unioned",
+                "label": "One more policy",
+                "detail": "Policies add up",
                 "type": "object",
                 "state": "idle"
               }
@@ -362,7 +362,7 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "broad access",
+                "label": "open to everybody",
                 "state": "active"
               }
             ],
@@ -374,47 +374,47 @@
     "id": "m08-l02-directions"
   },
   {
-    "title": "One peer means AND; separate peers mean OR",
+    "title": "One dash changes who gets in",
     "kind": "policy",
-    "description": "Compare namespace and Pod selector combinations and validate enforcement with positive and negative probes.",
-    "assumption": "Labels shown on the two source Pods and their namespaces are the only peer attributes used.",
+    "description": "See the difference between \"and\" and \"or\" in a policy.",
+    "assumption": "Only the labels in the drawing are used.",
     "frames": [
       {
-        "title": "Select the destination",
-        "narration": "Top-level podSelector selects the API Pods in the policy namespace; it does not select the clients.",
+        "title": "Whom does the policy protect?",
+        "narration": "The podSelector at the top picks the Pods that are protected. It does not pick the callers.",
         "nodes": [
           {
             "id": "0",
             "label": "Shop frontend",
-            "detail": "namespace team=shop; role=frontend",
+            "detail": "team=shop, role=frontend",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Other frontend",
-            "detail": "namespace team=other; role=frontend",
+            "detail": "team=other, role=frontend",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Shop batch",
-            "detail": "namespace team=shop; role=batch",
+            "label": "Shop batch job",
+            "detail": "team=shop, role=batch",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API policy",
-            "detail": "Namespace AND Pod selector",
+            "label": "Policy",
+            "detail": "Team AND role must fit",
             "type": "object",
             "state": "active"
           },
           {
             "id": "4",
             "label": "API Pod",
-            "detail": "TCP 8080",
+            "detail": "Port 8080",
             "type": "pod",
             "state": "active"
           }
@@ -423,47 +423,47 @@
           {
             "from": "3",
             "to": "4",
-            "label": "app=api",
+            "label": "protects app=api",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Combine inside one peer",
-        "narration": "Both namespace team=shop and Pod role=frontend must match, allowing only the shop frontend among these sources.",
+        "title": "One entry: both must fit",
+        "narration": "The team and the role are in the same list entry. Only the frontend of the shop fits both.",
         "nodes": [
           {
             "id": "0",
             "label": "Shop frontend",
-            "detail": "namespace team=shop; role=frontend",
+            "detail": "team=shop, role=frontend",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "Other frontend",
-            "detail": "namespace team=other; role=frontend",
+            "detail": "team=other, role=frontend",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "2",
-            "label": "Shop batch",
-            "detail": "namespace team=shop; role=batch",
+            "label": "Shop batch job",
+            "detail": "team=shop, role=batch",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "3",
-            "label": "API policy",
-            "detail": "Namespace AND Pod selector",
+            "label": "Policy",
+            "detail": "Team AND role must fit",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "API Pod",
-            "detail": "TCP 8080",
+            "detail": "Port 8080",
             "type": "pod",
             "state": "idle"
           }
@@ -472,59 +472,59 @@
           {
             "from": "0",
             "to": "3",
-            "label": "both match",
+            "label": "both fit",
             "state": "active"
           },
           {
             "from": "1",
             "to": "3",
-            "label": "namespace mismatch",
+            "label": "wrong team",
             "state": "blocked"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "Pod label mismatch",
+            "label": "wrong role",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Separate peers broaden access",
-        "narration": "If namespaceSelector and podSelector become separate list entries, either peer can match. Shop batch would then match the namespace peer.",
+        "title": "Two entries: one is enough",
+        "narration": "With one extra dash they become two entries. Now everything from team shop gets in, also the batch job.",
         "nodes": [
           {
             "id": "0",
             "label": "Shop frontend",
-            "detail": "namespace team=shop; role=frontend",
+            "detail": "team=shop, role=frontend",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Other frontend",
-            "detail": "namespace team=other; role=frontend",
+            "detail": "team=other, role=frontend",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Shop batch",
-            "detail": "namespace team=shop; role=batch",
+            "label": "Shop batch job",
+            "detail": "team=shop, role=batch",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "3",
-            "label": "API policy",
-            "detail": "Namespace AND Pod selector",
+            "label": "Policy",
+            "detail": "Team AND role must fit",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "4",
             "label": "API Pod",
-            "detail": "TCP 8080",
+            "detail": "Port 8080",
             "type": "pod",
             "state": "idle"
           }
@@ -533,47 +533,47 @@
           {
             "from": "2",
             "to": "3",
-            "label": "namespace peer alone",
+            "label": "team fits, and that is enough",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Prove real enforcement",
-        "narration": "Run baseline, denied and allowed requests on the actual cluster. Persisted policy YAML alone proves no data-plane behavior.",
+        "title": "Test it with real calls",
+        "narration": "Call the API from a Pod that should get in and from one that should not. The file alone proves nothing.",
         "nodes": [
           {
             "id": "0",
             "label": "Shop frontend",
-            "detail": "namespace team=shop; role=frontend",
+            "detail": "team=shop, role=frontend",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "Other frontend",
-            "detail": "namespace team=other; role=frontend",
+            "detail": "team=other, role=frontend",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "2",
-            "label": "Shop batch",
-            "detail": "namespace team=shop; role=batch",
+            "label": "Shop batch job",
+            "detail": "team=shop, role=batch",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API policy",
-            "detail": "Namespace AND Pod selector",
+            "label": "Policy",
+            "detail": "Team AND role must fit",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "API Pod",
-            "detail": "TCP 8080",
+            "detail": "Port 8080",
             "type": "pod",
             "state": "ready"
           }
@@ -582,13 +582,13 @@
           {
             "from": "0",
             "to": "4",
-            "label": "positive probe",
+            "label": "gets in",
             "state": "active"
           },
           {
             "from": "1",
             "to": "4",
-            "label": "negative probe",
+            "label": "stays out",
             "state": "blocked"
           }
         ]
@@ -597,45 +597,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Policy API exists without enforcement",
-        "description": "A provider accepts policy objects but is not enforcing the tested direction.",
+        "label": "When nobody enforces the policy",
+        "description": "The cluster has a network add-on that ignores policies.",
         "frames": [
           {
-            "title": "Policy creation succeeds",
-            "narration": "The API stores a valid NetworkPolicy regardless of whether the data plane implements it.",
+            "title": "The policy is saved",
+            "narration": "Kubernetes saves the policy without an error, even if no program enforces it.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Shop frontend",
-                "detail": "namespace team=shop; role=frontend",
+                "detail": "team=shop, role=frontend",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Other frontend",
-                "detail": "namespace team=other; role=frontend",
+                "detail": "team=other, role=frontend",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Shop batch",
-                "detail": "namespace team=shop; role=batch",
+                "label": "Shop batch job",
+                "detail": "team=shop, role=batch",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API policy",
-                "detail": "Namespace AND Pod selector",
+                "label": "Policy",
+                "detail": "Team AND role must fit",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "4",
                 "label": "API Pod",
-                "detail": "TCP 8080",
+                "detail": "Port 8080",
                 "type": "pod",
                 "state": "idle"
               }
@@ -644,41 +644,41 @@
             "code": "kubectl get networkpolicy"
           },
           {
-            "title": "Negative probe still connects",
-            "narration": "A deliberately unallowed client can connect after isolation, so the expected boundary has not been established.",
+            "title": "The wrong caller still gets in",
+            "narration": "A Pod that should be blocked still gets an answer.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Shop frontend",
-                "detail": "namespace team=shop; role=frontend",
+                "detail": "team=shop, role=frontend",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Other frontend",
-                "detail": "namespace team=other; role=frontend",
+                "detail": "team=other, role=frontend",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "2",
-                "label": "Shop batch",
-                "detail": "namespace team=shop; role=batch",
+                "label": "Shop batch job",
+                "detail": "team=shop, role=batch",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API policy",
-                "detail": "Namespace AND Pod selector",
+                "label": "Policy",
+                "detail": "Team AND role must fit",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "API Pod",
-                "detail": "TCP 8080",
+                "detail": "Port 8080",
                 "type": "pod",
                 "state": "warning"
               }
@@ -687,47 +687,47 @@
               {
                 "from": "1",
                 "to": "4",
-                "label": "unexpected success",
+                "label": "gets in by surprise",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Inspect chosen implementation",
-            "narration": "Check provider capability and configuration, then repeat deny/allow tests in a documented disposable setup.",
+            "title": "Check the network add-on",
+            "narration": "Find out if your add-on supports NetworkPolicy. Then test again.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Shop frontend",
-                "detail": "namespace team=shop; role=frontend",
+                "detail": "team=shop, role=frontend",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Other frontend",
-                "detail": "namespace team=other; role=frontend",
+                "detail": "team=other, role=frontend",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Shop batch",
-                "detail": "namespace team=shop; role=batch",
+                "label": "Shop batch job",
+                "detail": "team=shop, role=batch",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API policy",
-                "detail": "Namespace AND Pod selector",
+                "label": "Policy",
+                "detail": "Team AND role must fit",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "4",
                 "label": "API Pod",
-                "detail": "TCP 8080",
+                "detail": "Port 8080",
                 "type": "pod",
                 "state": "idle"
               }
@@ -736,7 +736,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "verify provider",
+                "label": "does the add-on enforce it?",
                 "state": "blocked"
               }
             ]

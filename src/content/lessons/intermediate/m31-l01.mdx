@@ -1,0 +1,214 @@
+---
+{
+  "lessonId": "m31-l01",
+  "title": "The world around Kubernetes",
+  "description": "Who makes Kubernetes, who decides, and what the hundreds of other projects around it are for.",
+  "level": "intermediate",
+  "module": "m31",
+  "order": 1,
+  "minutes": 9,
+  "prerequisites": [
+    "m13-l03"
+  ],
+  "objectives": [
+    "Explain what the CNCF is and how a project grows up there.",
+    "Name a well-known project for each important job.",
+    "Explain how a change gets into Kubernetes, and how you can take part."
+  ],
+  "concepts": [
+    {
+      "id": "m31-l01-cncf",
+      "title": "The CNCF and project maturity",
+      "scene": "m31-l01-maturity"
+    },
+    {
+      "id": "m31-l01-landscape",
+      "title": "The cloud native landscape",
+      "scene": "m31-l01-map"
+    },
+    {
+      "id": "m31-l01-standards",
+      "title": "Open standards OCI, CRI, CNI and CSI",
+      "scene": "m31-l01-map"
+    },
+    {
+      "id": "m31-l01-community",
+      "title": "How the Kubernetes community works",
+      "scene": "m31-l01-maturity"
+    }
+  ],
+  "sources": [
+    {
+      "title": "CNCF projects",
+      "url": "https://www.cncf.io/projects/"
+    },
+    {
+      "title": "Project lifecycle and process",
+      "url": "https://contribute.cncf.io/projects/lifecycle/"
+    },
+    {
+      "title": "CNCF Cloud Native Definition",
+      "url": "https://github.com/cncf/toc/blob/main/DEFINITION.md"
+    },
+    {
+      "title": "Kubernetes community",
+      "url": "https://github.com/kubernetes/community"
+    },
+    {
+      "title": "Kubernetes release cycle",
+      "url": "https://kubernetes.io/releases/release/"
+    },
+    {
+      "title": "Open Container Initiative",
+      "url": "https://opencontainers.org/"
+    }
+  ],
+  "lab": "m31",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## You are not learning one tool
+
+If you have come this far, you have already met Helm, Prometheus, containerd, CoreDNS, etcd and OpenTelemetry. None of them is Kubernetes. They are neighbours.
+
+At first, this world looks like a wall of logos. This lesson gives you a map, so that you know who belongs where. It is also a part of the KCNA exam that many people underestimate.
+
+<RealLife title="the market square">
+
+The Mango Tree does not stand alone. There is the baker, the butcher, the wine shop and the laundry. Maya does not need to know all of them. But she knows: "If I need bread, there are three bakers, and this one has been good for years."
+
+And the square has a **market association**. It does not bake bread. It makes sure that the square is clean, that the rules are the same for everyone, and that nobody buys up the whole market.
+
+</RealLife>
+
+## The market association: CNCF
+
+Google started Kubernetes in 2014. In 2015, it was given away, to a new organisation called the **Cloud Native Computing Foundation**, or CNCF. It is part of the Linux Foundation.
+
+Why is that important? Because Kubernetes belongs to no company. Google, Amazon, Microsoft and Red Hat all work on it, and none of them can close it down or turn it into something that you have to buy.
+
+A committee of engineers, the **TOC**, decides which projects are accepted. Each project then has a level:
+
+| Level | In plain words | Examples |
+|---|---|---|
+| **Sandbox** | An idea worth trying. It may still fail | many small ones |
+| **Incubating** | Real companies use it, and it is growing | check the CNCF site for today's list |
+| **Graduated** | Grown up: widely used, checked for security, well organised | Kubernetes, Prometheus, Helm, etcd, containerd, CoreDNS |
+
+The level tells you how much risk you take. For something important, choose graduated or incubating projects. The full list is on [cncf.io/projects](https://www.cncf.io/projects/), and it changes all the time.
+
+<Scene id="m31-l01-maturity" />
+
+## The map
+
+You do not need all the names. It is enough to know the *jobs* and one or two names for each:
+
+| Job | Well-known projects |
+|---|---|
+| Run containers on a node | containerd, CRI-O |
+| Connect Pods | Cilium, Calico, Flannel |
+| Find names | CoreDNS |
+| Watch and measure | Prometheus, OpenTelemetry, Jaeger, Fluentd |
+| Pack and install apps | Helm |
+| Bring changes from Git to the cluster | Argo CD, Flux |
+| Rules and security | OPA, Kyverno, Falco, cert-manager |
+| Storage | Rook, Longhorn |
+| Traffic between services | Istio, Linkerd, Envoy |
+| Scale by events | KEDA |
+| Store images | Harbor |
+
+Not all of them belong to the CNCF. Calico and Grafana, for example, come from companies.
+
+<Scene id="m31-l01-map" />
+
+## Why do they fit together?
+
+Because there are agreed standards. You have met them one by one. Here they are together:
+
+- **OCI:** what an image looks like, and how it is run. So an image built with Docker runs with containerd.
+- **CRI:** how the kubelet talks to the container runtime.
+- **CNI:** how a network plugin is called.
+- **CSI:** how a storage driver is called.
+
+<RealLife title="the socket in the wall">
+
+You can buy a lamp from any company, because all of them have agreed on one plug. Nobody asks whether your lamp "supports" your power station.
+
+</RealLife>
+
+You can see these plugs in your own cluster. The first command shows the container runtime, the second the network plugin and CoreDNS, and the third the storage driver:
+
+```bash
+kubectl get nodes -o custom-columns='NODE:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion'
+kubectl get daemonsets,deployments -n kube-system
+kubectl get storageclass
+```
+
+Without standards, there would be one big system from one company. With them, you can exchange each part.
+
+## How does Kubernetes change?
+
+Three times a year, a new version comes out. Each version gets repairs for about a year. That is why clusters have to be updated regularly.
+
+The work is divided among groups, the **SIGs** (special interest groups). SIG Network looks after networking, SIG Storage after storage, and so on. Whoever wants a bigger change first writes a **KEP**, a proposal that everyone can read and discuss.
+
+A new feature grows up in three steps:
+
+- **Alpha:** off by default. It may disappear again.
+- **Beta:** well tested. The details may still change.
+- **Stable**, or GA: here to stay.
+
+## You can take part
+
+These people are not a secret circle. Everything is public: the code, the meetings, the discussions in Slack. You do not have to be a programmer. The documentation needs people who notice that something is hard to understand. After this course, that is you.
+
+There are different roles. **Contributors** help now and then. **Reviewers** check the work of others. **Approvers** and **maintainers** decide what goes in. Everybody begins at the first step. And there is a **code of conduct** that everyone agrees to: be kind, and stick to the matter.
+
+If you like meeting people, look for a local meetup, or for **KubeCon**, the big conference.
+
+## Mistakes people make
+
+**Collecting tools.** Each one has to be learned, updated and secured. Take one when you have a problem that it solves, not because it has a nice logo.
+
+**Taking a sandbox project for something important.** It may be gone next year.
+
+**Thinking that "open source" means "free of work".** You pay no licence, but somebody has to look after it.
+
+<KeyPoints>
+
+- The CNCF looks after Kubernetes and many neighbours. No company owns it.
+- Sandbox, incubating, graduated: from an idea to grown up.
+- OCI, CRI, CNI and CSI are the plugs that make the parts fit.
+- Kubernetes is developed in public, and you can take part.
+
+</KeyPoints>
+
+<ExamTip for="KCNA">
+
+Expect questions like "Which project collects metrics?" or "Which level comes after sandbox?" Learn one name for each job, and what the four abbreviations stand for.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Your company wants to use a sandbox project for its payment system. What do you say?</summary>
+
+That it is a risk. Sandbox means early: it may change a lot or stop. Look for a graduated or incubating project that does the same job.
+
+</details>
+
+<details>
+
+<summary>Why can you replace Flannel with Cilium without changing your apps?</summary>
+
+Both follow CNI, the standard for network plugins. Your apps only see that Pods can reach each other.
+
+</details>
+
+Open the [CNCF landscape](https://landscape.cncf.io/) and find three names that you know. The [speed and exam lab](/labs/m31/) waits at the end of this module. Next: the ideas behind all of this.

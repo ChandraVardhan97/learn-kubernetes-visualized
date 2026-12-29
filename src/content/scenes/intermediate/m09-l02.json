@@ -1,53 +1,53 @@
 [
   {
-    "title": "Wait for placement before choosing a storage zone",
+    "title": "First the kitchen, then the shelf",
     "kind": "storage",
-    "description": "Follow a delayed-binding PVC through scheduler topology selection and dynamic provisioning.",
-    "assumption": "A topology-aware provisioner supports WaitForFirstConsumer; no spec.nodeName bypass.",
+    "description": "See why a claim waits until Kubernetes knows where the Pod will run.",
+    "assumption": "The storage knows about zones and waits for the first Pod.",
     "frames": [
       {
-        "title": "Select a storage offering",
-        "narration": "The PVC names a real StorageClass whose provisioner and parameters define the storage mechanism.",
+        "title": "Order from the menu",
+        "narration": "The claim names a StorageClass. The class is like a menu entry: it says what kind of disk you get.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC report-data",
-            "detail": "Requests 2Gi; class selected",
+            "detail": "Wants 2 GiB",
             "type": "object",
             "state": "active"
           },
           {
             "id": "1",
             "label": "StorageClass",
-            "detail": "WaitForFirstConsumer",
+            "detail": "Waits for the first Pod",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Consumer Pod",
-            "detail": "Requires zone west",
+            "label": "Pod",
+            "detail": "Must run in zone west",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "Chooses compatible topology",
+            "detail": "Picks a node and a zone",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Provisioner",
-            "detail": "Creates west volume and PV",
+            "detail": "Makes a disk in zone west",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "PV west",
-            "detail": "Bound to claim",
+            "label": "Volume",
+            "detail": "In zone west",
             "type": "storage",
             "state": "idle"
           }
@@ -56,54 +56,54 @@
           {
             "from": "0",
             "to": "1",
-            "label": "class reference",
+            "label": "which kind?",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Wait for a consumer",
-        "narration": "The class delays binding so the workload zone can influence storage allocation. Pending is expected at this step.",
+        "title": "Wait on purpose",
+        "narration": "The class waits until a Pod wants to use the claim. Pending is normal here.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC report-data",
-            "detail": "Requests 2Gi; class selected",
+            "detail": "Wants 2 GiB",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "1",
             "label": "StorageClass",
-            "detail": "WaitForFirstConsumer",
+            "detail": "Waits for the first Pod",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Consumer Pod",
-            "detail": "Requires zone west",
+            "label": "Pod",
+            "detail": "Must run in zone west",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "Chooses compatible topology",
+            "detail": "Picks a node and a zone",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Provisioner",
-            "detail": "Creates west volume and PV",
+            "detail": "Makes a disk in zone west",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "PV west",
-            "detail": "Bound to claim",
+            "label": "Volume",
+            "detail": "In zone west",
             "type": "storage",
             "state": "idle"
           }
@@ -112,54 +112,54 @@
           {
             "from": "1",
             "to": "4",
-            "label": "defer allocation",
+            "label": "wait",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Coordinate placement",
-        "narration": "The consumer requires west, so scheduler and volume binding coordination select a compatible node and storage topology.",
+        "title": "The Pod says where",
+        "narration": "The Pod must run in zone west. Now the scheduler can pick a node, and the disk will be made in the same zone.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC report-data",
-            "detail": "Requests 2Gi; class selected",
+            "detail": "Wants 2 GiB",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "StorageClass",
-            "detail": "WaitForFirstConsumer",
+            "detail": "Waits for the first Pod",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Consumer Pod",
-            "detail": "Requires zone west",
+            "label": "Pod",
+            "detail": "Must run in zone west",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "Chooses compatible topology",
+            "detail": "Picks a node and a zone",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
             "label": "Provisioner",
-            "detail": "Creates west volume and PV",
+            "detail": "Makes a disk in zone west",
             "type": "control",
             "state": "active"
           },
           {
             "id": "5",
-            "label": "PV west",
-            "detail": "Bound to claim",
+            "label": "Volume",
+            "detail": "In zone west",
             "type": "storage",
             "state": "idle"
           }
@@ -174,54 +174,54 @@
           {
             "from": "3",
             "to": "4",
-            "label": "selected topology",
+            "label": "make it there",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Provision and bind",
-        "narration": "The provisioner creates compatible storage and its PV, which binds to the PVC before mounting can finish.",
+        "title": "Made to fit",
+        "narration": "The disk is made in zone west and belongs to the claim. The Pod can start.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC report-data",
-            "detail": "Requests 2Gi; class selected",
+            "detail": "Wants 2 GiB",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "StorageClass",
-            "detail": "WaitForFirstConsumer",
+            "detail": "Waits for the first Pod",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Consumer Pod",
-            "detail": "Requires zone west",
+            "label": "Pod",
+            "detail": "Must run in zone west",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "Chooses compatible topology",
+            "detail": "Picks a node and a zone",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Provisioner",
-            "detail": "Creates west volume and PV",
+            "detail": "Makes a disk in zone west",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "PV west",
-            "detail": "Bound to claim",
+            "label": "Volume",
+            "detail": "In zone west",
             "type": "storage",
             "state": "ready"
           }
@@ -230,13 +230,13 @@
           {
             "from": "4",
             "to": "5",
-            "label": "create PV",
+            "label": "new disk",
             "state": "active"
           },
           {
             "from": "5",
             "to": "0",
-            "label": "bind",
+            "label": "belongs to",
             "state": "active"
           }
         ]
@@ -245,52 +245,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Immediate binding picks the wrong zone",
-        "description": "Storage exists in east before a west-only consumer appears.",
+        "label": "When the disk was made too early",
+        "description": "The class did not wait and guessed the wrong zone.",
         "frames": [
           {
-            "title": "Early allocation",
-            "narration": "Immediate provisioning creates an east volume without the future consumer constraints.",
+            "title": "A disk in the wrong place",
+            "narration": "The disk was made in zone east, before anybody knew where the Pod must run.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC report-data",
-                "detail": "Requests 2Gi; class selected",
+                "detail": "Wants 2 GiB",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "StorageClass",
-                "detail": "Immediate binding",
+                "detail": "Does not wait",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Consumer Pod",
-                "detail": "Requires zone west",
+                "label": "Pod",
+                "detail": "Must run in zone west",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "Chooses compatible topology",
+                "detail": "Picks a node and a zone",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Provisioner",
-                "detail": "Created east volume and PV",
+                "detail": "Made a disk in zone east",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "PV east",
-                "detail": "Bound to claim; usable in east only",
+                "label": "Volume",
+                "detail": "In zone east only",
                 "type": "storage",
                 "state": "ready"
               }
@@ -299,54 +299,54 @@
               {
                 "from": "4",
                 "to": "5",
-                "label": "east volume",
+                "label": "disk in east",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Workload cannot use it",
-            "narration": "The west-only Pod has no node compatible with both its affinity and the bound volume topology.",
+            "title": "Pod and disk cannot meet",
+            "narration": "The Pod must be in west. The disk can only be used in east. The Pod stays Pending.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC report-data",
-                "detail": "Requests 2Gi; class selected",
+                "detail": "Wants 2 GiB",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "StorageClass",
-                "detail": "Immediate binding",
+                "detail": "Does not wait",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Consumer Pod",
-                "detail": "Requires zone west",
+                "label": "Pod",
+                "detail": "Must run in zone west",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "Chooses compatible topology",
+                "detail": "Picks a node and a zone",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "4",
                 "label": "Provisioner",
-                "detail": "Created east volume and PV",
+                "detail": "Made a disk in zone east",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "PV east",
-                "detail": "Bound to claim; usable in east only",
+                "label": "Volume",
+                "detail": "In zone east only",
                 "type": "storage",
                 "state": "idle"
               }
@@ -355,60 +355,60 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "west only",
+                "label": "only west",
                 "state": "active"
               },
               {
                 "from": "5",
                 "to": "3",
-                "label": "east only",
+                "label": "only east",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Repair without discarding data",
-            "narration": "Review class binding mode for future claims; migrate existing data deliberately rather than deleting the bound volume impulsively.",
+            "title": "Fix it without losing data",
+            "narration": "Use a class that waits for new claims. Copy the data over. Do not just delete the claim.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC report-data",
-                "detail": "Requests 2Gi; class selected",
+                "detail": "Wants 2 GiB",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "StorageClass",
-                "detail": "Immediate binding",
+                "detail": "Does not wait",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "2",
-                "label": "Consumer Pod",
-                "detail": "Requires zone west",
+                "label": "Pod",
+                "detail": "Must run in zone west",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "Chooses compatible topology",
+                "detail": "Picks a node and a zone",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Provisioner",
-                "detail": "Created east volume and PV",
+                "detail": "Made a disk in zone east",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "PV east",
-                "detail": "Bound to claim; usable in east only",
+                "label": "Volume",
+                "detail": "In zone east only",
                 "type": "storage",
                 "state": "idle"
               }
@@ -417,7 +417,7 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "review offering",
+                "label": "check the class",
                 "state": "active"
               }
             ],
@@ -429,47 +429,47 @@
     "id": "m09-l02-binding"
   },
   {
-    "title": "Bound, attached and mounted are separate checkpoints",
+    "title": "Bought, delivered, plugged in",
     "kind": "storage",
-    "description": "Trace CSI controller and node responsibilities and explain driver-dependent expansion.",
-    "assumption": "A CSI driver supporting controller attachment and node staging; drivers without those capabilities skip the corresponding checkpoints.",
+    "description": "A disk has to pass three steps before the app can use it.",
+    "assumption": "This storage uses all three steps. Some kinds skip the second one.",
     "frames": [
       {
-        "title": "Bind the resource",
-        "narration": "The claim binds to a PV naming the CSI driver and provider volume identity. Binding does not mount the filesystem.",
+        "title": "Bought",
+        "narration": "The claim is Bound. You own a disk, but the app cannot see it yet.",
         "nodes": [
           {
             "id": "0",
-            "label": "PVC + PV",
-            "detail": "Bound storage identity",
+            "label": "Claim and volume",
+            "detail": "Belong together",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "1",
-            "label": "CSI controller",
-            "detail": "Provision / attach operations",
+            "label": "Storage controller",
+            "detail": "Talks to the storage system",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Storage backend",
-            "detail": "Disk or filesystem service",
+            "label": "Storage system",
+            "detail": "Where the real disk is",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "CSI node plugin",
-            "detail": "Stage / publish on worker",
+            "label": "Storage helper on the node",
+            "detail": "Connects the folder",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "/data mount visible",
+            "label": "App",
+            "detail": "Sees /data",
             "type": "pod",
             "state": "idle"
           }
@@ -478,47 +478,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "volume identity",
+            "label": "this disk",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Prepare controller-side access",
-        "narration": "For an attachment-based driver, controller operations authorize or attach the backend volume to the selected worker.",
+        "title": "Delivered",
+        "narration": "The storage controller connects the disk to the node where the Pod runs. This is called attach.",
         "nodes": [
           {
             "id": "0",
-            "label": "PVC + PV",
-            "detail": "Bound storage identity",
+            "label": "Claim and volume",
+            "detail": "Belong together",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "CSI controller",
-            "detail": "Provision / attach operations",
+            "label": "Storage controller",
+            "detail": "Talks to the storage system",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Storage backend",
-            "detail": "Disk or filesystem service",
+            "label": "Storage system",
+            "detail": "Where the real disk is",
             "type": "storage",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "CSI node plugin",
-            "detail": "Stage / publish on worker",
+            "label": "Storage helper on the node",
+            "detail": "Connects the folder",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "/data mount visible",
+            "label": "App",
+            "detail": "Sees /data",
             "type": "pod",
             "state": "idle"
           }
@@ -527,47 +527,47 @@
           {
             "from": "1",
             "to": "2",
-            "label": "attach",
+            "label": "connect it to the node",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Publish on the node",
-        "narration": "The node plugin stages and publishes the volume into the Pod path; errors here can produce FailedMount even with a Bound PVC.",
+        "title": "Plugged in",
+        "narration": "A helper on the node turns the disk into a folder and gives it to the Pod. This is called mount.",
         "nodes": [
           {
             "id": "0",
-            "label": "PVC + PV",
-            "detail": "Bound storage identity",
+            "label": "Claim and volume",
+            "detail": "Belong together",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "CSI controller",
-            "detail": "Provision / attach operations",
+            "label": "Storage controller",
+            "detail": "Talks to the storage system",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Storage backend",
-            "detail": "Disk or filesystem service",
+            "label": "Storage system",
+            "detail": "Where the real disk is",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "CSI node plugin",
-            "detail": "Stage / publish on worker",
+            "label": "Storage helper on the node",
+            "detail": "Connects the folder",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "/data mount visible",
+            "label": "App",
+            "detail": "Sees /data",
             "type": "pod",
             "state": "ready"
           }
@@ -576,53 +576,53 @@
           {
             "from": "2",
             "to": "3",
-            "label": "node access",
+            "label": "disk is there",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "mount path",
+            "label": "folder is ready",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Expand with supported operations",
-        "narration": "An increased PVC request can trigger controller and filesystem expansion if the class and driver support it. Bound status alone says nothing about resize completion.",
+        "title": "Make it bigger later",
+        "narration": "When you ask for more space, the disk grows first and then the file system on it. The StorageClass must allow it.",
         "nodes": [
           {
             "id": "0",
-            "label": "PVC + PV",
-            "detail": "Bound storage identity",
+            "label": "Claim and volume",
+            "detail": "Belong together",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "CSI controller",
-            "detail": "Provision / attach operations",
+            "label": "Storage controller",
+            "detail": "Talks to the storage system",
             "type": "control",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Storage backend",
-            "detail": "Disk or filesystem service",
+            "label": "Storage system",
+            "detail": "Where the real disk is",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "CSI node plugin",
-            "detail": "Stage / publish on worker",
+            "label": "Storage helper on the node",
+            "detail": "Connects the folder",
             "type": "node",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Application",
-            "detail": "/data mount visible",
+            "label": "App",
+            "detail": "Sees /data",
             "type": "pod",
             "state": "idle"
           }
@@ -631,13 +631,13 @@
           {
             "from": "0",
             "to": "1",
-            "label": "larger request",
+            "label": "make it bigger",
             "state": "active"
           },
           {
             "from": "1",
             "to": "3",
-            "label": "expand filesystem",
+            "label": "and the file system too",
             "state": "active"
           }
         ],
@@ -647,45 +647,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Attach succeeds but mount fails",
-        "description": "Storage reaches the node, but filesystem publication fails.",
+        "label": "Delivered, but not plugged in",
+        "description": "The disk is on the node, but the folder does not appear.",
         "frames": [
           {
-            "title": "Controller attachment completes",
-            "narration": "The backend can be attached to the intended worker, so provisioning and binding are already past their checkpoints.",
+            "title": "The first steps worked",
+            "narration": "The claim is Bound and the disk is connected to the right node.",
             "nodes": [
               {
                 "id": "0",
-                "label": "PVC + PV",
-                "detail": "Bound storage identity",
+                "label": "Claim and volume",
+                "detail": "Belong together",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "1",
-                "label": "CSI controller",
-                "detail": "Provision / attach operations",
+                "label": "Storage controller",
+                "detail": "Talks to the storage system",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Storage backend",
-                "detail": "Disk or filesystem service",
+                "label": "Storage system",
+                "detail": "Where the real disk is",
                 "type": "storage",
                 "state": "ready"
               },
               {
                 "id": "3",
-                "label": "CSI node plugin",
-                "detail": "Stage / publish on worker",
+                "label": "Storage helper on the node",
+                "detail": "Connects the folder",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "Waiting for successful /data mount",
+                "label": "App",
+                "detail": "Waits for /data",
                 "type": "pod",
                 "state": "idle"
               }
@@ -694,47 +694,47 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "attached",
+                "label": "connected",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Node mount is blocked",
-            "narration": "The node plugin cannot publish the filesystem, so the application container waits before starting.",
+            "title": "The folder does not appear",
+            "narration": "The helper cannot mount the disk. The Pod waits in ContainerCreating.",
             "nodes": [
               {
                 "id": "0",
-                "label": "PVC + PV",
-                "detail": "Bound storage identity",
+                "label": "Claim and volume",
+                "detail": "Belong together",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "CSI controller",
-                "detail": "Provision / attach operations",
+                "label": "Storage controller",
+                "detail": "Talks to the storage system",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Storage backend",
-                "detail": "Disk or filesystem service",
+                "label": "Storage system",
+                "detail": "Where the real disk is",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "CSI node plugin",
-                "detail": "Stage / publish on worker",
+                "label": "Storage helper on the node",
+                "detail": "Connects the folder",
                 "type": "node",
                 "state": "failed"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "Waiting for successful /data mount",
+                "label": "App",
+                "detail": "Waits for /data",
                 "type": "pod",
                 "state": "warning"
               }
@@ -749,41 +749,41 @@
             ]
           },
           {
-            "title": "Inspect the node-side cause",
-            "narration": "Read Pod events and driver evidence for mount options, filesystem or permission problems; changing Service networking will not help.",
+            "title": "Read the events of the Pod",
+            "narration": "kubectl describe shows FailedMount and the reason. The network of the app has nothing to do with it.",
             "nodes": [
               {
                 "id": "0",
-                "label": "PVC + PV",
-                "detail": "Bound storage identity",
+                "label": "Claim and volume",
+                "detail": "Belong together",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "CSI controller",
-                "detail": "Provision / attach operations",
+                "label": "Storage controller",
+                "detail": "Talks to the storage system",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Storage backend",
-                "detail": "Disk or filesystem service",
+                "label": "Storage system",
+                "detail": "Where the real disk is",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "CSI node plugin",
-                "detail": "Stage / publish on worker",
+                "label": "Storage helper on the node",
+                "detail": "Connects the folder",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Application",
-                "detail": "/data mount visible",
+                "label": "App",
+                "detail": "Sees /data",
                 "type": "pod",
                 "state": "idle"
               }
@@ -792,7 +792,7 @@
               {
                 "from": "0",
                 "to": "3",
-                "label": "inspect events",
+                "label": "read the events",
                 "state": "active"
               }
             ],
