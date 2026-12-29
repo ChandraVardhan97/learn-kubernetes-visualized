@@ -2,18 +2,18 @@
 {
   "lessonId": "m05-l02",
   "title": "Rolling updates and rollback",
-  "description": "Follow old and new replicas through a rolling update, then use revision history to recover from a failed release.",
+  "description": "Release a new version while people are using the old one, and get back quickly when the new one is bad.",
   "level": "foundations",
   "module": "m05",
   "order": 2,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m05-l01"
   ],
   "objectives": [
-    "Predict which Pods a rolling update can add or remove at each step.",
-    "Recognize the evidence that tells you a release is stuck waiting for readiness.",
-    "Recover a Deployment by restoring a known Pod template revision."
+    "Explain how a rolling update swaps Pods without closing the app.",
+    "Choose how many extra or missing copies you allow during an update.",
+    "Notice a stuck update and go back to the last good version."
   ],
   "concepts": [
     {
@@ -47,26 +47,43 @@
     }
   ],
   "lab": "m05",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-two-release-recipes-one-controlled-transition" aria-hidden="true" />How a rolling update replaces Pods
+## <span id="mental-model-two-release-recipes-one-controlled-transition" aria-hidden="true" />Changing the menu without closing the doors
 
-A catalog service has three healthy copies. You want to release a new container image while those copies keep answering requests. A **rolling update** changes the Pod template and switches traffic gradually as replacement Pods become ready. The Deployment keeps the old and new copies in separate ReplicaSets. You can watch their counts change as the rollout proceeds.
+The old way to update an app was to announce maintenance for Sunday night, switch it off, install the new version, and hope. If something went wrong, Monday was ruined.
 
-With `maxSurge: 1` and `maxUnavailable: 0`, the Deployment can ask for a fourth replica while the three old ones are still available. It waits until the first new Pod becomes available before it scales down an old copy. The spare slot can then hold the next new Pod. The rule works as long as the cluster has room to schedule the extra copy and the updated application passes its checks.
+A Deployment updates while people keep using the app. This is called a **rolling update**.
 
-Open **Inspect the rollout** to see when the first replacement becomes Ready, when the Deployment counts it as available, and which ReplicaSet scales down.
+<RealLife title="training the cooks one at a time">
+
+Maya has three cooks and a new recipe. If she trains all three at once, nobody cooks. So she brings in a fourth cook who already knows the new recipe. When that cook has proved that they can work, one of the old ones goes home. Then the next, and the next. The guests never see a closed kitchen.
+
+And if the first new cook burns everything? Then nobody else is swapped. Three old cooks are still there, and the restaurant stays open.
+
+</RealLife>
+
+In Kubernetes, you change the Pod template, usually the image. The Deployment then creates a second ReplicaSet for the new version. The new one grows while the old one shrinks. It only takes the next step when the new Pod is ready.
 
 <Scene id="m05-l02-rollout" />
 
-## <span id="walkthrough-state-the-update-budget" aria-hidden="true" />Choose how much capacity to keep available
+Open **Inspect the rollout** to see the exact moment when an old copy may leave.
 
-Save the example as `rollout-demo.yaml`. The readiness probe asks nginx for `/`. Once a new Pod is ready, `minReadySeconds: 5` makes it stay ready for at least five seconds before the Deployment counts it as available. `progressDeadlineSeconds` gives the controller a threshold for reporting a lack of progress. If that threshold expires, inspect the conditions before choosing a recovery.
+## <span id="walkthrough-state-the-update-budget" aria-hidden="true" />How many extra, how many missing?
+
+Two numbers decide how careful the update is:
+
+- **`maxSurge`:** how many extra Pods may exist for a while. More is faster, but needs room on the nodes.
+- **`maxUnavailable`:** how many may be missing for a while. More is faster, but there are fewer hands for the guests.
+
+If you say nothing, both are 25 percent. With `maxSurge: 1` and `maxUnavailable: 0`, you are never below the full number.
+
+Save this as `rollout-demo.yaml`:
 
 ```yaml
 apiVersion: apps/v1
@@ -75,9 +92,9 @@ metadata:
   name: rollout-demo
 spec:
   replicas: 3
-  minReadySeconds: 5 # Stay ready before counting as available.
-  progressDeadlineSeconds: 120 # Report a stalled rollout; not auto-rollback.
-  revisionHistoryLimit: 3
+  minReadySeconds: 5           # A new Pod must stay ready this long to count.
+  progressDeadlineSeconds: 120 # No progress for two minutes? Report it.
+  revisionHistoryLimit: 3      # Keep this many old versions for going back.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -94,51 +111,95 @@ spec:
       containers:
         - name: web
           image: nginx:1.27.5
-          readinessProbe:
+          readinessProbe: # The test that a new cook has to pass.
             httpGet:
               path: /
               port: 80
             periodSeconds: 5
 ```
 
-Apply the original version and wait for it to complete. Record its revision from the history. Update the image and watch the two ReplicaSets. Their desired and ready counts can differ while Pods are starting. Stop the watch when you have seen the update finish or have enough evidence to investigate a stall.
+The readiness probe is important here. Without it, Kubernetes believes that every container that starts can do its job, and it happily swaps all your good Pods for broken ones. The next lesson is all about probes.
 
 ```bash
 kubectl apply -f rollout-demo.yaml
 kubectl rollout status deployment/rollout-demo --timeout=180s
-kubectl rollout history deployment/rollout-demo
-# Inspect a controlled image update in your disposable lab.
 kubectl set image deployment/rollout-demo web=nginx:1.28.0
-kubectl get rs -l app=rollout-demo -w
+kubectl rollout status deployment/rollout-demo --timeout=180s
+kubectl get replicasets -l app=rollout-demo
 ```
 
-## <span id="practice-stall-deliberately-then-restore-a-template" aria-hidden="true" />Recover a release that gets stuck
+At the end there are two ReplicaSets. The new one has three Pods, and the old one has zero. The empty one is not rubbish. It is your way back.
 
-In a disposable lab, try changing the image to a tag that does not exist. The new Pod can remain in `ImagePullBackOff` while the three old Pods stay up. Check the Deployment conditions and the new Pod’s events. Pick the known-good revision you recorded and use `rollout undo` to restore its Pod template. The controller reconciles toward that template and you can wait again for rollout status. Watch the same sequence in the recovery scene.
+## <span id="practice-stall-deliberately-then-restore-a-template" aria-hidden="true" />A bad release, and the way back
+
+Release something that cannot work:
 
 ```bash
-kubectl describe deployment rollout-demo
+kubectl set image deployment/rollout-demo web=nginx:this-does-not-exist
+kubectl rollout status deployment/rollout-demo --timeout=30s
 kubectl get pods -l app=rollout-demo
+```
+
+The status command gives up after 30 seconds. Look at the Pods: three old ones are running, and one new one says `ErrImagePull` or `ImagePullBackOff`. Your visitors notice nothing. The update has stopped by itself, because the new Pod never became ready.
+
+It has stopped, but **it does not go back by itself**. You have to say so:
+
+```bash
 kubectl rollout history deployment/rollout-demo
-# Choose the actual known-good revision from your own history.
-kubectl rollout undo deployment/rollout-demo --to-revision=ACTUAL_GOOD_REVISION
+kubectl rollout undo deployment/rollout-demo
 kubectl rollout status deployment/rollout-demo --timeout=180s
 ```
 
+`undo` goes back one version. kubectl may warn you that the Deployment no longer matches your file. It is right: the file still has the old idea, and you should correct it.
+
+Going back works for any version in the history. To choose one yourself, add `--to-revision=2`.
+
 <Scene id="m05-l02-rollback" />
 
-Follow the [rollout and rollback exercise](/labs/m05/) to watch a healthy update and a failure you can recover from. Check the final image and readiness along with the success message.
+Two more commands you will be glad to know: `kubectl rollout restart` replaces all Pods without changing the version, for example after a new setting. `kubectl rollout pause` and `resume` let you make several changes and release them together.
 
-## <span id="pitfalls" aria-hidden="true" />Check what rollback can restore
+```bash
+kubectl delete deployment rollout-demo
+```
 
-A revision tracks changes to the Pod template. Undoing a Deployment cannot restore a separate ConfigMap, undo a database migration, or put previously deleted data back. Budget spare capacity before choosing a surge strategy. Terminating Pods can also use resources while shutting down. Check whether your readiness probe really proves a Pod can serve the requests the release is meant to handle.
+## Closing for a moment on purpose
+
+There is a second strategy, `type: Recreate`. It stops all old Pods first and then starts the new ones. The app is closed in between. This is right when two versions must never run side by side, for example because both would write to the same disk.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Expecting `undo` to undo everything.** It brings back the old Pod template. It does not bring back a changed ConfigMap or an upgraded database. If your release changes the database, make sure the old version of the app can still live with the new tables.
+
+**Forgetting that two versions run at once.** During the update, one visitor may get the old version and the next one the new. Both must work with the same data.
+
+**No room for the extra Pod.** With `maxUnavailable: 0`, the update needs space for one more copy. On a full cluster the new Pod stays `Pending`, and the update waits.
+
+**Fixing it by hand and forgetting the file.** After an `undo`, your file still contains the bad version. The next `apply` releases it again.
+
+<KeyPoints>
+
+- A rolling update grows the new version while the old one shrinks.
+- `maxSurge` is how many extra Pods are allowed, and `maxUnavailable` is how many may be missing.
+- A broken version stops the update, if you have a readiness probe.
+- Going back is your decision: `kubectl rollout undo`.
+- `undo` restores the Pod template and nothing else.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Know the whole `kubectl rollout` family: `status`, `history`, `undo`, `restart`, `pause`. Tasks often say "update the image, check it, then roll back". Use `kubectl set image deployment/NAME CONTAINER=IMAGE` and make sure you use the name of the container, not the name of the Deployment.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Five minutes into the release, the old Pods still serve traffic and the first new Pod never became ready. Which evidence would you inspect?</summary>
+<summary>Five minutes into an update, the old Pods still serve visitors, and the first new Pod never became ready. Is this an emergency?</summary>
 
-Read the new Pod’s events, conditions, and application logs. These tell you whether the Pod was unable to schedule, unable to start, or failed its readiness probe. Those failures can all look like a stuck Deployment from the outside and require different repairs.
+Not for your visitors. The old version is doing its job. Read the Events and logs of the new Pod to see why it is not ready. If you cannot fix it soon, run `kubectl rollout undo`.
 
 </details>
+
+The [Deployments lab](/labs/m05/) lets you try both a good and a bad release. The next lesson explains how Kubernetes finds out that a Pod is well.

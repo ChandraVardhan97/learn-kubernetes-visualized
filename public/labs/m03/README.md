@@ -4,7 +4,7 @@ Guided exercise
 
 ## Objective
 
-Use an explicit context and label selector, then distinguish object identity from resource version.
+Find an object by its label, change it, and see which of its details stay the same.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Use an explicit context and label selector, then distinguish object identity fro
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Leave your current kubectl context alone. The commands explicitly target the local lab.
+- You do not have to change your kubectl context. Every command names the practice cluster itself.
 
 **Initial state**
 
-ConfigMap m03 has the lab=m03 label and data.message=hello. No application Pods are needed.
+ConfigMap m03 has the label lab=m03 and one message, hello. No Pods are needed.
 
 **Expected results**
 
-- The selector finds the ConfigMap in kv-lab.
-- A new annotation appears, resourceVersion changes, and the UID stays the same.
+- The label finds the ConfigMap in the namespace kv-lab.
+- The ConfigMap has a new annotation and a new resourceVersion. Its UID stays the same.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
@@ -39,7 +39,7 @@ ConfigMap m03 has the lab=m03 label and data.message=hello. No application Pods 
 
 ## Diagnose
 
-1. Read the ConfigMap by its lab label. Compare the selected context with the default one shown by current-context.
+1. Find the ConfigMap by its label. The first command shows your own current context, which may be another cluster.
 
    ```bash
    (
@@ -54,7 +54,7 @@ ConfigMap m03 has the lab=m03 label and data.message=hello. No application Pods 
 <details>
 <summary>Reveal solution</summary>
 
-1. Capture the UID and version, write a unique annotation, then re-read both values. Treat resourceVersion as an opaque value.
+1. Write down the UID and the version, add an annotation, and read both again. Only compare versions for equal or not equal. The number itself has no meaning for you.
 
    ```bash
    (
@@ -74,7 +74,7 @@ ConfigMap m03 has the lab=m03 label and data.message=hello. No application Pods 
 
 ## Verify
 
-1. Confirm the declared data is intact and the annotation is set.
+1. Check that the message is unchanged and the annotation is there.
 
    ```bash
    (
@@ -92,7 +92,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

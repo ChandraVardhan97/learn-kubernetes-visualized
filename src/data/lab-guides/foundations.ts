@@ -43,6 +43,46 @@ const placement = (focus?: 'pending' | 'both') => picture([
 ], works('allowed', 'nodes', 'placed'), blocked('pending', 'nodes', 'no match'));
 
 export const foundationGuides: LabGuides = {
+  m23: {
+    icon: 'pod',
+    summary: 'Start here: put a web server on the cluster, delete a copy, and ask for more.',
+    intro: 'This is your opening day. Ask for two copies of a web server, open the page, and then break something to see what happens.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Ask for two copies', steps: setup, look: 'deployment "m23" successfully rolled out',
+        picture: picture([terminal('you', 'Your terminal'), object('deployment', 'Deployment m23', 'Wants 2 copies', 'active'), pod('one', 'Pod one', 'Ready', 'ready'), pod('two', 'Pod two', 'Ready', 'ready')],
+          works('you', 'deployment', 'kubectl apply'), works('deployment', 'one'), works('deployment', 'two')),
+        caption: 'The file resources.yaml is your standing order: always keep two copies.',
+      },
+      {
+        id: 'list', name: 'List', title: 'Where do they run?', steps: diagnose(), look: 'Two Pods with READY 1/1',
+        picture: picture([pod('one', 'Pod one', 'Ready', 'ready'), pod('two', 'Pod two', 'Ready', 'ready'), machine('nodes', 'Worker nodes', 'Chosen by Kubernetes', 'active')], works('one', 'nodes', 'runs on'), works('two', 'nodes', 'runs on')),
+        caption: 'You said how many. Kubernetes decided where.',
+      },
+      {
+        id: 'open', name: 'Open', title: 'Ask for the page', steps: solve(0), look: '<title>Welcome to nginx!</title>',
+        picture: picture([terminal('wget', 'wget', 'Runs inside one Pod', 'active'), component('nginx', 'nginx', 'Answers on port 80', 'ready')], works('wget', 'nginx', '127.0.0.1:80')),
+        caption: 'The page comes from a container on your practice cluster.',
+      },
+      {
+        id: 'delete', name: 'Delete', title: 'Delete one copy', steps: solve(1), look: 'Two Pods again, one of them only seconds old',
+        picture: picture([object('deployment', 'Deployment m23', 'Still wants 2 copies', 'active'), pod('one', 'Pod one', 'Deleted', 'failed'), pod('two', 'Pod two', 'Ready', 'ready'), pod('three', 'New Pod', 'New name', 'active')],
+          linked('deployment', 'two'), works('deployment', 'three', 'one more')),
+        caption: 'You did not start a new Pod. The standing order did.',
+      },
+      {
+        id: 'scale', name: 'Scale', title: 'Ask for four', steps: solve(2), look: 'Four Pods with READY 1/1',
+        picture: picture([object('deployment', 'Deployment m23', 'Wants 4 copies', 'active'), pod('two', 'Pod two', 'Ready', 'ready'), pod('three', 'Pod three', 'Ready', 'ready'), pod('four', 'Pod four', 'New', 'active'), pod('five', 'Pod five', 'New', 'active')],
+          linked('deployment', 'two'), linked('deployment', 'three'), works('deployment', 'four'), works('deployment', 'five')),
+        caption: 'You changed one number. Kubernetes did the rest.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'Welcome to nginx!',
+        picture: picture([object('deployment', 'Deployment m23', '4 wanted, 4 ready', 'ready'), service('page', 'The page', 'Still opens')], works('deployment', 'page')),
+        caption: 'Four wanted, four ready. You ran your first app on Kubernetes.',
+      },
+    ],
+  },
   m01: {
     icon: 'pod',
     summary: 'Run a container on its own and one in a Pod, and see which answers a request.',

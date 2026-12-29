@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Trace an HTTP failure from a client Pod to a Service selector and repair routing without changing the healthy web Deployment.
+Every request to a Service fails although its Pods are healthy. Find the cause and fix it without touching the Pods.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Trace an HTTP failure from a client Pod to a Service selector and repair routing
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Run the commands from the m06 directory. The default kind DNS and Service dataplane are sufficient.
+- Run the commands in the folder m06. The practice cluster has everything else.
 
 **Initial state**
 
-The starter creates Deployment m06, Service m06, and Pod m06-client. It first confirms HTTP works, then breaks one thing. The web Pods stay Ready and DNS still resolves.
+The start script creates Deployment m06, Service m06 and Pod m06-client. It checks that the page loads and then breaks one thing. The web Pods stay ready, and the name of the Service still works.
 
 **Expected results**
 
-- Service m06 selects Pods labeled app=m06 and has at least one ready backend.
-- A new HTTP request from m06-client receives the nginx page. The Deployment and client stay in place.
+- Service m06 finds the Pods with the label app=m06, and at least one is ready.
+- A new request from m06-client gets the nginx page. The Deployment and the client are the same as before.
 
 ## Setup
 
-1. Create the fixture and stop with DNS working and HTTP deliberately broken.
+1. Create everything, then break it. At the end the name works and the page does not.
 
    ```bash
    bash start.sh
@@ -33,7 +33,7 @@ The starter creates Deployment m06, Service m06, and Pod m06-client. It first co
 
 ## Diagnose
 
-1. Confirm the web Pods are ready and record their app label.
+1. Check that the web Pods are ready, and note their app label.
 
    ```bash
    (
@@ -43,7 +43,7 @@ The starter creates Deployment m06, Service m06, and Pod m06-client. It first co
    )
    ```
 
-2. Compare the Service selector with the Pod labels. The EndpointSlice should have no ready backend.
+2. Compare what the Service looks for with the labels of the Pods. The list of addresses, the EndpointSlice, should be empty.
 
    ```bash
    (
@@ -53,7 +53,7 @@ The starter creates Deployment m06, Service m06, and Pod m06-client. It first co
    )
    ```
 
-3. Resolve the Service name from the same client, then probe a new HTTP connection. Expect the DNS lookup and the command itself to succeed, with the HTTP probe reporting HTTP_FAILED.
+3. Look up the name of the Service from the client, then ask for the page. The lookup works. The second command prints HTTP_FAILED.
 
    ```bash
    (
@@ -68,19 +68,19 @@ The starter creates Deployment m06, Service m06, and Pod m06-client. It first co
 <details>
 <summary>Reveal solution</summary>
 
-1. DNS resolves the Service name to its stable address. The selector determines which Pod addresses can serve traffic. Change the selector to match the existing web Pods.
+1. The name leads to the Service, and the selector decides which Pods stand behind it. Change the selector so that it fits the web Pods.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab patch service m06 --type merge -p '{"spec":{"selector":{"app":"m06"}}}'
    ```
 
-2. Use Verify in the Run, inspect & clean up section. EndpointSlice and dataplane updates can take a moment to converge.
+2. Now run the check in the last step. The change can take a moment to reach every node.
 
 </details>
 
 ## Verify
 
-1. Wait for a ready backend and a successful request from m06-client.
+1. Wait until the Service has a ready Pod and the client gets its page.
 
    ```bash
    bash verify.sh
@@ -94,7 +94,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

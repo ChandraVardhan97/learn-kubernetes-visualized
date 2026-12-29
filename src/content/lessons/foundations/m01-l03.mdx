@@ -2,18 +2,18 @@
 {
   "lessonId": "m01-l03",
   "title": "Networking before Kubernetes",
-  "description": "Trace a web request from the name you type to the process that answers it.",
+  "description": "Follow one web request from the name you type to the program that answers, and learn where it can get lost.",
   "level": "foundations",
   "module": "m01",
   "order": 3,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m01-l02"
   ],
   "objectives": [
-    "Distinguish an interface, its IP address, and a TCP port.",
-    "Trace a connection and read the resulting HTTP status.",
-    "Identify whether a failure happened during DNS, connection, or HTTP."
+    "Explain names, addresses and ports with one simple picture.",
+    "Follow a request into a container and read the answer it sends back.",
+    "Tell from the error message how far a request got."
   ],
   "concepts": [
     {
@@ -47,73 +47,130 @@
     }
   ],
   "lab": "m01",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-name-address-connection-message" aria-hidden="true" />Where a web request goes
+## <span id="mental-model-name-address-connection-message" aria-hidden="true" />What happens when you open a web page?
 
-You open a web browser and type `http://127.0.0.1:8080/`. What has to happen before you see a page? First, the operating system needs somewhere to send the packets. The address `127.0.0.1` is IPv4 **loopback**, an address for reaching the same machine from the current network view. A network **interface** is a connection point that can have addresses assigned to it. Loopback is one interface. Wi-Fi and virtual container interfaces are other examples.
+You type an address, press Enter, and a page appears. Between those two moments, several things happen one after the other. Most Kubernetes networking problems are simply one of these steps going wrong. If you know the steps, you can say which one failed instead of guessing.
 
-A **port** is a number used by a transport protocol, such as TCP, to direct traffic to an application endpoint at an address. When nginx listens on TCP port 80 inside a container, a client needs a network path to that endpoint. In the example, Docker publishes a second endpoint on your machine's loopback at port 8080, then forwards connections there to the container's port 80.
+<RealLife title="ordering by phone">
 
-After the connection opens, the client sends an **HTTP request** with a method and a path, such as `GET /`. The server sends back an **HTTP response** with a status, headers, and often a body. A 404 response is useful evidence. Something accepted the connection, understood HTTP, and said the requested path was missing.
+You want to order from the Mango Tree.
+
+1. You look up its number in the phone book. That is **DNS**: it turns a name into an address.
+2. You dial the number. That is the **address**: it leads to one building.
+3. You ask for extension 80, the order desk. That is the **port**: it leads to one program in that building.
+4. Someone picks up. Now you have a **connection**.
+5. You say "one mango curry, please". That is the **HTTP request**.
+6. They say "coming right up" or "we do not have that". That is the **HTTP response**.
+
+If nobody picks up, there is no point in repeating your order more clearly. And if they say "we do not have that", your phone works perfectly.
+
+</RealLife>
+
+## Addresses, and the one that means "me"
+
+An **IP address** is a number for a place on the network, such as `10.244.1.7`. The connection point it belongs to is called a network **interface**. A laptop has one for Wi-Fi. A container gets a virtual one of its own.
+
+One address is special. `127.0.0.1`, also written as `localhost`, always means **"this very machine"**. It is like saying "me". Who "me" is depends on who is talking. On your laptop, `localhost` is your laptop. Inside a container, `localhost` is that container. This one sentence explains a large share of the "it works here but not there" questions you will ever see.
+
+## Getting a request into a container
+
+A container has its own network behind its own wall, so your browser cannot see its port 80. Docker can open a door for you. It takes a port on your computer and passes everything that arrives there to a port in the container. This is called **publishing** a port.
 
 <Scene id="m01-l03-port-path" />
 
-Open **Inspect the published port** to trace the host connection to port 80 in the container. Compare a response from nginx with the connection failure after it stops. If port 8080 is already in use, replace the host port in the Docker and curl commands with 18081.
+Open **Inspect the published port** to follow one request in detail, including what happens when the server has stopped.
 
-## <span id="walkthrough-publish-a-local-training-port" aria-hidden="true" />Connect to a container from your machine
+## <span id="walkthrough-publish-a-local-training-port" aria-hidden="true" />Try it
 
-Follow both numbers in the publish option from left to right. `8080` is where the browser connects on your machine. `80` is where nginx listens in its own network view. Binding the host side to loopback keeps this practice endpoint local. Execute the commands in order and compare the response headers for the two paths.
+In `-p 127.0.0.1:8080:80`, read from left to right: on my computer, port 8080, leads to port 80 in the container. If something already uses 8080, write 18081 instead, here and in the `curl` commands.
 
 ```bash
-# Bind only the laptop's IPv4 loopback address for this local exercise.
-# Host TCP 8080 forwards to the container's TCP 80.
-docker run --rm -d --name network-demo \
-  -p 127.0.0.1:8080:80 nginx:1.27.5
-# Show HTTP response headers plus the response body.
-curl -i http://127.0.0.1:8080/
-# Ask for a path nginx does not serve.
-curl -i http://127.0.0.1:8080/does-not-exist
-# Release the published host port.
-docker stop network-demo
+docker run --rm -d --name network-demo -p 127.0.0.1:8080:80 nginx:1.27.5
 ```
 
-Expect the first request to return a page. The second normally returns a 404 from nginx. After you stop the container, trying the first command again should fail to connect if no other program is listening there. Those outcomes tell you whether you reached the server, found the requested resource, or failed before sending HTTP.
+```bash
+curl -i http://127.0.0.1:8080/
+curl -i http://127.0.0.1:8080/does-not-exist
+docker stop network-demo
+curl -i http://127.0.0.1:8080/
+```
 
-## <span id="dns-happens-before-the-request" aria-hidden="true" />What DNS does before the request
+You get three different answers, and each tells you something:
 
-A URL with a hostname adds a step. The **Domain Name System** (DNS) lets the client look up records for a name. For a web connection, the client typically uses one of the returned IPv4 or IPv6 addresses. Several addresses can be valid. A successful lookup demonstrates name resolution. The client still has to connect to an address and receive an answer from the intended application.
+| Request | Answer | What it means |
+| --- | --- | --- |
+| `/` | `200 OK` and a page | Everything worked |
+| `/does-not-exist` | `404 Not Found` | Somebody picked up the phone and said no. The network is fine |
+| After the stop | `connection refused` | The building is there, but nobody sits at that extension |
+
+The number in the first line is the **HTTP status**. 200s mean yes, 300s mean "go there instead", 400s mean "your request has a problem", and 500s mean "I have a problem".
+
+## <span id="dns-happens-before-the-request" aria-hidden="true" />The phone book comes first
+
+When you use a name, one step comes before everything else. Your computer asks **DNS**, the Domain Name System, for the address that belongs to the name.
 
 <Scene id="m01-l03-dns" />
 
 ```bash
-# This requires nslookup on your machine; any legitimate DNS answer may change.
 nslookup kubernetes.io
-# Verbose output separates connection setup from the HTTP response.
 curl -v https://kubernetes.io/ -o /dev/null
 ```
 
-Read the verbose `curl` output from the beginning. Look for a resolved address, the connection attempt, TLS negotiation for HTTPS, then the HTTP status. In later Kubernetes examples, the same sequence helps you trace requests to a Service from inside a Pod.
+`curl -v` tells you everything it does. Read it from the top, and you will see the same steps as in the phone call: the address it found, the connection, the encryption for `https`, the request, and the status.
 
-## <span id="practice-predict-the-first-broken-boundary" aria-hidden="true" />Find where a request failed
+DNS only knows addresses. It does not check whether anyone is home. A phone book still lists a restaurant that closed yesterday.
 
-When a request breaks, form a prediction before changing anything. With a misspelled hostname, start at DNS. With the right address and the wrong port, look for a refused connection or timeout. With a real HTTP error, inspect the server, route, or application. Try the first version of this exercise with the [module lab](/labs/m01/).
+## <span id="practice-predict-the-first-broken-boundary" aria-hidden="true" />How far did my request get?
 
-## <span id="pitfalls" aria-hidden="true" />Check the address from the caller
+This small table is worth more than any tool. Error messages differ a little, but the meaning stays the same.
 
-The meaning of `localhost` follows where the client process runs. From a container it usually refers to that container's network namespace. Connect from the same location as the failing client when testing a path.
+| You see | It got as far as | Look at |
+| --- | --- | --- |
+| `could not resolve host` | The phone book | The spelling, and the DNS settings |
+| `connection refused` | The right building, but no one at that port | Is the app running? Is it the right port? |
+| A long wait, then `timed out` | Nobody answered at all | A firewall, a wrong address, a machine that is off |
+| `404` or `500` | The app itself | The path, or the app's logs |
+
+Inside Kubernetes there are more doors and more phone books, but you will use this same table there.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Using `localhost` between containers.** Your app in one container cannot reach a database in another container at `localhost`. It would be calling itself.
+
+**An app that only listens to itself.** Some programs listen on `127.0.0.1` by default. Inside a container that means only the container itself can reach them, and publishing the port does not help. Tell the program to listen on `0.0.0.0`, which means "on all my addresses".
+
+**Changing things after a 404.** The network did its job. Ports and firewalls are not your problem.
+
+<KeyPoints>
+
+- A name leads to an address, the address to a machine, the port to a program.
+- `localhost` means "me", and inside a container that is the container.
+- "Refused" means nobody listens there. "Timed out" means no answer at all.
+- A 404 is good news about the network.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Many troubleshooting tasks are solved by this order: name, address, port, answer. Learn to run `curl -m 3` or `wget -T 3 -qO-` from inside a Pod, so that a dead connection gives up after three seconds instead of eating your exam time.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The request returns HTTP 404. Is changing the published port a useful first step?</summary>
+<summary>A colleague gets a 404 and wants to change the published port. What do you say?</summary>
 
-Start with the response and the path. The request reached an HTTP server at the port you used. Check whether that server was the intended one and whether it has a route for that path.
+Leave the port alone. A 404 comes from a web server, so the request reached one. Check two things: is it the server you expected, and does that path exist on it?
 
 </details>
+
+The [Containers lab](/labs/m01/) has you make such a request from inside a Pod. You now know what one container is and how to reach it. Next, we look at the team that manages thousands of them.

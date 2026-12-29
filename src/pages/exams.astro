@@ -1,0 +1,38 @@
+---
+import Base from '../layouts/Base.astro';
+import { exams, examsChecked } from '../data/exams';
+import { getLessons, lessonHref } from '../lib/content';
+import '../styles/reference-pages.css';
+
+const lessons = new Map((await getLessons()).map(lesson => [lesson.data.lessonId, { title: lesson.data.title, href: lessonHref(lesson) }]));
+---
+<Base title="Exam map" description="See which lessons prepare you for the KCNA, CKAD, CKA and CKS exams, and which topics are not covered yet." share="lessons"><div class="page-pad">
+ <header class="page-header"><h1>Learn for the exam, topic by topic</h1><p>Four exams test your Kubernetes skills. Choose one, and see which lesson teaches each topic. Where a lesson does not explain everything yet, this page says so.</p></header>
+ <nav class="level-tabs" aria-label="Exams">{exams.map(exam => <a href={`#${exam.id}`}>{exam.name}</a>)}</nav>
+
+ {exams.map(exam => (
+  <section id={exam.id} class="exam" aria-labelledby={`${exam.id}-title`}>
+   <header>
+    <h2 id={`${exam.id}-title`}>{exam.name}</h2>
+    <p><strong>{exam.full}.</strong> {exam.format}</p>
+    <p>{exam.advice}</p>
+   </header>
+   {exam.domains.map(domain => (
+    <section class="exam-domain">
+     <div class="exam-weight"><h3>{domain.name}</h3><p><strong>{domain.weight}%</strong> of the exam</p></div>
+     <ul>
+      {domain.topics.map(topic => (
+       <li>
+        <h4>{topic.text}</h4>
+        {topic.lessons.length > 0 && <p class="exam-lessons">{topic.lessons.map(id => <a href={lessons.get(id)!.href}>{lessons.get(id)!.title}</a>)}</p>}
+        {topic.missing && <p class="exam-missing"><strong>Not in the course yet:</strong> {topic.missing}</p>}
+       </li>
+      ))}
+     </ul>
+    </section>
+   ))}
+   <p class="exam-source"><a class="text-link" href={exam.source}>Official list of {exam.name} topics</a></p>
+  </section>
+ ))}
+ <p class="exam-note">We compared this page with the official lists on {examsChecked}. Exams change, so read the official page before you book. This site is independent and has no connection to the CNCF or the Linux Foundation.</p>
+</div></Base>

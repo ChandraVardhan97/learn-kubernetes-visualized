@@ -1,8 +1,19 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
+Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 
-## m01: Before the cluster
+## m23: Start here
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m23-l01: Why Kubernetes exists | Container orchestration | m23-l01-problem |
+| m23-l01: Why Kubernetes exists | Virtual machines and containers | m23-l01-eras |
+| m23-l02: Just enough Linux and YAML | Processes and exit codes | m23-l02-process |
+| m23-l02: Just enough Linux and YAML | YAML basics | m23-l02-yaml |
+| m23-l03: Run your first app | Your first Deployment | m23-l03-first |
+| m23-l03: Run your first app | Practice clusters with kind | m23-l03-first |
+
+## m01: Containers
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -16,7 +27,7 @@ Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 | m01-l03: Networking before Kubernetes | HTTP request and response | m01-l03-port-path |
 | m01-l03: Networking before Kubernetes | DNS resolution | m01-l03-dns |
 
-## m02: A cluster that reconciles
+## m02: What is inside a cluster
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -32,7 +43,7 @@ Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 | m02-l03: From kubectl to a running Pod | Pod request lifecycle | m02-l03-request |
 | m02-l03: From kubectl to a running Pod | Node startup and status | m02-l03-startup |
 
-## m03: The language of Kubernetes
+## m03: Describe what you want
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -49,7 +60,7 @@ Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 | m03-l03: kubectl and your cluster context | Contexts and namespaces | m03-l03-context |
 | m03-l03: kubectl and your cluster context | kubectl inspection workflow | m03-l03-evidence |
 
-## m04: Life inside a Pod
+## m04: Pods
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -64,7 +75,7 @@ Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 | m04-l03: Configuration and Secrets | Configuration update semantics | m04-l03-config |
 | m04-l03: Configuration and Secrets | Secrets and confidentiality | m04-l03-secret |
 
-## m05: Keep the application running
+## m05: Keep an app running
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -79,7 +90,7 @@ Generated from the validated curriculum: 66 lessons, 207 concepts, 133 scenes.
 | m05-l03: Probes and graceful recovery | Liveness probes | m05-l03-probes |
 | m05-l03: Probes and graceful recovery | Graceful termination | m05-l03-termination |
 
-## m06: Connect and investigate
+## m06: Connect and find problems
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |

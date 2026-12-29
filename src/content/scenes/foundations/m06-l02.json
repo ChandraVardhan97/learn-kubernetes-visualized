@@ -1,14 +1,14 @@
 [
   {
     "id": "m06-l02-dns",
-    "title": "A short name depends on the caller namespace",
+    "title": "A first name is enough inside your team",
     "kind": "flow",
-    "description": "Resolve a normal ClusterIP Service name through Pod resolver search domains.",
-    "assumption": "The diagram uses the common cluster.local domain for illustration; the actual cluster domain is configurable.",
+    "description": "See how the short name of a Service becomes an address.",
+    "assumption": "The cluster uses the usual ending cluster.local. Yours can have another one.",
     "frames": [
       {
-        "title": "The caller uses a short name",
-        "narration": "A Pod in training queries catalog. Its resolver search domains include training.svc.cluster.local.",
+        "title": "Ask for \"catalog\"",
+        "narration": "A Pod in the namespace training asks for catalog. The search list in the Pod adds the rest: catalog.training.svc.cluster.local.",
         "nodes": [
           {
             "id": "client",
@@ -19,7 +19,7 @@
           },
           {
             "id": "resolver",
-            "label": "Pod resolver search list",
+            "label": "Search list of the Pod",
             "type": "object",
             "state": "active",
             "detail": ""
@@ -48,8 +48,8 @@
         ]
       },
       {
-        "title": "DNS returns the Service frontend",
-        "narration": "For a normal ClusterIP Service, the answer contains the Service virtual IP. DNS has not tested the backend HTTP application.",
+        "title": "Get the number of the Service",
+        "narration": "The cluster DNS answers with the address of the Service. It has not checked if the app works.",
         "nodes": [
           {
             "id": "dns",
@@ -60,7 +60,7 @@
           },
           {
             "id": "svc",
-            "label": "catalog ClusterIP",
+            "label": "Address of the Service",
             "type": "service",
             "state": "ready",
             "detail": ""
@@ -76,39 +76,39 @@
         "edges": [
           {
             "to": "dns",
-            "label": "Service discovery data",
+            "label": "look up",
             "state": "active",
             "from": "svc"
           },
           {
             "to": "client",
-            "label": "address answer",
+            "label": "answer",
             "state": "active",
             "from": "dns"
           }
         ]
       },
       {
-        "title": "Connection follows resolution",
-        "narration": "The client separately connects to the returned IP and Service port. Endpoint readiness and forwarding now determine the usable backend path.",
+        "title": "Now make the call",
+        "narration": "The Pod connects to that address. From here on, it matters which Pods are ready.",
         "nodes": [
           {
             "id": "client",
-            "label": "HTTP client",
+            "label": "Client Pod",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "svc",
-            "label": "ClusterIP + port",
+            "label": "Service address and port",
             "type": "service",
             "state": "active",
             "detail": ""
           },
           {
             "id": "backend",
-            "label": "Ready backend Pod",
+            "label": "Ready Pod",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -117,13 +117,13 @@
         "edges": [
           {
             "to": "svc",
-            "label": "TCP connection",
+            "label": "connect",
             "state": "active",
             "from": "client"
           },
           {
             "to": "backend",
-            "label": "data-plane forwarding",
+            "label": "pass on",
             "state": "active",
             "from": "svc"
           }
@@ -133,12 +133,12 @@
     "variants": [
       {
         "id": "m06-l02-dns-failure",
-        "label": "Failure: short name looks in another namespace",
-        "description": "Failure: short name looks in another namespace",
+        "label": "When there is no \"catalog\" in your team",
+        "description": "The same short name means something else in another namespace.",
         "frames": [
           {
-            "title": "Move only the caller",
-            "narration": "The client now runs in test but catalog still exists in training. The short name is unchanged.",
+            "title": "The caller has moved",
+            "narration": "It now runs in the namespace test. The Service is still in training.",
             "nodes": [
               {
                 "id": "client",
@@ -158,8 +158,8 @@
             "edges": []
           },
           {
-            "title": "The search path changes the question",
-            "narration": "catalog expands toward catalog.test.svc.cluster.local. It can fail or resolve a different Service in test.",
+            "title": "The short name is looked up in the wrong place",
+            "narration": "It becomes catalog.test.svc.cluster.local. That name does not exist, or it is another app.",
             "nodes": [
               {
                 "id": "query",
@@ -170,14 +170,14 @@
               },
               {
                 "id": "dns",
-                "label": "No intended answer",
+                "label": "Name does not exist",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "svc",
-                "label": "training / catalog unchanged",
+                "label": "catalog is in training",
                 "type": "service",
                 "state": "ready",
                 "detail": ""
@@ -186,19 +186,19 @@
             "edges": [
               {
                 "to": "dns",
-                "label": "wrong namespace question",
+                "label": "wrong place",
                 "state": "active",
                 "from": "query"
               }
             ]
           },
           {
-            "title": "Address the intended namespace",
-            "narration": "Use catalog.training or the verified full Service domain. The name should encode the scope the application actually intends.",
+            "title": "Add the family name",
+            "narration": "Write catalog.training. Then it works from every namespace.",
             "nodes": [
               {
                 "id": "client",
-                "label": "Query catalog.training",
+                "label": "Ask for catalog.training",
                 "type": "pod",
                 "state": "active",
                 "detail": ""
@@ -214,7 +214,7 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "namespace-aware discovery",
+                "label": "found",
                 "state": "active",
                 "from": "client"
               }
@@ -226,18 +226,18 @@
   },
   {
     "id": "m06-l02-exposure",
-    "title": "Internal and external frontends have different owners",
+    "title": "Inside phone, side door, front desk",
     "kind": "flow",
-    "description": "Compare ClusterIP, NodePort, and provider-backed LoadBalancer access.",
-    "assumption": "A common LoadBalancer-to-NodePort path is shown; implementations may instead target Pods directly.",
+    "description": "Three types of Service, for three types of callers.",
+    "assumption": "In this drawing, the load balancer goes through the port on the node. Some clouds send it directly to the Pods.",
     "frames": [
       {
-        "title": "ClusterIP serves internal clients",
-        "narration": "A cluster workload can use the Service virtual IP when the network implementation supports that path. A laptop does not automatically have that route.",
+        "title": "ClusterIP is the inside phone",
+        "narration": "Only callers in the cluster can use this address. It normally does not work from your laptop.",
         "nodes": [
           {
             "id": "client",
-            "label": "In-cluster caller",
+            "label": "Caller in the cluster",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -251,7 +251,7 @@
           },
           {
             "id": "pod",
-            "label": "Backend Pod:80",
+            "label": "Pod:80",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -260,39 +260,39 @@
         "edges": [
           {
             "to": "svc",
-            "label": "internal path",
+            "label": "inside",
             "state": "active",
             "from": "client"
           },
           {
             "to": "pod",
-            "label": "forward",
+            "label": "pass on",
             "state": "active",
             "from": "svc"
           }
         ]
       },
       {
-        "title": "NodePort adds a node entry point",
-        "narration": "An external caller needs a reachable node address and allocated node port. Network rules and local VM/container boundaries still apply.",
+        "title": "NodePort is a side door",
+        "narration": "A port opens on every node. From outside, you need the address of a node, that port, and a firewall that lets you in.",
         "nodes": [
           {
             "id": "external",
-            "label": "External caller",
+            "label": "Caller from outside",
             "type": "actor",
             "state": "active",
             "detail": ""
           },
           {
             "id": "node",
-            "label": "Reachable node:nodePort",
+            "label": "Node address and node port",
             "type": "node",
             "state": "active",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "Selected backend Pod",
+            "label": "Pod",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -301,46 +301,46 @@
         "edges": [
           {
             "to": "node",
-            "label": "node network route",
+            "label": "must reach the node",
             "state": "active",
             "from": "external"
           },
           {
             "to": "pod",
-            "label": "Service forwarding",
+            "label": "pass on",
             "state": "active",
             "from": "node"
           }
         ]
       },
       {
-        "title": "LoadBalancer requires an implementation",
-        "narration": "A provider/controller provisions an external frontend and connects it to a supported backend path. Creating the Service object alone is not provisioning software.",
+        "title": "LoadBalancer is the front desk",
+        "narration": "A cloud gives you one public address. Something must be there to build it. The Service alone only asks for it.",
         "nodes": [
           {
             "id": "controller",
-            "label": "Load-balancer controller",
+            "label": "Load balancer builder",
             "type": "control",
             "state": "active",
             "detail": ""
           },
           {
             "id": "lb",
-            "label": "External frontend",
+            "label": "Public address",
             "type": "service",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "node",
-            "label": "Node entry/backend path",
+            "label": "Port on a node",
             "type": "node",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "Backend Pod",
+            "label": "Pod",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -349,19 +349,19 @@
         "edges": [
           {
             "to": "lb",
-            "label": "provision",
+            "label": "builds",
             "state": "active",
             "from": "controller"
           },
           {
             "to": "node",
-            "label": "implementation routing",
+            "label": "pass on",
             "state": "active",
             "from": "lb"
           },
           {
             "to": "pod",
-            "label": "forward",
+            "label": "pass on",
             "state": "active",
             "from": "node"
           }
@@ -371,12 +371,12 @@
     "variants": [
       {
         "id": "m06-l02-exposure-failure",
-        "label": "Failure: no LoadBalancer implementation is installed",
-        "description": "Failure: no LoadBalancer implementation is installed",
+        "label": "When nobody builds the front desk",
+        "description": "You ask for a LoadBalancer in a cluster that has none.",
         "frames": [
           {
-            "title": "The Service request is accepted",
-            "narration": "A local cluster accepts type LoadBalancer as valid API configuration. Internal Service fields can still be allocated.",
+            "title": "The order is accepted",
+            "narration": "The type LoadBalancer is allowed everywhere. The inside address works.",
             "nodes": [
               {
                 "id": "svc",
@@ -387,7 +387,7 @@
               },
               {
                 "id": "api",
-                "label": "API accepts object",
+                "label": "Order accepted",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
@@ -396,33 +396,33 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "persist request",
+                "label": "saved",
                 "state": "active",
                 "from": "api"
               }
             ]
           },
           {
-            "title": "External provisioning never occurs",
-            "narration": "No compatible controller provisions an external address. The internal workload can remain healthy while the external address is pending.",
+            "title": "The outside address never comes",
+            "narration": "EXTERNAL-IP stays at <pending>. The app is healthy. There is just nobody who builds load balancers.",
             "nodes": [
               {
                 "id": "svc",
-                "label": "External address pending",
+                "label": "EXTERNAL-IP: pending",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Internal backend healthy",
+                "label": "App is healthy",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "controller",
-                "label": "Implementation absent",
+                "label": "Nobody builds it",
                 "type": "control",
                 "state": "failed",
                 "detail": ""
@@ -431,15 +431,15 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "no provisioning",
+                "label": "never arrives",
                 "state": "blocked",
                 "from": "controller"
               }
             ]
           },
           {
-            "title": "Use the environment\u2019s supported access path",
-            "narration": "Install/configure the appropriate implementation through a deliberate platform setup, or use a local debugging tunnel for the exercise.",
+            "title": "Use what your cluster has",
+            "narration": "In a practice cluster, use kubectl port-forward. In your own data centre, install a load balancer such as MetalLB.",
             "nodes": [
               {
                 "id": "client",
@@ -450,7 +450,7 @@
               },
               {
                 "id": "pod",
-                "label": "Selected Pod",
+                "label": "One Pod",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -459,7 +459,7 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "temporary debugging tunnel",
+                "label": "tunnel for testing",
                 "state": "active",
                 "from": "client"
               }

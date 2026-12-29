@@ -25,7 +25,7 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
@@ -98,7 +98,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

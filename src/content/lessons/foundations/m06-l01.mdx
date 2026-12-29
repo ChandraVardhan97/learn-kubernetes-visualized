@@ -2,18 +2,18 @@
 {
   "lessonId": "m06-l01",
   "title": "Services and EndpointSlices",
-  "description": "Give a changing set of Pods a stable Service address and inspect the backends Kubernetes can route to.",
+  "description": "Pods get a new address every time they are replaced. A Service gives them one number that never changes.",
   "level": "foundations",
   "module": "m06",
   "order": 1,
-  "minutes": 14,
+  "minutes": 10,
   "prerequisites": [
     "m05-l03"
   ],
   "objectives": [
-    "Follow a Service selector from matching labels to EndpointSlice entries.",
-    "Trace a connection from a ClusterIP and Service port to the application port.",
-    "Verify Service connectivity from a client Pod inside the cluster."
+    "Explain why you never call a Pod by its own address.",
+    "Connect a Service to Pods with labels, and match up the ports.",
+    "Read the list of addresses behind a Service."
   ],
   "concepts": [
     {
@@ -52,24 +52,45 @@
     }
   ],
   "lab": "m06",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-stable-address-replaceable-backends" aria-hidden="true" />How a Service finds replaceable backends
+## <span id="mental-model-stable-address-replaceable-backends" aria-hidden="true" />The number that keeps changing
 
-A catalog frontend needs to call a catalog API. The API runs in a Pod today, and its replacement could have a different IP tomorrow. A **Service** gives clients a stable name and a way to reach the current backends. A Service of type `ClusterIP` gets a virtual IP for use inside the cluster. A client connects to that IP and the Service port. The network implementation forwards the connection to an eligible backend.
+Your shop has a web page and, behind it, a catalog app. The page has to call the catalog. You look up the catalog Pod's address, `10.244.1.7`, write it into the settings, and it works.
 
-For a Service with a selector, Kubernetes looks for Pods in the same namespace whose labels match. The EndpointSlice controller records matching backend addresses, ports, and conditions in objects called **EndpointSlices**. You can think of the Service as the address clients use and the slices as the list the network implementation uses to learn where traffic can go. Toggle a backend’s readiness in the first scene and compare the selected Pods with the eligible endpoints.
+Tomorrow the Pod is replaced and has the address `10.244.2.3`. The page is still calling the old one, and nobody answers. And when there are three copies of the catalog, which one should the page call?
+
+<RealLife title="one phone number for the restaurant">
+
+You do not have the private numbers of the cooks. You call the Mango Tree. The number has been the same for years, although the staff changes all the time. Someone who is free picks up.
+
+Inside, there is a list of who is on duty today. It changes with every shift. You never see it, and you do not need to.
+
+The phone number is a **Service**. The list of who is on duty is an **EndpointSlice**.
+
+</RealLife>
+
+A **Service** gives a group of Pods one lasting name and one lasting address, the **ClusterIP**. Calls to that address are passed to one of the Pods behind it.
+
+How does the Service know its Pods? You know the answer already: by their labels. The Service has a **selector**, and every Pod in the same namespace with matching labels belongs to it. Kubernetes keeps a list of their addresses in objects called **EndpointSlices**, and it updates that list whenever a Pod comes, goes, or stops being ready.
 
 <Scene id="m06-l01-selection" />
 
-## <span id="walkthrough-expose-an-existing-listener" aria-hidden="true" />Connect a Service port to the app’s listener
+## <span id="walkthrough-expose-an-existing-listener" aria-hidden="true" />Which port is which?
 
-Save the example as `service-demo.yaml` and apply it in a disposable namespace. The Deployment starts nginx on port 80 and gives the Pod the label `app: service-demo`. The Service selects that label and accepts TCP connections on port `8080`. Its `targetPort: http` refers to the port named `http` in each selected Pod. That name resolves to 80 in this example. Setting `containerPort` documents and names a port. The process in the container still has to listen there.
+Ports confuse almost everybody at first, because there are two:
+
+- **`port`** is the number that callers dial. It belongs to the Service.
+- **`targetPort`** is where the app in the Pod really listens.
+
+They may be the same, but they do not have to be. Think of a switchboard: customers dial 8080, and the call is put through to extension 80.
+
+Save this as `service-demo.yaml`:
 
 ```yaml
 apiVersion: apps/v1
@@ -84,7 +105,7 @@ spec:
   template:
     metadata:
       labels:
-        app: service-demo
+        app: service-demo # The Service looks for this.
     spec:
       containers:
         - name: web
@@ -104,52 +125,91 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: service-demo
+    app: service-demo # "These are my Pods."
   ports:
     - name: http
-      protocol: TCP
-      port: 8080 # Client-facing Service port.
-      targetPort: http # Resolves to the Pod's named port 80.
+      port: 8080       # What callers dial.
+      targetPort: http # Where the app listens: the port named http, so 80.
 ```
 
 ```bash
 kubectl apply -f service-demo.yaml
+kubectl rollout status deployment/service-demo --timeout=120s
 kubectl get service service-demo
-kubectl get pods -l app=service-demo --show-labels
-kubectl get endpointslices -l kubernetes.io/service-name=service-demo -o yaml
+kubectl get pods -l app=service-demo -o wide
+kubectl get endpointslices -l kubernetes.io/service-name=service-demo
 ```
 
-Check the Service address and compare the Pod IP with the addresses in its slices. Look for `conditions.ready` beside the backend. Send a request in the forwarding scene. Follow it from the client to the ready Pod and watch the response return. On a cluster using kube-proxy, it updates rules used to handle Service traffic. Some network implementations handle that job differently.
+Compare the addresses. The Service has its own, the `CLUSTER-IP`. The EndpointSlice lists the address of the Pod. Now scale to three and look at the list again:
 
-Open **Inspect the request** to follow one iptables example. Compare the destination before and after forwarding, then check what source address the client sees on the reply.
+```bash
+kubectl scale deployment/service-demo --replicas=3
+kubectl rollout status deployment/service-demo --timeout=120s
+kubectl get endpointslices -l kubernetes.io/service-name=service-demo
+```
+
+There are three addresses, and you did not touch the Service.
+
+## There is nobody sitting at the switchboard
+
+It is natural to picture the Service as a program somewhere that receives calls and passes them on. There is no such program. The ClusterIP is a **virtual** address: no machine has it.
+
+On most clusters, kube-proxy writes forwarding rules into every node. When a Pod calls the ClusterIP, its own node changes the destination to the address of one ready Pod, and off it goes. So there is no central point that can get overloaded or fail. For the same reason, you usually cannot `ping` a ClusterIP. Only the ports you defined exist.
 
 <Scene id="m06-l01-dataplane" />
 
-## <span id="practice-test-from-the-callers-network" aria-hidden="true" />Test from a Pod inside the cluster
+Open **Inspect the request** to see the addresses on one real call, before and after forwarding.
 
-Run the sample client in the same namespace. The short name `service-demo` resolves there, and the request goes to port 8080. The client exits after fetching the page, so the wait looks for `Succeeded`. Read its logs to see the nginx response, then remove the client Pod.
+## <span id="practice-test-from-the-callers-network" aria-hidden="true" />Call it from inside
+
+The ClusterIP only works inside the cluster. So start a small Pod, let it make the call, and read what it got:
 
 ```bash
 kubectl run service-client --image=busybox:1.36.1 --restart=Never \
   --command -- sh -c 'wget -qO- http://service-demo:8080/'
-# This finite client can finish before a Ready condition is observed.
 kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/service-client --timeout=90s
 kubectl logs service-client
 kubectl delete pod service-client
 ```
 
-Repeat after checking the selector and endpoint addresses in the [Service networking lab](/labs/m06/). If you change a label to break the match, observe which fields change before restoring it.
+You see the nginx page. The client used only a name and a port. It knows nothing about Pods.
 
-## <span id="pitfalls" aria-hidden="true" />Read endpoint conditions
+Leave `service-demo` running, because the next two lessons use it.
 
-An EndpointSlice entry can still show a Pod address while `ready` is false. Inspect conditions as well as the address. Options such as publishing unready addresses and routing behavior during termination affect special cases. When debugging a typical Service, first confirm matching Pods, ready backends, and agreement between the target port and the application listener.
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**One letter of difference.** The Service looks for `app: catalog`, and the Pods say `app: catalogue`. Nothing complains. The Service exists, the name works, the Pods are healthy, and every call fails. The proof is an empty list of endpoints. Make this your first check.
+
+**Dialling the right number, but the wrong extension.** The list has addresses, but `targetPort` points to a port where nothing listens. You get `connection refused`.
+
+**Forgetting that only ready Pods are called.** A Pod that fails its readiness probe is taken off duty. If all of them fail, the Service has nobody to call.
+
+**Thinking `containerPort` opens a port.** It is only a note and a place to give the port a name. The app opens the port by listening on it.
+
+<KeyPoints>
+
+- Pod addresses change. A Service has one name and one address that stay.
+- A Service finds its Pods by labels, in its own namespace.
+- `port` is what callers dial, and `targetPort` is where the app listens.
+- EndpointSlices show who is really behind a Service. Empty means: check the labels and the readiness.
+- The ClusterIP is a rule on every node, not a program.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, KCNA">
+
+`kubectl expose deployment web --port=8080 --target-port=80` creates a Service with the right selector in one line. To check one, `kubectl get endpointslices` or `kubectl describe service NAME` shows the addresses at a glance. Many "fix the app" tasks are exactly the one-letter mistake above.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Service exists and DNS returns an IP, but its selector says app: catalog while the Pods say app: catalogue. Where will the connection go?</summary>
+<summary>The Service exists and its name works, but its selector says app: catalog while the Pods say app: catalogue. What does a caller experience?</summary>
 
-The labels do not match, so this Service has no eligible backends from those Pods. Its name can still resolve to the ClusterIP. Compare the selector with the Pod labels and correct the intended match before debugging the application itself.
+The name leads to the ClusterIP as usual, but there is nobody behind it, so the connection fails. With kube-proxy, that is usually a quick `connection refused`. The app is healthy, and restarting it would not help. Correct the selector.
 
 </details>
+
+Try the [Service lab](/labs/m06/). Next question: how does the name `service-demo` work at all, and how do people outside get in?

@@ -27,7 +27,7 @@ One of the two workers has stopped reporting. A Pod runs on each worker.
 
 ### Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
@@ -102,7 +102,7 @@ bash check.sh m22-node
 
 ### Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh
@@ -143,7 +143,7 @@ Three apps run in the namespace. Only m22-backup should read the Secret m22-payr
 
 ### Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
@@ -208,7 +208,7 @@ bash check.sh m22-audit
 
 ### Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

@@ -1,10 +1,10 @@
-# Remove a ready backend without restarting it
+# Stop visitors without a restart
 
 Guided exercise
 
 ## Objective
 
-Observe how a readiness failure updates EndpointSlices, then restore readiness and roll back a Pod template change.
+Make one Pod unready and see that it gets no more visitors but is not restarted. Then roll out a change and undo it.
 
 ## Requirements & expected results
 
@@ -12,26 +12,26 @@ Observe how a readiness failure updates EndpointSlices, then restore readiness a
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Give probe and EndpointSlice updates time to converge. The lab intentionally changes one of two web Pods.
+- Some steps need a few seconds before you see the result. Only one of the two Pods is made unready.
 
 **Initial state**
 
-Deployment m05 is available, and both Pods initially satisfy the readiness probe because /tmp/ready exists.
+Both Pods of Deployment m05 are ready. Their readiness probe looks for the file /tmp/ready, and it is there.
 
 **Expected results**
 
-- One Pod becomes unready and its EndpointSlice entry reports ready=false while its restart count stays stable.
-- Restoring the sentinel returns the Pod to Ready. A separate template edit creates a rollout that you can undo.
+- One Pod becomes unready. The EndpointSlice says ready=false for it, and the number of restarts does not change.
+- When the file is back, the Pod is ready again. A change to the Pod template starts a rollout, and you can undo it.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
    ```
 
-2. Apply the Deployment and Service and wait for two available replicas.
+2. Create the Deployment and the Service, and wait until two Pods are ready.
 
    ```bash
    (
@@ -43,7 +43,7 @@ Deployment m05 is available, and both Pods initially satisfy the readiness probe
 
 ## Diagnose
 
-1. Read the readiness probe and see the backend conditions before making a change.
+1. Find the readiness probe in the YAML, then see what the EndpointSlice says about each Pod.
 
    ```bash
    (
@@ -58,7 +58,7 @@ Deployment m05 is available, and both Pods initially satisfy the readiness probe
 <details>
 <summary>Reveal solution</summary>
 
-1. Remove the sentinel from one Pod, wait for Ready=false, and check that the restart count stays the same.
+1. Delete the file in one Pod and wait until the Pod is not ready. Then check that it was not restarted, and put the file back.
 
    ```bash
    (
@@ -75,7 +75,7 @@ Deployment m05 is available, and both Pods initially satisfy the readiness probe
    )
    ```
 
-2. Edit the Pod template, wait for the rollout, and then undo it. The template edit changes the revision.
+2. Change the Pod template, wait until the new Pods are ready, and then go back. Every change to the template gets its own number in the history.
 
    ```bash
    (
@@ -91,7 +91,7 @@ Deployment m05 is available, and both Pods initially satisfy the readiness probe
 
 ## Verify
 
-1. Confirm the Deployment is available and undo removed the release annotation.
+1. Check that two Pods are ready and that the annotation from the change is gone.
 
    ```bash
    (
@@ -110,7 +110,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

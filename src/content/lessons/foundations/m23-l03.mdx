@@ -1,0 +1,181 @@
+---
+{
+  "lessonId": "m23-l03",
+  "title": "Run your first app",
+  "description": "Start a small cluster on your own computer, put an app on it, break it on purpose, and watch it come back.",
+  "level": "foundations",
+  "module": "m23",
+  "order": 3,
+  "minutes": 15,
+  "prerequisites": [
+    "m23-l02"
+  ],
+  "objectives": [
+    "Start a practice cluster on your computer and check that it is healthy.",
+    "Run an app, open it in a browser, and change the number of copies.",
+    "Delete a copy and explain who brought it back."
+  ],
+  "concepts": [
+    {
+      "id": "m23-l03-first-deployment",
+      "title": "Your first Deployment",
+      "scene": "m23-l03-first"
+    },
+    {
+      "id": "m23-l03-kind",
+      "title": "Practice clusters with kind",
+      "scene": "m23-l03-first"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Create a Deployment with kubectl",
+      "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/deploy-app/deploy-intro/"
+    },
+    {
+      "title": "kubectl quick reference",
+      "url": "https://kubernetes.io/docs/reference/kubectl/quick-reference/"
+    },
+    {
+      "title": "kind quick start",
+      "url": "https://kind.sigs.k8s.io/docs/user/quick-start/"
+    }
+  ],
+  "lab": "m23",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Opening day
+
+You could read about swimming for a month. At some point you have to get into the water. In this lesson you run something real, and every later lesson explains a piece of what you just saw. If a word is unclear on the way, let it go. The goal today is to see the whole thing work once.
+
+## Start a cluster on your computer
+
+A real cluster has several computers. For practice, we pretend. A small tool called **kind** (short for "Kubernetes in Docker") starts a few containers and makes each one behave like a separate computer. To Kubernetes, they look like three machines. To you, they are three containers that you can delete at any time.
+
+<RealLife title="a toy kitchen that really cooks">
+
+Pilots train in a flight simulator before they fly passengers. kind is your simulator. The controls are the real ones, and the commands you learn are exactly those you would use at work. The difference is that crashing it costs nothing.
+
+</RealLife>
+
+Follow the [setup steps](/labs/#setup) once. They install the tools in one folder and create the cluster. Then ask the cluster who is there:
+
+```bash
+kubectl get nodes
+```
+
+`kubectl` is the command you use to talk to Kubernetes. People pronounce it "kube control" or "kube cuttle". You should see one `control-plane` and two workers, all `Ready`. In restaurant words: one management office and two kitchens, all open.
+
+## Ask for an app
+
+First make a separate room for this exercise, so that it is easy to clean up. Kubernetes calls such a room a **namespace**.
+
+```bash
+kubectl create namespace first-app
+kubectl -n first-app create deployment web --image=nginx:1.28.0-alpine --replicas=2
+```
+
+Read the second line slowly. In the room `first-app`, create a deployment called `web`, from the image `nginx`, with two copies. An **image** is the packed app, and nginx is a small web server that many people use. A **Deployment** is a standing order: "always keep two of these running".
+
+Now look at what happened:
+
+```bash
+kubectl -n first-app get pods -o wide
+```
+
+There are two lines, one for each copy. Each copy lives in a **Pod**. At first the status may say `ContainerCreating`, because the image is being downloaded. Repeat the command until both say `Running` and `1/1`. The `NODE` column shows which machine each one landed on. You never chose a machine. Kubernetes did.
+
+<Scene id="m23-l03-first" />
+
+## Open it in your browser
+
+The app runs inside the cluster, and your browser is outside. For a quick look, kubectl can build a private tunnel from your computer to the app:
+
+```bash
+kubectl -n first-app port-forward deployment/web 8080:80
+```
+
+Leave it running and open `http://localhost:8080`. You should see "Welcome to nginx!". That page was served from a container, in a Pod, on a pretend computer, in a cluster on your desk. Press Ctrl+C to close the tunnel. The app keeps running without it.
+
+## Break it on purpose
+
+This is the moment that makes people like Kubernetes. Copy the name of one Pod from the list and delete it:
+
+```bash
+kubectl -n first-app get pods
+kubectl -n first-app delete pod PASTE-ONE-NAME-HERE
+kubectl -n first-app get pods
+```
+
+You deleted one, and there are still two. Look at the names and ages: one of them is new. You did not restart anything. The standing order says two, Kubernetes counted one, so it made another.
+
+## Change your mind
+
+The Friday rush begins, and two are not enough:
+
+```bash
+kubectl -n first-app scale deployment/web --replicas=4
+kubectl -n first-app get pods
+```
+
+Now there are four. Set it back to 1 and three of them disappear. Again, you never say which. You only change the number in the standing order.
+
+## See the order as a file
+
+Commands are handy, but nobody remembers what they typed last month. Teams write their orders down as files. kubectl can write one for you, without creating anything:
+
+```bash
+kubectl create deployment web --image=nginx:1.28.0-alpine --replicas=2 \
+  --dry-run=client -o yaml > web.yaml
+cat web.yaml
+```
+
+`--dry-run=client` means "only pretend", and `-o yaml` means "show me the form". Compare the file with the YAML shapes from the last lesson. You will find values, groups and one list. From now on the course mostly uses files like this one.
+
+## Clean up
+
+```bash
+kubectl delete namespace first-app
+```
+
+Deleting the room deletes everything in it. That is convenient here and dangerous at work, so always check the name twice.
+
+## When something does not work
+
+**`connection refused` or no nodes at all.** Docker is not running, or this terminal does not know about the cluster. Start Docker, then run `source ./lab-env.sh` in the lab folder again.
+
+**A Pod stays in `ContainerCreating`.** The first download can take a minute. If it takes longer, ask for the story: `kubectl -n first-app describe pod NAME`. The last lines, called Events, say what the cluster is busy with.
+
+**"I deleted the Pod and it came back. How do I get rid of it?"** Delete the order, not the dish: `kubectl -n first-app delete deployment web`.
+
+<KeyPoints>
+
+- kind gives you a practice cluster made of containers. It is free to break.
+- A Deployment is a standing order for a number of copies. Each copy runs in a Pod.
+- Delete a Pod and the standing order brings a new one.
+- `kubectl create ... --dry-run=client -o yaml` writes a file for you to edit.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`--dry-run=client -o yaml` is the best time saver in the exam. Generate a file, change two lines, apply it. Typing YAML from memory is slower and full of small mistakes.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You scale the Deployment to 3 and then delete two Pods at the same time. How many Pods are there a minute later?</summary>
+
+Three. The standing order still says three, so Kubernetes replaces both. To have fewer, change the number in the Deployment.
+
+</details>
+
+Do it once more on your own with the [first lab](/labs/m23/), which checks your work. Then we open the box and look at what a container really is.

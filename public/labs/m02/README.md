@@ -4,7 +4,7 @@ Guided exercise
 
 ## Objective
 
-Trace Deployment ownership and verify that the controller replaces a Pod with a new identity.
+Find out who looks after a Pod, delete it, and see that a new one with a new identity takes its place.
 
 ## Requirements & expected results
 
@@ -12,26 +12,26 @@ Trace Deployment ownership and verify that the controller replaces a Pod with a 
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- The Deployment needs enough capacity to schedule two small nginx Pods.
+- The cluster has room for two small nginx Pods.
 
 **Initial state**
 
-The setup applies Deployment m02 with two replicas and waits for both to become available.
+The first step creates Deployment m02 with two copies and waits until both are ready.
 
 **Expected results**
 
-- A ReplicaSet owns the original Pod.
-- After you delete one Pod, its UID disappears and the same Deployment again has two ready replicas.
+- The Pods belong to a ReplicaSet.
+- After you delete one Pod, its UID is gone for good, and two Pods are ready again.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
    ```
 
-2. Apply the Deployment and wait for it to become available.
+2. Create the Deployment and wait until its Pods are ready.
 
    ```bash
    (
@@ -43,7 +43,7 @@ The setup applies Deployment m02 with two replicas and waits for both to become 
 
 ## Diagnose
 
-1. Find the controllers and inspect the Pod owner. The owner is a ReplicaSet, which is itself owned by the Deployment.
+1. Ask each Pod who its owner is. The answer is a ReplicaSet, and that one belongs to the Deployment.
 
    ```bash
    (
@@ -59,7 +59,7 @@ The setup applies Deployment m02 with two replicas and waits for both to become 
 <details>
 <summary>Reveal solution</summary>
 
-1. Save the victim UID, delete the Pod, then wait for the replacement. The Deployment specification still asks for two replicas.
+1. Write down the UID of one Pod, delete the Pod, and wait for the new one. The Deployment still asks for two.
 
    ```bash
    (
@@ -78,7 +78,7 @@ The setup applies Deployment m02 with two replicas and waits for both to become 
 
 ## Verify
 
-1. Check the ready replica count and compare the current Pod names against your initial list.
+1. Check that two Pods are ready, and compare their names with your first list.
 
    ```bash
    (
@@ -96,7 +96,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

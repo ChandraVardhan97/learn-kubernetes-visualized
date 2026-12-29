@@ -1,0 +1,207 @@
+---
+{
+  "lessonId": "m23-l02",
+  "title": "Just enough Linux and YAML",
+  "description": "The handful of terminal and file ideas that every later lesson leans on, explained from zero.",
+  "level": "foundations",
+  "module": "m23",
+  "order": 2,
+  "minutes": 14,
+  "prerequisites": [
+    "m23-l01"
+  ],
+  "objectives": [
+    "Explain what a process, an exit code, an environment variable and a port are.",
+    "Read file permissions and know why \"root\" matters.",
+    "Read and write the three shapes that every YAML file is made of."
+  ],
+  "concepts": [
+    {
+      "id": "m23-l02-process",
+      "title": "Processes and exit codes",
+      "scene": "m23-l02-process"
+    },
+    {
+      "id": "m23-l02-yaml",
+      "title": "YAML basics",
+      "scene": "m23-l02-yaml"
+    }
+  ],
+  "sources": [
+    {
+      "title": "YAML 1.2.2 specification",
+      "url": "https://yaml.org/spec/1.2.2/"
+    },
+    {
+      "title": "Linux signals",
+      "url": "https://man7.org/linux/man-pages/man7/signal.7.html"
+    },
+    {
+      "title": "Linux file permissions",
+      "url": "https://man7.org/linux/man-pages/man1/chmod.1.html"
+    }
+  ],
+  "lab": "m23",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## You need less than you think
+
+Kubernetes runs Linux containers and is steered with text files. So two things come up in every lesson: a little Linux and a format called YAML. You do not need to become a Linux administrator. This page covers what the course actually uses. If you already live in a terminal, skip ahead to the YAML part.
+
+Open the Terminal app on a Mac, or your Ubuntu window on Windows. You type a command, press Enter, and the computer prints an answer.
+
+```bash
+mkdir -p ~/k8s-practice   # make a folder
+cd ~/k8s-practice         # step into it
+echo 'We are open' > sign.txt   # write a line into a file
+ls -l                     # list what is here
+cat sign.txt              # print the file
+```
+
+Anything after `#` is a note for you, and the computer ignores it. The `>` sends a command's output into a file instead of the screen.
+
+## A process is a program that is running
+
+A program is a file on the disk. When you start it, the running thing is called a **process**. Start the same program twice and you have two processes, each with its own number, the **process ID** or PID.
+
+<RealLife title="the recipe and the cooking">
+
+A program is a recipe in a book. A process is somebody cooking it right now. The recipe can sit on the shelf for years, and two cooks can follow the same recipe at the same time without getting in each other's way.
+
+</RealLife>
+
+```bash
+sleep 300 &     # start a process that waits 300 seconds, in the background
+ps              # list your processes: find sleep and its PID
+kill %1         # politely ask it to stop
+```
+
+When a process ends, it leaves behind a number called the **exit code**. Zero means "I finished and all is well". Any other number means "something went wrong". It is like a cook leaving the kitchen: either a thumbs up, or a number that says which kind of trouble there was.
+
+```bash
+ls sign.txt; echo "exit code: $?"
+ls no-such-file; echo "exit code: $?"
+```
+
+The first prints 0. The second prints something other than 0. Kubernetes reads exactly this number to decide whether your app finished happily or crashed.
+
+<Scene id="m23-l02-process" />
+
+`kill` has a misleading name. By default it sends a polite signal called **SIGTERM**, which means "please finish up and leave". A process can catch it, save its work and exit. **SIGKILL** is the other one. It cannot be caught, and the process is gone at once. Kubernetes always asks politely first and uses force only when time runs out. You will meet both again when Pods shut down.
+
+## Settings from outside: environment variables
+
+An **environment variable** is a named note that a process receives when it starts.
+
+```bash
+GREETING=hello sh -c 'echo "$GREETING from inside"'
+```
+
+The app can read the note, but it only gets it once, at the start. If you change the note later, the running process does not notice. Keep this in mind. It explains a surprise that catches almost everyone in the lesson about configuration.
+
+## Who may do what: users and permissions
+
+Run `ls -l sign.txt` and look at the start of the line. You see something like `-rw-r--r--`. Skip the first character and read the rest in groups of three: the owner, the group, and everybody else. `r` means read, `w` means write, `x` means run. So here the owner may read and write, and everyone else may only read.
+
+One user is allowed to do everything: **root**, user number 0. It is the person with the master key. An app running as root can do far more damage when someone breaks into it, so a good part of the security lessons is about not doing that.
+
+## Reaching an app: addresses and ports
+
+A computer has an address on the network, and it can run many apps at once. A **port** is a number that says which app you want. The address is the building, the port is the flat number.
+
+If you have Python installed, you can try it. The first command serves the current folder as a tiny website. Leave it running and use a second terminal for the rest.
+
+```bash
+python3 -m http.server 8000
+```
+
+```bash
+curl http://127.0.0.1:8000/sign.txt
+```
+
+`curl` is a web browser without pictures. `127.0.0.1` is a special address that always means "this computer itself", and it is also called `localhost`. You should see "We are open". Go back to the first terminal and press Ctrl+C to stop the server.
+
+## YAML is a form you fill in
+
+You tell Kubernetes what you want by writing a YAML file. YAML looks like code, but nothing in it runs. It is a form with labelled boxes. There are only three shapes to learn.
+
+**A label with a value.** The space after the colon is required.
+
+```yaml
+name: Mango Tree
+tables: 12
+open: true
+```
+
+**A group.** Lines that are moved to the right belong to the line above them.
+
+```yaml
+address:
+  street: Market Road
+  number: 5
+```
+
+**A list.** Every item starts with a dash.
+
+```yaml
+menu:
+  - dish: Mango curry
+    price: 9
+  - dish: Lentil soup
+    price: 6
+```
+
+The list above has two items, and each item is a little group of its own. Read it aloud: "The menu has two entries. The first has a dish and a price. The second has a dish and a price." Every Kubernetes file is built from these three shapes, however long it is.
+
+<Scene id="m23-l02-yaml" />
+
+## The mistakes everybody makes
+
+**Wrong indentation.** The spaces are not decoration. They say what belongs to what. Move a line two spaces and it can end up in a different box.
+
+**Tabs.** YAML only accepts spaces for indentation. Most editors can turn the Tab key into two spaces. Switch that on.
+
+**Text that looks like something else.** Without quotes, `1.10` is a number and becomes 1.1, and `true` is a yes-or-no value instead of a word. If you mean text, put quotes around it: `"1.10"`, `"true"`. Kubernetes is strict about this for environment variables, whose values must always be text.
+
+**Forgetting `---`.** One file can hold several forms. A line with three dashes separates them.
+
+<KeyPoints>
+
+- A process is a running program. Exit code 0 means it ended well, and anything else means trouble.
+- SIGTERM asks a process to stop. SIGKILL ends it without asking.
+- A process receives its environment variables once, when it starts.
+- An address finds the machine, and a port finds the app on it.
+- YAML has values, groups and lists. Indentation decides what belongs together.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, CKS">
+
+The hands-on exams happen in a Linux terminal, and you edit YAML under time pressure. Get comfortable with one editor now, `vim` or `nano`. In vim, these settings save you from tab trouble: `set expandtab tabstop=2 shiftwidth=2`. Practise moving a whole block left and right.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>In this YAML, how many containers are there, and which image belongs to "helper"?</summary>
+
+```yaml
+containers:
+  - name: web
+    image: nginx:1.28.0-alpine
+  - name: helper
+    image: busybox:1.37.0
+```
+
+There are two, because there are two dashes at the same level. The lines under a dash belong to that item, so `helper` uses `busybox:1.37.0`.
+
+</details>
+
+Now you have everything you need. In the next lesson you put a real app on a cluster. The [first lab](/labs/m23/) goes with it.

@@ -25,7 +25,7 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'

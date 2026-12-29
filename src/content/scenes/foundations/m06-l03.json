@@ -1,32 +1,32 @@
 [
   {
     "id": "m06-l03-startup",
-    "title": "Choose evidence for the startup stage",
+    "title": "How far did the Pod get?",
     "kind": "flow",
-    "description": "Separate unscheduled objects, image preparation failures, and executed-process failures.",
-    "assumption": "One current Pod is inspected; events and prior logs exist only while retained by the environment.",
+    "description": "Where a Pod stopped tells you where to look.",
+    "assumption": "One Pod is shown. Events and old logs are kept only for a limited time.",
     "frames": [
       {
-        "title": "Check assignment and conditions",
-        "narration": "A Pending Pod without a node needs scheduling evidence. A bound Pending Pod can instead be preparing images or mounts.",
+        "title": "Does it have a node?",
+        "narration": "If a Pending Pod has no node, look at the scheduler. If it has one, the node is still preparing something.",
         "nodes": [
           {
             "id": "operator",
-            "label": "get -o wide + describe",
+            "label": "get -o wide, describe",
             "type": "actor",
             "state": "active",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "Pod assignment + conditions",
+            "label": "Does it have a node?",
             "type": "pod",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "events",
-            "label": "Component event reasons",
+            "label": "Events with the reason",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -35,21 +35,21 @@
         "edges": [
           {
             "to": "pod",
-            "label": "read fields",
+            "label": "look",
             "state": "active",
             "from": "operator"
           },
           {
             "to": "events",
-            "label": "read concrete reasons",
+            "label": "read",
             "state": "active",
             "from": "operator"
           }
         ]
       },
       {
-        "title": "Distinguish before-execution failure",
-        "narration": "ImagePullBackOff means image preparation is retrying. No application process from that failed start exists to write useful application logs.",
+        "title": "Did the image arrive?",
+        "narration": "ImagePullBackOff means that it did not. The app never ran, so there are no logs.",
         "nodes": [
           {
             "id": "pod",
@@ -60,14 +60,14 @@
           },
           {
             "id": "runtime",
-            "label": "Image pull failure",
+            "label": "Image did not arrive",
             "type": "control",
             "state": "failed",
             "detail": ""
           },
           {
             "id": "logs",
-            "label": "No app start output",
+            "label": "No logs yet",
             "type": "object",
             "state": "idle",
             "detail": ""
@@ -76,33 +76,33 @@
         "edges": [
           {
             "to": "pod",
-            "label": "waiting reason",
+            "label": "because",
             "state": "active",
             "from": "runtime"
           }
         ]
       },
       {
-        "title": "Inspect a process that did execute",
-        "narration": "For repeated exits, read termination reason, exit code, current logs, and previous-container logs if retained. These explain a different boundary than scheduling.",
+        "title": "Did the app run and stop?",
+        "narration": "Then read the exit code and the logs. Use --previous for the run before the restart.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Restarting application",
+            "label": "App stops again and again",
             "type": "pod",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "termination",
-            "label": "Reason + exit code",
+            "label": "Reason and exit code",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "logs",
-            "label": "Current / previous logs",
+            "label": "Logs, and --previous",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -111,13 +111,13 @@
         "edges": [
           {
             "to": "termination",
-            "label": "reported state",
+            "label": "look",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "logs",
-            "label": "process output",
+            "label": "read",
             "state": "active",
             "from": "pod"
           }
@@ -127,23 +127,23 @@
     "variants": [
       {
         "id": "m06-l03-startup-failure",
-        "label": "Failure: delete before collecting evidence",
-        "description": "Failure: delete before collecting evidence",
+        "label": "When you delete the evidence",
+        "description": "A restart feels like a fix, but it removes the traces.",
         "frames": [
           {
-            "title": "A failing Pod contains useful state",
-            "narration": "The current Pod has termination details and prior container output. The replacement may not preserve these observations.",
+            "title": "The broken Pod knows the reason",
+            "narration": "It has the exit code, the events and the last logs.",
             "nodes": [
               {
                 "id": "pod",
-                "label": "Failing Pod UID A",
+                "label": "Broken Pod A",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "evidence",
-                "label": "Exit + prior logs",
+                "label": "Exit code and logs",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -152,33 +152,33 @@
             "edges": [
               {
                 "to": "evidence",
-                "label": "available evidence",
+                "label": "holds",
                 "state": "active",
                 "from": "pod"
               }
             ]
           },
           {
-            "title": "Deletion discards a useful target",
-            "narration": "A controller creates Pod B, but commands aimed at A can no longer retrieve its ordinary live-object state or logs.",
+            "title": "You delete it",
+            "narration": "A new Pod appears. The logs of the old one are gone.",
             "nodes": [
               {
                 "id": "old",
-                "label": "Pod A removed",
+                "label": "Pod A is gone",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "new",
-                "label": "Replacement Pod B",
+                "label": "New Pod B",
                 "type": "pod",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "evidence",
-                "label": "Evidence may be lost",
+                "label": "Logs of A are gone",
                 "type": "object",
                 "state": "warning",
                 "detail": ""
@@ -187,26 +187,26 @@
             "edges": [
               {
                 "to": "evidence",
-                "label": "target disappeared",
+                "label": "took them along",
                 "state": "blocked",
                 "from": "old"
               }
             ]
           },
           {
-            "title": "Collect first, then change deliberately",
-            "narration": "Capture necessary status and redacted logs, identify the likely cause, and make a targeted repair. Use centralized observability for durable incident history.",
+            "title": "First look, then act",
+            "narration": "Save the events and the logs. Find the cause, fix it, and only then replace the Pod.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Collect relevant evidence",
+                "label": "Save events and logs",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "fix",
-                "label": "Targeted configuration fix",
+                "label": "Fix the cause",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -215,7 +215,7 @@
             "edges": [
               {
                 "to": "fix",
-                "label": "cause-driven change",
+                "label": "then",
                 "state": "active",
                 "from": "operator"
               }
@@ -227,25 +227,25 @@
   },
   {
     "id": "m06-l03-request",
-    "title": "Narrow a broken Service request",
+    "title": "Follow the call until it stops",
     "kind": "flow",
-    "description": "Compare DNS, frontend routing, endpoint selection, and backend listener evidence.",
-    "assumption": "A normal ClusterIP Service and one same-namespace debug client are used; no external gateway is involved.",
+    "description": "A Service does not answer. Check one step after the other.",
+    "assumption": "A normal Service and one test Pod in the same namespace are shown.",
     "frames": [
       {
-        "title": "Reproduce from the actual caller network",
-        "narration": "The client asks for debug-mismatch:8080. Record whether failure is DNS, connection, or an HTTP response before changing anything.",
+        "title": "Call from the same place",
+        "narration": "The test Pod calls debug-mismatch:8080. Write down what fails: the name, the connection, or the page.",
         "nodes": [
           {
             "id": "client",
-            "label": "Debug client Pod",
+            "label": "Test Pod",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "dns",
-            "label": "Cluster DNS answer",
+            "label": "Name works",
             "type": "service",
             "state": "ready",
             "detail": ""
@@ -261,21 +261,21 @@
         "edges": [
           {
             "to": "dns",
-            "label": "resolve name",
+            "label": "look up",
             "state": "active",
             "from": "client"
           },
           {
             "to": "svc",
-            "label": "attempt request",
+            "label": "call",
             "state": "active",
             "from": "client"
           }
         ]
       },
       {
-        "title": "Inspect endpoint and listener boundaries",
-        "narration": "The Service has no matching ready endpoint because its selector is wrong. A direct backend or port-forward can still show the application itself responds.",
+        "title": "Look at the list",
+        "narration": "The name works, but the EndpointSlice is empty. The app itself is fine. The selector of the Service is wrong.",
         "nodes": [
           {
             "id": "svc",
@@ -286,14 +286,14 @@
           },
           {
             "id": "slice",
-            "label": "No matching backend",
+            "label": "List is empty",
             "type": "object",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "nginx listener healthy",
+            "label": "nginx is healthy",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -302,46 +302,46 @@
         "edges": [
           {
             "to": "slice",
-            "label": "empty set",
+            "label": "nobody",
             "state": "active",
             "from": "svc"
           },
           {
             "to": "pod",
-            "label": "not selected",
+            "label": "does not fit",
             "state": "blocked",
             "from": "svc"
           }
         ]
       },
       {
-        "title": "Repair and verify the original path",
-        "narration": "Correct only the selector, observe ready endpoint records, then repeat the same client request. API acceptance alone is not the repair proof.",
+        "title": "Fix it and call again",
+        "narration": "Correct the selector and check that the list has addresses. Then make the same call as before. Only that proves the fix.",
         "nodes": [
           {
             "id": "client",
-            "label": "Same client request",
+            "label": "The same call",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "svc",
-            "label": "Correct selector",
+            "label": "Corrected selector",
             "type": "service",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "slice",
-            "label": "Ready endpoint present",
+            "label": "Pod is on the list",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "HTTP response",
+            "label": "The page",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -350,19 +350,19 @@
         "edges": [
           {
             "to": "slice",
-            "label": "reconciled record",
+            "label": "list is updated",
             "state": "active",
             "from": "svc"
           },
           {
             "to": "svc",
-            "label": "retest original path",
+            "label": "call again",
             "state": "active",
             "from": "client"
           },
           {
             "to": "pod",
-            "label": "forward after repair",
+            "label": "answer",
             "state": "active",
             "from": "svc"
           }
@@ -372,23 +372,23 @@
     "variants": [
       {
         "id": "m06-l03-request-failure",
-        "label": "Failure: a tunnel result is overgeneralized",
-        "description": "Failure: a tunnel result is overgeneralized",
+        "label": "When you test another path",
+        "description": "port-forward works, and the Service is still broken.",
         "frames": [
           {
-            "title": "A Pod port-forward succeeds",
-            "narration": "The operator forwards directly to one Pod and receives a response. This proves that selected backend works through the tunnel.",
+            "title": "The tunnel works",
+            "narration": "port-forward goes straight to a Pod. So the app is healthy.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Laptop port-forward",
+                "label": "port-forward from laptop",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Selected Pod responds",
+                "label": "Pod answers",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -397,33 +397,33 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "debug tunnel",
+                "label": "tunnel",
                 "state": "active",
                 "from": "operator"
               }
             ]
           },
           {
-            "title": "The original Service path still fails",
-            "narration": "The client Pod uses DNS and Service forwarding, which the tunnel bypassed. Its selector mismatch remains unfixed.",
+            "title": "The real path does not",
+            "narration": "The tunnel did not use the Service at all. Its selector is still wrong.",
             "nodes": [
               {
                 "id": "client",
-                "label": "Client Pod still fails",
+                "label": "Test Pod still fails",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "svc",
-                "label": "Broken Service selector",
+                "label": "Wrong selector",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Backend remains healthy",
+                "label": "Pod is healthy",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -432,7 +432,7 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "original path fails",
+                "label": "real path",
                 "state": "blocked",
                 "from": "client"
               },
@@ -445,26 +445,26 @@
             ]
           },
           {
-            "title": "Validate each distinct path",
-            "narration": "Keep the tunnel success as backend evidence. Repair the Service boundary and repeat the original client request before declaring recovery.",
+            "title": "Test the way the visitors come",
+            "narration": "Remember that the app works, fix the Service, and then test through the Service.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Targeted Service fix",
+                "label": "Fix the Service",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "client",
-                "label": "Original request succeeds",
+                "label": "The same call works",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "svc",
-                "label": "Backend selection restored",
+                "label": "Pod is on the list",
                 "type": "service",
                 "state": "ready",
                 "detail": ""
@@ -473,13 +473,13 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "repair",
+                "label": "fix",
                 "state": "active",
                 "from": "operator"
               },
               {
                 "to": "svc",
-                "label": "verify actual path",
+                "label": "test",
                 "state": "active",
                 "from": "client"
               }

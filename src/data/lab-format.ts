@@ -36,8 +36,8 @@ export function step(text: string, command?: string): LabStep {
   const body = command.split('\n').map(line => '  ' + line).join('\n');
   return { text, command: '(\n  set -euo pipefail\n' + body + '\n)' };
 }
-export const start = step('Check that the shell targets the disposable lab cluster and create its namespace if needed.', "bash -c 'source ./_common.sh'");
-export const cleanup = [step('Remove the resources created by this exercise.', 'bash cleanup.sh')];
+export const start = step('Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.', "bash -c 'source ./_common.sh'");
+export const cleanup = [step('Remove everything this lab has created.', 'bash cleanup.sh')];
 export const docs = (title: string, path: string) => ({ title, url: `https://kubernetes.io/docs/${path}/` });
 
 export const labRequirements = [

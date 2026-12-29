@@ -2,18 +2,18 @@
 {
   "lessonId": "m01-l02",
   "title": "Images and registries",
-  "description": "Follow an image from a registry to a node and learn to tell a release label from the actual bytes.",
+  "description": "Where a container's files come from, how they travel to a machine, and why the same name can mean two different things.",
   "level": "foundations",
   "module": "m01",
   "order": 2,
-  "minutes": 14,
+  "minutes": 9,
   "prerequisites": [
     "m01-l01"
   ],
   "objectives": [
-    "Follow the image and container filesystem layers.",
-    "Read an image reference and distinguish tags from digests.",
-    "Tell an image pull failure from an application startup failure."
+    "Explain what is in an image and why images are built in layers.",
+    "Read an image name and tell a tag from a digest.",
+    "Tell a problem with fetching an image from a problem with the app itself."
   ],
   "concepts": [
     {
@@ -47,24 +47,61 @@
     }
   ],
   "lab": "m01",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-packaged-starting-point" aria-hidden="true" />What a container image contains
+## <span id="mental-model-a-packaged-starting-point" aria-hidden="true" />"But it works on my laptop"
 
-Say you want five machines to run the same web server you tried on your laptop. The machines need the program, its libraries, and its starting files. An **image** packages those files and configuration, including how to start the program. A **container** is a running instance or a stopped instance made from an image. Two instances can start with identical files and write different temporary files because each has its own writable layer.
+You finish an app on your laptop. Your colleague runs it, and it breaks, because they have a different version of a library. The server breaks too, for a third reason. Every developer has lived through this.
 
-Images use layers. If two releases share a base layer, the container runtime can reuse the bytes it already has. A **registry** is a service that stores and serves image content. When a node needs an image, its container runtime resolves the reference, fetches the manifest, and downloads any missing layers. The runtime then prepares the filesystem and starts the container. Each step can succeed or fail separately.
+A **container image** ends that argument. It packs the app together with everything it needs: the program, its libraries, its settings and the command that starts it. Whoever runs the image gets exactly the same files.
+
+<RealLife title="the meal kit">
+
+Maya's kitchens do not send each other recipes and hope for the best. A central kitchen packs sealed meal kits with every ingredient measured and the cooking card inside. Any kitchen can open one and get the same dish.
+
+The **image** is the sealed kit. The **container** is the dish being cooked from it. You can cook the same kit twenty times. The **registry** is the warehouse where the kits are stored until a kitchen orders one.
+
+</RealLife>
+
+## An image is a stack of layers
+
+An image is not one big file. It is a stack of **layers**, and each one adds something to the one below: first a small Linux system, then a language, then your libraries, then your app.
+
+Layers never change, so they can be shared. If ten apps start from the same Linux layer, a machine downloads that layer once. When you release a new version and only your app changed, only the top layer travels. That is why the first download is slow and the next ones are quick.
 
 <Scene id="m01-l02-image-layers" />
 
-## <span id="walkthrough-read-the-full-image-reference" aria-hidden="true" />Read an image reference
+## <span id="walkthrough-read-the-full-image-reference" aria-hidden="true" />Reading an image name
 
-Read the example's `nginx:1.27.5` as image name `nginx` and **tag** `1.27.5`. The omitted registry resolves to a default registry under the usual runtime configuration. A longer reference might spell out the registry and repository. Treat the tag as a name assigned by the publisher. A registry can allow a publisher to move a tag to a different image. A **digest**, written after `@sha256:`, identifies specific content by its hash. A multi-platform image can have a digest for the index, which points to separate image manifests for each supported platform.
+`nginx:1.27.5` is a short form. The full name has more parts:
+
+```text
+docker.io / library/nginx : 1.27.5
+registry    repository      tag
+```
+
+- The **registry** is the warehouse. If you leave it out, most tools assume Docker Hub, `docker.io`.
+- The **repository** is the shelf.
+- The **tag** is a sticky label on the kit. If you leave it out, you get the label `latest`.
+
+Now the important part. **A tag is only a sticky label, and the owner can move it.** Today `myapp:stable` may point to one image, and tomorrow to another. Even `latest` is just a word. It promises nothing about age.
+
+If you need exactly the same content every time, use the **digest**. It is a long number calculated from the content itself, like a fingerprint:
+
+```text
+nginx@sha256:9f2b...
+```
+
+Change a single byte, and the fingerprint is different. A digest can never quietly point to something else.
+
+## How an image reaches a machine
+
+You never copy images to the kitchens yourself. You write the name in an order, and the machine that gets the job fetches it.
 
 ```yaml
 apiVersion: v1
@@ -74,42 +111,75 @@ metadata:
 spec:
   containers:
     - name: web
-      # Training tag: use your verified digest for repeatable releases.
       image: nginx:1.27.5
-      # Reuse this exact reference's local image when available.
-      imagePullPolicy: IfNotPresent
+      imagePullPolicy: IfNotPresent # Use the copy on this machine if there is one.
       ports:
         - containerPort: 80
 ```
 
-Save the manifest as `image-demo.yaml` and use a disposable cluster. When the Pod is assigned to a node, the node's kubelet asks its runtime for the image. `IfNotPresent` allows reuse when the requested image is already present locally. This matters with moving tags: one node might have a cached image and a second node might need to fetch it. For a release you need to reproduce, deploy a digest you verified. For exercises like this one, the readable version tag keeps the example short.
+Save it as `image-demo.yaml` and try it:
 
 ```bash
 kubectl apply -f image-demo.yaml
+kubectl wait --for=condition=Ready pod/image-demo --timeout=90s
 kubectl get pod image-demo -o wide
 kubectl describe pod image-demo
-# Show the image identity reported for the running container.
-kubectl get pod image-demo -o jsonpath='{.status.containerStatuses[0].imageID}'
+# Which exact image is running? This prints its digest.
+kubectl get pod image-demo -o jsonpath='{.status.containerStatuses[0].imageID}{"\n"}'
+kubectl delete pod image-demo
 ```
 
-Check `describe` when the Pod waits. If the events say the image could not be pulled, look at the reference, registry access, and available platforms. If the image is present and the program repeatedly exits, follow the container's exit reason and logs instead. The final command prints the image identity reported by the runtime. Use it when you need evidence of which image a Pod actually used.
+The `imagePullPolicy` line says when to go to the warehouse:
+
+| Policy | Meaning | Used when you say nothing and the tag is |
+| --- | --- | --- |
+| `IfNotPresent` | Fetch it only if this machine does not have it | A normal tag, such as `1.27.5`, or a digest |
+| `Always` | Ask the registry every time, and download only what is missing | `latest`, or no tag at all |
+| `Never` | Never fetch. Fail if it is not here | (only if you ask for it) |
 
 <Scene id="m01-l02-registry-pull" />
 
-## <span id="practice-separate-download-from-execution" aria-hidden="true" />Pull an image and then run it
+## <span id="practice-separate-download-from-execution" aria-hidden="true" />Did the kit not arrive, or did the dish go wrong?
 
-Try explaining this sequence before changing any configuration: the Pod gets a node, the kubelet reports `ErrImagePull`, then you see `ImagePullBackOff`. The node was chosen. It is the pull that failed, and the runtime is waiting before another attempt. Compare that with a wrong application command. In that case you can often find a container exit status because the container got far enough to run. The [module lab](/labs/m01/) shows the boundary between pulling an image and executing a process.
+These are two different problems, and people mix them up all the time.
 
-## <span id="pitfalls" aria-hidden="true" />What changes when a tag moves
+**The kit never arrived.** You see `ErrImagePull`, and a little later `ImagePullBackOff`. The machine could not fetch the image. Perhaps the name has a typo, the tag does not exist, or the warehouse is private and you did not show a pass. "BackOff" means Kubernetes waits a little longer before each new try. There are no app logs, because the app never started. Read the Events in `kubectl describe pod`.
 
-Pinning a digest helps you get the same image content again. To decide whether that content should run, also check who built or published it and what your deployment policy trusts. Image pull credentials give access to a registry. Credentials the application itself needs are a separate input.
+**The kit arrived, but the dish failed.** You see `CrashLoopBackOff` or an exit code. The image is fine as far as fetching goes. The program inside started and stopped. Now the logs are the right place to look.
+
+For a private registry, the pass is a Kubernetes Secret, which the Pod names under `imagePullSecrets`.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Using `latest` in production.** Two machines can end up with different versions under the same name, and nobody can say what is running. Use a real version, or better, a digest.
+
+**Rebuilding an image under the same tag.** With `IfNotPresent`, a machine that already has the old one keeps using it. Give every build a new tag.
+
+**Trusting a digest too much.** A digest proves that the content has not changed. It does not prove that the content is safe. That needs scanning and signatures, which come much later.
+
+<KeyPoints>
+
+- An image is the packed app. A container is one running copy of it.
+- Images are stacks of layers that never change, so machines share and reuse them.
+- A tag is a label that can be moved. A digest is a fingerprint that cannot.
+- `ImagePullBackOff` means the image did not arrive. `CrashLoopBackOff` means the app started and stopped.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKAD, CKS">
+
+Know the three pull policies and which one applies when the tag is `latest`. In CKAD and CKS you may have to set `imagePullSecrets` or replace a tag with a digest. The place to look for a failed pull is always `kubectl describe pod`, under Events.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Two Pods specify the same moving tag with IfNotPresent. Why could they run different images?</summary>
+<summary>Two copies of your app use the tag "stable" with IfNotPresent. One behaves differently from the other. How can that be?</summary>
 
-The nodes can have different cache histories. An existing local image can satisfy a request on one node while another node fetches the tag's current target. Use the same verified digest and compare the reported image identity if byte-for-byte agreement matters.
+They probably run on different machines. One machine still had an older image under the name "stable" and reused it. The other had none and downloaded the newer one. Compare the `imageID` of both Pods. A digest or a unique tag per build prevents this.
 
 </details>
+
+You can try both containers and images in the [Containers lab](/labs/m01/). The next lesson follows a web request on its way to a container.

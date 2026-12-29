@@ -1,14 +1,14 @@
 [
   {
     "id": "m04-l01-boundary",
-    "title": "What containers in a Pod share",
+    "title": "Two people at one workstation",
     "kind": "cluster",
-    "description": "Contrast shared networking and explicitly mounted storage with separate root filesystems.",
-    "assumption": "One Linux Pod has two ordinary containers and one disk-backed emptyDir.",
+    "description": "See what the containers in one Pod share, and what each keeps for itself.",
+    "assumption": "One Linux Pod has two containers and one shared folder that lives as long as the Pod.",
     "frames": [
       {
-        "title": "One Pod, one placement",
-        "narration": "Both containers belong to one Pod scheduled on one worker. They are not independently scheduled replicas.",
+        "title": "They always move together",
+        "narration": "Both containers belong to one Pod, so they run on the same node. You cannot place them separately.",
         "nodes": [
           {
             "id": "node",
@@ -19,7 +19,7 @@
           },
           {
             "id": "pod",
-            "label": "Pod UID P",
+            "label": "Pod",
             "type": "object",
             "state": "active",
             "detail": ""
@@ -42,27 +42,27 @@
         "edges": [
           {
             "to": "node",
-            "label": "one binding",
+            "label": "one node for both",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "a",
-            "label": "groups",
+            "label": "holds",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "b",
-            "label": "groups",
+            "label": "holds",
             "state": "active",
             "from": "pod"
           }
         ]
       },
       {
-        "title": "Share the network namespace",
-        "narration": "App and helper use the same Pod IP and port space. localhost reaches peers inside this Pod, not another Pod.",
+        "title": "One phone line for both",
+        "narration": "They share one IP address and one set of ports. They reach each other at localhost. localhost never means another Pod.",
         "nodes": [
           {
             "id": "a",
@@ -89,13 +89,13 @@
         "edges": [
           {
             "to": "net",
-            "label": "same interfaces",
+            "label": "same address",
             "state": "active",
             "from": "a"
           },
           {
             "to": "net",
-            "label": "same interfaces",
+            "label": "same address",
             "state": "active",
             "from": "b"
           },
@@ -108,26 +108,26 @@
         ]
       },
       {
-        "title": "Mount storage explicitly",
-        "narration": "Each container has its own root filesystem. Both mount one emptyDir to exchange files during this Pod\u2019s lifetime.",
+        "title": "A shared shelf, if you put one there",
+        "narration": "Each container has its own files. To exchange files, both must mount the same volume.",
         "nodes": [
           {
             "id": "a",
-            "label": "App root filesystem",
+            "label": "Files of the app",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "vol",
-            "label": "Shared emptyDir",
+            "label": "Shared folder (emptyDir)",
             "type": "storage",
             "state": "active",
             "detail": ""
           },
           {
             "id": "b",
-            "label": "Helper root filesystem",
+            "label": "Files of the helper",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -152,12 +152,12 @@
     "variants": [
       {
         "id": "m04-l01-boundary-failure",
-        "label": "Failure: two listeners compete",
-        "description": "Failure: two listeners compete",
+        "label": "When both want the same port",
+        "description": "Two containers in one Pod try to listen on port 8080.",
         "frames": [
           {
-            "title": "Both containers choose port 8080",
-            "narration": "The app already binds all local interfaces on port 8080. The helper attempts the same address and TCP port.",
+            "title": "The app was first",
+            "narration": "It already listens on port 8080. The helper wants the same port.",
             "nodes": [
               {
                 "id": "a",
@@ -175,7 +175,7 @@
               },
               {
                 "id": "net",
-                "label": "Shared port space",
+                "label": "One set of ports",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
@@ -184,32 +184,32 @@
             "edges": [
               {
                 "to": "net",
-                "label": "bound listener",
+                "label": "has it",
                 "state": "active",
                 "from": "a"
               },
               {
                 "to": "net",
-                "label": "competing bind",
+                "label": "wants it too",
                 "state": "blocked",
                 "from": "b"
               }
             ]
           },
           {
-            "title": "The helper bind fails",
-            "narration": "Separate images do not create separate network namespaces inside this Pod. The helper may exit with address-in-use evidence.",
+            "title": "The helper cannot start",
+            "narration": "They share one address, so a port can be used only once. The helper stops with \"address already in use\".",
             "nodes": [
               {
                 "id": "a",
-                "label": "App still listening",
+                "label": "App keeps working",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "b",
-                "label": "Helper bind error",
+                "label": "Helper: address already in use",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
@@ -218,8 +218,8 @@
             "edges": []
           },
           {
-            "title": "Choose distinct ports",
-            "narration": "Configure the helper on 9090 or use another explicit local IPC design. Documenting different containerPort fields is insufficient unless the processes bind accordingly.",
+            "title": "Give the helper its own port",
+            "narration": "Set the helper to 9090 in its own settings. Changing containerPort in the YAML is not enough, because that field is only a note.",
             "nodes": [
               {
                 "id": "a",
@@ -251,18 +251,18 @@
   },
   {
     "id": "m04-l01-restart",
-    "title": "Restart a container, replace a Pod",
+    "title": "Start again, or send a new Pod",
     "kind": "lifecycle",
-    "description": "Compare kubelet restart policy with controller-created replacement identity.",
-    "assumption": "The local restart frames use a standalone OnFailure Pod with no per-container restart rules. The replacement frame switches to a separate ReplicaSet-managed Pod, whose Pod-level policy must be Always.",
+    "description": "A restarted container stays in its Pod. A replaced Pod is a completely new one.",
+    "assumption": "The first two steps show a single Pod that restarts after errors. The last step shows a different Pod, one that a ReplicaSet looks after.",
     "frames": [
       {
-        "title": "The executable terminates",
-        "narration": "The app exits with code 7. Its container state becomes Terminated while the Pod identity and node binding still exist.",
+        "title": "The program ends with an error",
+        "narration": "It stops with exit code 7. The Pod is still there, with the same name on the same node.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Pod UID P on node-a",
+            "label": "Pod P on node-a",
             "type": "object",
             "state": "active",
             "detail": ""
@@ -285,33 +285,33 @@
         "edges": [
           {
             "to": "app",
-            "label": "observes exit",
+            "label": "notices",
             "state": "active",
             "from": "kubelet"
           }
         ]
       },
       {
-        "title": "OnFailure retries locally",
-        "narration": "With restartPolicy OnFailure, the kubelet restarts the app container. Repeated immediate exits introduce restart backoff.",
+        "title": "The kubelet starts it again",
+        "narration": "It is the same Pod with a new run of the program. If it fails again and again, the waiting time grows.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Same Pod UID P",
+            "label": "Same Pod P",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "New container attempt",
+            "label": "New run of the app",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "kubelet",
-            "label": "Local restart",
+            "label": "Kubelet restarts it",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -320,25 +320,25 @@
         "edges": [
           {
             "to": "app",
-            "label": "restart failed container",
+            "label": "start again",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "app",
-            "label": "same Pod lifetime",
+            "label": "same Pod",
             "state": "active",
             "from": "pod"
           }
         ]
       },
       {
-        "title": "A deleted Pod requires replacement",
-        "narration": "For a separate ReplicaSet-managed Pod using Pod-level restartPolicy Always, deletion ends its UID. The ReplicaSet creates Pod Q; scheduling and startup then run for Q. An OnFailure template is not valid for a ReplicaSet.",
+        "title": "A deleted Pod is replaced",
+        "narration": "Here a ReplicaSet looks after the Pod. When you delete it, a new one is created, with a new name, and it gets a node of its own.",
         "nodes": [
           {
             "id": "old",
-            "label": "Managed Pod P deleted",
+            "label": "Pod P is deleted",
             "type": "pod",
             "state": "failed",
             "detail": ""
@@ -352,7 +352,7 @@
           },
           {
             "id": "new",
-            "label": "Pod Q: new UID",
+            "label": "Pod Q: new",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -361,7 +361,7 @@
         "edges": [
           {
             "to": "new",
-            "label": "create replacement",
+            "label": "replace",
             "state": "active",
             "from": "rs"
           }
@@ -371,12 +371,12 @@
     "variants": [
       {
         "id": "m04-l01-restart-failure",
-        "label": "Failure: Never means no container retry",
-        "description": "Failure: Never means no container retry",
+        "label": "When the Pod may not restart",
+        "description": "restartPolicy is Never, so one try is all it gets.",
         "frames": [
           {
-            "title": "A finite command exits unsuccessfully",
-            "narration": "The worker command prints its message and exits 7 under restartPolicy Never.",
+            "title": "The program fails",
+            "narration": "It prints its message and stops with exit code 7.",
             "nodes": [
               {
                 "id": "app",
@@ -403,8 +403,8 @@
             ]
           },
           {
-            "title": "The Pod becomes terminally failed",
-            "narration": "For this one-container example, the Pod reaches Failed. The kubelet does not restart that app container.",
+            "title": "The Pod is Failed",
+            "narration": "The kubelet does not try again. The Pod stays there, so that you can look at it.",
             "nodes": [
               {
                 "id": "pod",
@@ -415,7 +415,7 @@
               },
               {
                 "id": "kubelet",
-                "label": "No restart requested",
+                "label": "No second try",
                 "type": "control",
                 "state": "idle",
                 "detail": ""
@@ -424,19 +424,19 @@
             "edges": []
           },
           {
-            "title": "Use evidence before rerunning",
-            "narration": "Inspect the logs and termination state, then correct the command or use a workload appropriate to repeatable tasks.",
+            "title": "Look first, then run it again",
+            "narration": "Read the logs and the exit code. For work that should be repeated after an error, use a Job.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Inspect exit + logs",
+                "label": "Exit code and logs",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Terminal evidence",
+                "label": "The failed Pod is still there",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
@@ -445,7 +445,7 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "read failure",
+                "label": "read",
                 "state": "active",
                 "from": "operator"
               }

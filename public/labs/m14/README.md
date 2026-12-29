@@ -25,7 +25,7 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
@@ -85,7 +85,7 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

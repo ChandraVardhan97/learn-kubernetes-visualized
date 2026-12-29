@@ -2,18 +2,18 @@
 {
   "lessonId": "m04-l01",
   "title": "The Pod lifecycle",
-  "description": "Observe how a Pod groups containers and what changes when a container exits or a Pod is replaced.",
+  "description": "Why Kubernetes wraps your container in something called a Pod, what the containers inside share, and what ends with it.",
   "level": "foundations",
   "module": "m04",
   "order": 1,
-  "minutes": 14,
+  "minutes": 9,
   "prerequisites": [
     "m03-l03"
   ],
   "objectives": [
-    "Explain what containers inside a Pod can share.",
-    "Read a Pod's phase alongside its container status.",
-    "Predict how a restart policy handles a failed process."
+    "Explain what a Pod adds to a container.",
+    "Say what containers in the same Pod share and what they keep to themselves.",
+    "Tell a restarted container from a replaced Pod."
   ],
   "concepts": [
     {
@@ -52,26 +52,63 @@
     }
   ],
   "lab": "m04",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-one-scheduling-and-lifecycle-unit" aria-hidden="true" />What belongs in one Pod
+## <span id="mental-model-one-scheduling-and-lifecycle-unit" aria-hidden="true" />Why not just "a container"?
 
-An application listens on port 8080 and a helper needs to make a quick local request to it. Both can run in one **Pod**. A Pod is the smallest unit Kubernetes schedules onto a node. It may have one container or several cooperating containers. All containers in a Pod share the Pod network namespace. They can reach one another over `localhost` and they share the port space, so two listeners cannot bind the same address and TCP port there at the same time.
+You know what a container is. So why does Kubernetes never talk about running a container, and always about running a **Pod**?
 
-Containers in one Pod can also mount the same volume. Suppose the helper reads a file that the application writes. Each container must mount that volume at a path it can access. A shared `emptyDir` starts out empty and lives with the Pod. The volume can survive a restart of one container inside that Pod. Deleting the Pod ends the volume's lifetime. Persistent claims use a different lifetime, which you will see in the storage module.
+Because some programs belong together so closely that separating them makes no sense. Think of a web server and a tiny helper that keeps fetching fresh pages for it. They need the same files, they talk to each other all the time, and one is useless without the other. If Kubernetes put them on different machines, nothing would work.
 
-A Pod object has a name and UID. After a kubelet restarts a container, you can see a higher restart count while the Pod UID stays the same. If a controller replaces the entire Pod, the replacement gets a new UID. That distinction tells you whether you are looking at a fresh process inside the same Pod or a fresh API object.
+<RealLife title="one workstation, one or two people">
+
+A **Pod** is a workstation in the kitchen. Usually one cook works there. Sometimes there is an assistant who chops vegetables for that cook.
+
+They share the workstation: one table, one drawer for shared things, one phone extension. Each still has their own knife set. If the workstation is moved to another kitchen, both go. If it is taken down, both leave.
+
+You would not put two cooks at one workstation if they make different dishes. They get a workstation each.
+
+</RealLife>
+
+A Pod is the smallest thing Kubernetes creates, moves and removes. Most Pods contain exactly one container, and that is completely normal.
+
+## What they share, and what they do not
+
+| Shared by all containers in the Pod | Separate for each container |
+| --- | --- |
+| The machine they run on | Their own files, from their own image |
+| One IP address and one set of ports | Their own processes (unless you ask to share them) |
+| `localhost`, so they can call each other | Their own CPU and memory limits |
+| Volumes, if both of them mount it | Their own restarts and logs |
+
+Two things follow from this. Containers in one Pod can talk over `localhost`. And they cannot both use port 8080, because there is only one set of ports.
 
 <Scene id="m04-l01-boundary" />
 
-## <span id="walkthrough-run-a-finite-executable" aria-hidden="true" />Run a container that finishes
+The drawer for shared things is a **volume**. The simplest one is called `emptyDir`. It starts empty when the Pod starts and is thrown away when the Pod goes. The next lesson uses one.
 
-The lab below uses a process that prints `deliberate-exit` and exits with code 7. Save it as `lifecycle-demo.yaml` in a disposable cluster. It uses `restartPolicy: Never` so you can read the terminal result without the kubelet retrying the program.
+## The life of a Pod
+
+A Pod goes through a few **phases**:
+
+| Phase | Meaning |
+| --- | --- |
+| `Pending` | Accepted, but not all containers have started |
+| `Running` | At least one container is running or restarting |
+| `Succeeded` | All containers finished well and will not start again |
+| `Failed` | All containers ended, at least one of them badly, and none will start again |
+| `Unknown` | The node stopped answering |
+
+What you see in the `STATUS` column is often more precise than the phase, such as `CrashLoopBackOff` or `Completed`. That is kubectl being helpful. It is not another phase.
+
+## <span id="walkthrough-run-a-finite-executable" aria-hidden="true" />Watch one fail
+
+This Pod prints a line and then ends with exit code 7. Save it as `lifecycle-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -79,7 +116,7 @@ kind: Pod
 metadata:
   name: lifecycle-demo
 spec:
-  restartPolicy: Never # Do not retry this app container after it exits.
+  restartPolicy: Never # Show me the result, do not try again.
   containers:
     - name: worker
       image: busybox:1.36.1
@@ -88,30 +125,65 @@ spec:
 
 ```bash
 kubectl apply -f lifecycle-demo.yaml
-kubectl get pod lifecycle-demo -w
-kubectl describe pod lifecycle-demo
-kubectl logs lifecycle-demo -c worker
-kubectl get pod lifecycle-demo -o jsonpath='{.status.containerStatuses[0].state.terminated}'
+kubectl wait --for=jsonpath='{.status.phase}'=Failed pod/lifecycle-demo --timeout=90s
+kubectl get pod lifecycle-demo
+kubectl logs lifecycle-demo
+kubectl get pod lifecycle-demo \
+  -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}{"\n"}'
+kubectl delete pod lifecycle-demo
 ```
 
-The Pod can pass through Pending while getting ready to run. When the process exits, the container's terminated state reports its exit code, reason, and timestamps. The Pod phase summarizes the Pod as a whole. For this example, expect a Failed phase once the nonzero exit completes. If `kubectl get` shows a more specific status string, read the underlying phase and container state to understand both.
+You see `Error` in the list, `deliberate-exit` in the logs, and the number 7. The Pod is finished, but it stays in the book so that you can read what happened.
+
+## <span id="practice-compare-restart-policies" aria-hidden="true" />Try again, or leave it?
+
+What should happen when a container ends? The **restart policy** decides:
+
+| `restartPolicy` | After exit code 0 | After any other code | Good for |
+| --- | --- | --- | --- |
+| `Always` (the default) | Start again | Start again | Servers that should never end |
+| `OnFailure` | Leave it | Start again | Jobs that must succeed once |
+| `Never` | Leave it | Leave it | Looking at the result yourself |
+
+If a container keeps failing, Kubernetes waits longer before each new try: about 10 seconds, then 20, then 40, up to five minutes. This waiting is the famous `CrashLoopBackOff`. It is not the cause of the problem. It means: "I keep trying, and I am taking a break right now."
 
 <Scene id="m04-l01-restart" />
 
-## <span id="practice-compare-restart-policies" aria-hidden="true" />Compare container restart policies
+## <span id="pitfalls" aria-hidden="true" />A new cook, or a new workstation?
 
-**Restart policy** tells the kubelet when to retry a container after it exits. `Never` leaves the terminal result. `OnFailure` retries exits that failed, while `Always` retries even after a successful exit. Repeated failures usually introduce a delay between retries. To compare outcomes, create a second standalone Pod with a different name and `OnFailure` in the spec. Watch its restart count and read the previous attempt's logs. Deployments manage Pods using `Always`, so keep the finite standalone example separate from Deployment practice.
+These two sound alike and are very different:
 
-## <span id="pitfalls" aria-hidden="true" />What lives for the lifetime of a Pod
+- **A container restarts.** The cook is replaced, but the workstation stays. Same Pod, same name, same IP address. The number in the `RESTARTS` column goes up. What was in the shared drawer is still there.
+- **The Pod is replaced.** The whole workstation is taken down, and a new one is set up, maybe in another kitchen. New name, new IP address, empty drawer.
 
-If the application appeared to vanish, compare its last container termination with the Pod's UID. A restart normally explains a new process, and a new UID explains a new Pod lifetime. The [module lab](/labs/m04/) also lets you check what containers share and which data survives a restart within the Pod.
+Pods are never repaired and never moved. If the node dies, its Pods are gone. If you made a Pod by hand, nobody brings it back. That is why you hardly ever create Pods directly. You let a Deployment do it.
+
+**Another common mistake** is to put the app and its database into one Pod because "they belong together". Ask: would I ever want three copies of the app but one database? If so, they need separate Pods.
+
+<KeyPoints>
+
+- A Pod wraps one or a few containers that must live together.
+- Containers in a Pod share an address, ports and volumes. They do not share files by default.
+- A restart keeps the Pod. A replacement is a new Pod with a new address.
+- `CrashLoopBackOff` means "waiting before the next try". The cause is in the logs.
+- Do not create bare Pods for anything you care about.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKAD">
+
+Quick to generate: `kubectl run NAME --image=IMAGE --restart=Never --dry-run=client -o yaml`. Remember that a Deployment only accepts `Always` as the Pod's restart policy, while a Job needs `OnFailure` or `Never`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A helper container crashes and restarts. Will a file it wrote to the Pod's emptyDir disappear?</summary>
+<summary>A helper container writes a file into the Pod's emptyDir and then crashes and restarts. Is the file still there? And if the whole Pod is replaced?</summary>
 
-The same Pod still owns the volume, so the restart leaves its files in place unless application logic removes them. A replacement Pod gets a new emptyDir. Storage that should survive replacement needs a separate lifetime.
+After a restart it is still there, because the volume belongs to the Pod and the Pod is the same. After a replacement it is gone. The new Pod gets a new, empty volume.
 
 </details>
+
+The [Pods lab](/labs/m04/) shows two containers sharing a file. That is also the topic of the next lesson: helpers.

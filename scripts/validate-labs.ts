@@ -9,7 +9,7 @@ import { labCheckScript } from '../src/lib/lab-check-script';
 import { labReadme } from '../src/lib/lab-readme';
 
 const root = 'public/labs';
-assert.deepEqual([...new Set(labs.map(lab => lab.moduleId))].sort(), modules.map(module => module.id), 'Each module needs a lab');
+assert.deepEqual([...new Set(labs.map(lab => lab.moduleId))].sort(), modules.map(module => module.id).sort(), 'Each module needs a lab');
 assert.equal(new Set(labDownloadPaths).size, labDownloadPaths.length, 'Duplicate download paths');
 const exerciseIds = new Set<string>();
 const diagnosticSignatures = new Set<string>();

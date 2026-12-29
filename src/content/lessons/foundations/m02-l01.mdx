@@ -2,18 +2,18 @@
 {
   "lessonId": "m02-l01",
   "title": "Inside a Kubernetes cluster",
-  "description": "Follow a Pod from the Kubernetes API to the machine where its container runs.",
+  "description": "Meet the people who run the restaurant: who takes orders, who writes them down, who plans, and who cooks.",
   "level": "foundations",
   "module": "m02",
   "order": 1,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m01-l03"
   ],
   "objectives": [
-    "Identify the parts of the control plane that accept, store, and act on requests.",
-    "Trace who chooses a node and who starts a container.",
-    "Use component boundaries to narrow down a failure."
+    "Name the main parts of a cluster and say what each one does.",
+    "Follow a new Pod through all of them, in the right order.",
+    "Guess which part to look at when something is stuck."
   ],
   "concepts": [
     {
@@ -62,41 +62,79 @@
     }
   ],
   "lab": "m02",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-coordination-and-execution" aria-hidden="true" />Who does what in a Kubernetes cluster
+## <span id="mental-model-coordination-and-execution" aria-hidden="true" />Who does what?
 
-Suppose you have three machines and want to run a web server. You could log into one and launch it by hand. With Kubernetes, you submit a description of what should run. Kubernetes needs a place to accept that request, somewhere to save it, a decision about which machine will run it, and a way to do the work on that machine.
+When you started your first app, you typed one command and two Pods appeared on two different machines. Who heard your command? Who picked the machines? Who started the containers?
 
-A **cluster** is the group of machines and Kubernetes components working together. A **node** is a machine registered with the cluster, physical or virtual. The **control plane** manages cluster-level decisions. Its **API server** is the front door. `kubectl` sends requests there. The server checks the request and uses **etcd**, a distributed key-value store, to store the cluster's API state. Your terminal and the application containers do not have to connect directly to etcd.
+It was not one program. Kubernetes is a small team where each member has exactly one job. This lesson introduces the team. You will use these names every day from now on, so take your time.
 
-A **controller** watches for relevant state and takes action to bring the cluster toward the target. A Deployment controller manages ReplicaSets, and a ReplicaSet controller makes Pods to maintain the requested count. The **scheduler** watches for Pods that still need a node, checks candidate machines against their requirements, and records a placement. Each component solves a part of the problem using the API.
+<RealLife title="the Mango Tree, behind the scenes">
+
+The business now has a management office and several kitchens.
+
+- In the office there is one **order counter**. Every wish goes over that counter: from customers, from cooks, from the managers themselves. Nobody shouts across the room.
+- Behind the counter lies the **order book**. If it is not in the book, it does not exist.
+- A **planner** looks for new workstations without a kitchen and picks a kitchen for each.
+- **Supervisors** compare the book with reality all day long and react to differences.
+- Each kitchen has a **head chef** who reads the book, sets up the workstations meant for this kitchen, and reports back.
+
+The office never cooks. The kitchens never plan.
+
+</RealLife>
+
+A **cluster** is the whole business: a group of computers that Kubernetes manages together. Each computer is a **node**. The nodes that do the deciding form the **control plane**. The others are **workers**, and your apps run there.
+
+## The office: the control plane
+
+**The API server is the order counter.** Everything goes through it. `kubectl` talks to it, and so do all the other parts. It checks who you are, whether you are allowed to do this, and whether the order makes sense.
+
+**etcd is the order book.** It is a small, very careful database that holds the state of the whole cluster. Only the API server reads and writes it. If you lose etcd and have no backup, the cluster forgets everything it was asked to do.
+
+**The scheduler is the planner.** It watches for Pods that have no node yet. For each one it picks a node with enough room and writes that choice in the book. It does not start anything.
+
+**The controller manager is the office of the supervisors.** A **controller** has one simple job: compare what should be with what is, and fix the difference. One controller looks after nodes, another after copies of your app, another after finished jobs. They all live in this one program.
 
 <Scene id="m02-l01-api-store" />
 
-## <span id="walkthrough-distribute-the-responsibilities" aria-hidden="true" />Find the components in your lab cluster
+## <span id="walkthrough-distribute-the-responsibilities" aria-hidden="true" />The kitchens: the nodes
 
-Once the Pod is assigned, the **kubelet** on that node handles the local steps. A kubelet is the agent that keeps the containers for assigned Pods running according to their specs and reports their status. It talks to a **container runtime**, such as containerd, through the **Container Runtime Interface** (CRI). The interface is the agreed way to request work like setting up a Pod sandbox or starting a container.
+**The kubelet is the head chef.** One runs on every node. It asks the API server "which Pods are mine?", makes sure they run, and reports how they are doing.
+
+**The container runtime does the cooking.** The kubelet does not start containers itself. It asks a runtime such as **containerd** or CRI-O to do it. The two speak a fixed language, the **Container Runtime Interface** (CRI), so you can swap one runtime for another without changing the kubelet.
+
+**kube-proxy manages the internal phone lines.** It runs on most clusters, on every node, and makes sure that calls to an app reach one of its Pods. Some network add-ons do this job themselves and replace it. More on that in the networking lessons.
 
 <Scene id="m02-l01-worker" />
 
-Try the read-only commands on a practice cluster. `get nodes` tells you which nodes are registered and reporting health. `get pods -n kube-system` shows system Pods the cluster exposes there. Some managed services run control-plane components outside the namespaces you can see. The API inventory answers which kinds of API resources your server currently offers.
+## One order, from start to finish
+
+You ask for one more copy of an app. Watch how the team passes it along without anyone being in charge of the whole:
+
+1. You tell the **API server**. It checks your wish and writes it into **etcd**.
+2. A **controller** notices: one copy is missing. It writes a new Pod into the book. The Pod has no node yet.
+3. The **scheduler** notices a Pod without a node. It picks one and writes that down.
+4. The **kubelet** on that node notices a Pod with its name on it. It asks the **runtime** to fetch the image and start the container.
+5. The kubelet reports "it is running", and you see it in `kubectl get pods`.
+
+Nobody gave an order to anybody else. Everyone only reads the book and does their own part. This is why Kubernetes survives failures so well: if the scheduler is away for a minute, nothing is lost. The Pod waits in the book until it comes back.
+
+## Look at the team yourself
 
 ```bash
-# Read-only inventory; component visibility varies by distribution.
 kubectl get nodes -o wide
-kubectl get pods -n kube-system
-kubectl cluster-info
-# Ask the API which resources it serves rather than guessing.
-kubectl api-resources
+kubectl get pods -n kube-system -o wide
 ```
 
-The short Pod definition below requests one nginx container. If you submit it in a practice namespace, the API stores the Pod spec, the scheduler assigns the node, and the node's kubelet and runtime start the container. This example creates a Pod directly. With a Deployment, the controllers create the Pod object first and the same node-startup steps follow.
+`kube-system` is the room where the cluster keeps its own parts. In your practice cluster you will find `kube-apiserver`, `etcd`, `kube-scheduler` and `kube-controller-manager`, all on the control plane node, and one `kube-proxy` per node. The kubelet is missing from the list. It is not a Pod but a normal program on each machine, because someone has to be there to start the first Pod.
+
+Now watch the hand-over happen. The scheduler and the kubelet each leave a note. Save this as `component-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -109,20 +147,59 @@ spec:
       image: nginx:1.27.5
 ```
 
-## <span id="practice-explain-partial-failure" aria-hidden="true" />Predict what still works if a component fails
+```bash
+kubectl apply -f component-demo.yaml
+kubectl wait --for=condition=Ready pod/component-demo --timeout=90s
+kubectl describe pod component-demo   # read the Events at the end
+kubectl delete pod component-demo
+```
 
-Use the component boundaries to reason about failures. If your client cannot connect to the API server, existing containers can keep running for a time, depending on what they need from the API. New writes and scheduling decisions can stall. If the API accepts the Pod but its image cannot be pulled, start at the node and registry boundary. Find the Pod's assigned node and read the event to learn what the kubelet was attempting. In the [module lab](/labs/m02/), you can see a controller respond when one of its Pods disappears.
+In the Events, the `From` column names who did what: `default-scheduler` assigned the Pod, and then `kubelet` pulled the image and started the container.
 
-## <span id="pitfalls" aria-hidden="true" />Check where your provider runs the control plane
+## <span id="practice-explain-partial-failure" aria-hidden="true" />What if one of them is missing?
 
-Control-plane availability and application health answer different questions. A healthy API can report an unhealthy workload. A running container can keep answering requests during a control-plane interruption. Check the actual evidence at each boundary before restarting anything.
+| This part stops | What you notice |
+| --- | --- |
+| API server | `kubectl` does not answer. Apps that already run keep running |
+| etcd | The same, because the API server cannot read or write the book |
+| Scheduler | New Pods stay `Pending`. Old ones are fine |
+| Controller manager | A deleted Pod is not replaced |
+| Kubelet on one node | That node turns `NotReady`. Its containers may still be running |
+
+Read the first line again. When the office closes, the kitchens go on cooking. Losing the control plane does not switch your apps off. It means nobody reacts to changes until it is back.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Thinking the scheduler starts Pods.** It only picks the kitchen. Starting is the kubelet's job.
+
+**Looking for the control plane in a cloud cluster.** On services such as EKS, GKE or AKS, the provider runs the office for you. You will not see the API server or etcd in your list of Pods.
+
+**Restarting things at random.** Ask first how far the order got. A Pod without a node is a question for the scheduler. A Pod with a node that does not start is a question for that node's kubelet.
+
+<KeyPoints>
+
+- API server: the only counter. etcd: the only book.
+- Scheduler picks a node. Kubelet makes it happen there. The runtime starts the containers.
+- Controllers compare "should be" with "is" and fix the difference.
+- The parts never call each other. They all watch the API server.
+- Without the control plane, running apps keep running, but nothing is repaired or changed.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA">
+
+You must know this table by heart: component, job, where it runs. A classic question is "which component is the only one that talks to etcd?" (the API server). In CKA, broken-cluster tasks ask you to go from a symptom, such as "new Pods stay Pending", to the part that is down.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A Pod has a node name but the image is still downloading. Which component do you investigate first?</summary>
+<summary>A Pod has a node name, but its container is not running yet. Which parts have finished their work, and whose turn is it?</summary>
 
-Look at the assigned node's kubelet and runtime, using the Pod events as a starting point. The node name shows scheduling already made a placement. The next work is to obtain the image, prepare the container, and start it.
+The API server has stored the Pod and the scheduler has chosen a node. Now it is the turn of the kubelet on that node, with its container runtime. The Events of the Pod tell you what it is doing, for example pulling the image.
 
 </details>
+
+In the [cluster lab](/labs/m02/) you catch a controller in the act. The next lesson explains how these supervisors think.

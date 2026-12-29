@@ -1,14 +1,14 @@
 [
   {
     "id": "m02-l03-request",
-    "title": "Accepted does not mean started",
+    "title": "\"Created\" means \"I wrote it down\"",
     "kind": "flow",
-    "description": "Trace kubectl through API persistence and scheduler binding.",
-    "assumption": "One ordinary Pod uses default scheduling; admission and persistence are drawn as one API stage. Frames show responsibilities, not an exact ordering of client receipt and observer actions.",
+    "description": "Follow your command to the point where the Pod has a node.",
+    "assumption": "One ordinary Pod is shown. The steps can overlap in time. By the time you read \"created\", the Pod may already be further.",
     "frames": [
       {
-        "title": "kubectl submits the Pod",
-        "narration": "The configured context identifies the API endpoint and credentials. The API validates and admits the requested Pod.",
+        "title": "You send the order",
+        "narration": "kubectl looks up the address of the cluster and your credentials, then sends the Pod. The API server checks it.",
         "nodes": [
           {
             "id": "cli",
@@ -26,7 +26,7 @@
           },
           {
             "id": "pod",
-            "label": "Pod request",
+            "label": "Order for a Pod",
             "type": "object",
             "state": "idle",
             "detail": ""
@@ -35,39 +35,39 @@
         "edges": [
           {
             "to": "api",
-            "label": "authenticated write",
+            "label": "order, with credentials",
             "state": "active",
             "from": "cli"
           },
           {
             "to": "pod",
-            "label": "validate + admit",
+            "label": "check",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Creation acknowledges accepted intent",
-        "narration": "The Pod object is persisted, so kubectl can return created without waiting for binding or startup. Observers may already have advanced the Pod by the time the client receives that response.",
+        "title": "\"Created\"",
+        "narration": "The order is in the book, so kubectl can give you the answer. It does not wait for the Pod to run.",
         "nodes": [
           {
             "id": "api",
             "label": "API server",
             "type": "control",
             "state": "ready",
-            "detail": "Returns the created Pod"
+            "detail": "Answers: created"
           },
           {
             "id": "store",
-            "label": "etcd object state",
+            "label": "etcd: order is saved",
             "type": "storage",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "Accepted; startup not guaranteed",
+            "label": "Written down, not yet running",
             "type": "pod",
             "state": "idle",
             "detail": ""
@@ -76,21 +76,21 @@
         "edges": [
           {
             "to": "store",
-            "label": "persist",
+            "label": "write down",
             "state": "active",
             "from": "api"
           },
           {
             "to": "pod",
-            "label": "accepted specification",
+            "label": "what you want",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Scheduler records placement",
-        "narration": "The scheduler selects an eligible worker and binds the Pod. The worker now has an assignment to observe.",
+        "title": "The Pod gets a node",
+        "narration": "The scheduler picks a node with room. The kubelet there can now see its new task.",
         "nodes": [
           {
             "id": "sched",
@@ -117,7 +117,7 @@
         "edges": [
           {
             "to": "pod",
-            "label": "binding",
+            "label": "choose node-a",
             "state": "active",
             "from": "sched"
           },
@@ -133,23 +133,23 @@
     "variants": [
       {
         "id": "m02-l03-request-failure",
-        "label": "Failure: admission rejects the write",
-        "description": "Failure: admission rejects the write",
+        "label": "When the counter refuses your order",
+        "description": "The request breaks a rule, so nothing is written down.",
         "frames": [
           {
-            "title": "Submit an invalid request",
-            "narration": "An invalid field or a violated admission requirement can reject the request before any Pod is persisted.",
+            "title": "The order has a mistake",
+            "narration": "Perhaps a field name is wrong, or a rule of the cluster does not allow it.",
             "nodes": [
               {
                 "id": "cli",
-                "label": "Invalid Pod request",
+                "label": "Order with a mistake",
                 "type": "actor",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "api",
-                "label": "Validation/admission",
+                "label": "Check at the counter",
                 "type": "control",
                 "state": "active",
                 "detail": ""
@@ -158,26 +158,26 @@
             "edges": [
               {
                 "to": "api",
-                "label": "write request",
+                "label": "order",
                 "state": "active",
                 "from": "cli"
               }
             ]
           },
           {
-            "title": "No Pod exists to schedule",
-            "narration": "The API returns an error. The scheduler has no accepted object from this request.",
+            "title": "There is no Pod",
+            "narration": "You get an error message. The scheduler and the kubelets never hear of it.",
             "nodes": [
               {
                 "id": "api",
-                "label": "Request rejected",
+                "label": "Order refused",
                 "type": "control",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "sched",
-                "label": "No new Pod to bind",
+                "label": "There is no Pod",
                 "type": "control",
                 "state": "idle",
                 "detail": ""
@@ -186,19 +186,19 @@
             "edges": []
           },
           {
-            "title": "Correct and resubmit",
-            "narration": "Read the API error, correct the manifest or required policy inputs, and retry the write before investigating worker execution.",
+            "title": "Read the message and send it again",
+            "narration": "The error names the field or the rule. There is no Pod to describe and there are no logs to read.",
             "nodes": [
               {
                 "id": "cli",
-                "label": "Corrected manifest",
+                "label": "Corrected YAML",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "api",
-                "label": "Accepted request",
+                "label": "Order accepted",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
@@ -207,7 +207,7 @@
             "edges": [
               {
                 "to": "api",
-                "label": "valid write",
+                "label": "send again",
                 "state": "active",
                 "from": "cli"
               }
@@ -219,18 +219,18 @@
   },
   {
     "id": "m02-l03-startup",
-    "title": "Assigned, prepared, reported",
+    "title": "From a place to a running app",
     "kind": "lifecycle",
-    "description": "Show local image preparation, executable startup, and status reporting.",
-    "assumption": "Networking and volume implementations are collapsed into local preparation; one container is shown.",
+    "description": "Follow the work on the node, from the first look to the report.",
+    "assumption": "One container is shown. Connecting the network and the storage is drawn as one step.",
     "frames": [
       {
-        "title": "Kubelet observes its assignment",
-        "narration": "The kubelet on node-a sees the bound Pod and prepares local dependencies, including the Pod sandbox and required mounts.",
+        "title": "The kubelet sees its new task",
+        "narration": "The kubelet on node-a finds a Pod with its name on it. It prepares a network address and the storage.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Bound Pod",
+            "label": "Pod on node-a",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -244,7 +244,7 @@
           },
           {
             "id": "runtime",
-            "label": "CRI runtime",
+            "label": "Container runtime",
             "type": "control",
             "state": "idle",
             "detail": ""
@@ -253,21 +253,21 @@
         "edges": [
           {
             "to": "kubelet",
-            "label": "assigned spec",
+            "label": "what to run",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "runtime",
-            "label": "prepare sandbox",
+            "label": "prepare",
             "state": "active",
             "from": "kubelet"
           }
         ]
       },
       {
-        "title": "Runtime starts the container",
-        "narration": "The runtime ensures the image is available and launches the configured executable. A valid image can still contain a failing command.",
+        "title": "The runtime starts the program",
+        "narration": "It makes sure that the image is there and starts the program inside.",
         "nodes": [
           {
             "id": "kubelet",
@@ -285,7 +285,7 @@
           },
           {
             "id": "web",
-            "label": "nginx executable",
+            "label": "nginx",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -294,21 +294,21 @@
         "edges": [
           {
             "to": "runtime",
-            "label": "create + start",
+            "label": "start",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "web",
-            "label": "execute",
+            "label": "run",
             "state": "active",
             "from": "runtime"
           }
         ]
       },
       {
-        "title": "Status is reported to the API",
-        "narration": "The kubelet reports observed states and conditions. Running and Ready are separate fields, and neither replaces an actual request test.",
+        "title": "The kubelet reports back",
+        "narration": "It writes the state into the Pod, where you can read it. \"Running\" means the program started. \"Ready\" means it can take visitors.",
         "nodes": [
           {
             "id": "web",
@@ -319,14 +319,14 @@
           },
           {
             "id": "kubelet",
-            "label": "Observed status",
+            "label": "What the kubelet sees",
             "type": "control",
             "state": "active",
             "detail": ""
           },
           {
             "id": "api",
-            "label": "API status + conditions",
+            "label": "Status of the Pod",
             "type": "control",
             "state": "ready",
             "detail": ""
@@ -335,13 +335,13 @@
         "edges": [
           {
             "to": "kubelet",
-            "label": "local observation",
+            "label": "look",
             "state": "active",
             "from": "web"
           },
           {
             "to": "api",
-            "label": "status update",
+            "label": "report",
             "state": "active",
             "from": "kubelet"
           }
@@ -351,12 +351,12 @@
     "variants": [
       {
         "id": "m02-l03-startup-failure",
-        "label": "Failure: executable exits after a successful pull",
-        "description": "Failure: executable exits after a successful pull",
+        "label": "When the box arrives and the program falls over",
+        "description": "The image is fine, but the program stops at once.",
         "frames": [
           {
-            "title": "Image preparation succeeds",
-            "narration": "The required image is available and the runtime launches the command. The image may have been cached locally; a container start alone does not prove current registry reachability.",
+            "title": "The image was no problem",
+            "narration": "It is on the node and the program was started.",
             "nodes": [
               {
                 "id": "runtime",
@@ -376,26 +376,26 @@
             "edges": [
               {
                 "to": "web",
-                "label": "start executable",
+                "label": "start",
                 "state": "active",
                 "from": "runtime"
               }
             ]
           },
           {
-            "title": "Application exits",
-            "narration": "The command fails and terminates. Under the usual Always Pod restart policy, the kubelet attempts a container restart with backoff as appropriate.",
+            "title": "The program ends with an error",
+            "narration": "The kubelet tries again. After every failure it waits a little longer.",
             "nodes": [
               {
                 "id": "web",
-                "label": "Terminated: nonzero exit",
+                "label": "Stopped with an error",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "kubelet",
-                "label": "Restart supervision",
+                "label": "Kubelet tries again",
                 "type": "control",
                 "state": "warning",
                 "detail": ""
@@ -404,26 +404,26 @@
             "edges": [
               {
                 "to": "web",
-                "label": "restart attempt",
+                "label": "start again",
                 "state": "active",
                 "from": "kubelet"
               }
             ]
           },
           {
-            "title": "Inspect execution evidence",
-            "narration": "Read logs and previous-container logs plus the termination reason. This failure follows successful scheduling and image preparation, whether the image was pulled or reused locally.",
+            "title": "Read what the program said",
+            "narration": "Use kubectl logs, and kubectl logs --previous for the attempt before. This is a problem in the app, not in the image or the node.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Logs + termination status",
+                "label": "Logs and exit code",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "web",
-                "label": "Failing application",
+                "label": "App with an error",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -432,7 +432,7 @@
             "edges": [
               {
                 "to": "web",
-                "label": "inspect cause",
+                "label": "find the cause",
                 "state": "active",
                 "from": "operator"
               }

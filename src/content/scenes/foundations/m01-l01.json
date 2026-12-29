@@ -1,14 +1,14 @@
 [
   {
     "id": "m01-l01-isolation",
-    "title": "One kernel, separate views",
+    "title": "One computer, separate rooms",
     "kind": "cluster",
-    "description": "Follow the runtime creating a Linux process namespace boundary.",
-    "assumption": "Two Linux containers share one Linux host; sandboxed runtimes are outside this diagram.",
+    "description": "Watch Linux give a program its own private view of the computer.",
+    "assumption": "Two Linux containers run on one Linux computer. Stronger walls, such as sandboxed runtimes, come later in the course.",
     "frames": [
       {
-        "title": "Start from the host",
-        "narration": "The host kernel runs processes. A container runtime asks that kernel to create the isolation needed for the configured executable.",
+        "title": "One kernel runs everything",
+        "narration": "The kernel is the part of Linux that runs every program on this computer. When you start a container, a small program called the runtime asks the kernel to build a private room.",
         "nodes": [
           {
             "id": "kernel",
@@ -35,19 +35,19 @@
         "edges": [
           {
             "to": "kernel",
-            "label": "create namespaces",
+            "label": "ask for a private room",
             "state": "active",
             "from": "runtime"
           }
         ]
       },
       {
-        "title": "Create a private view",
-        "narration": "Process A sees its own PID and mount namespaces. Another process can see different IDs and filesystem roots while still calling the same kernel.",
+        "title": "The program gets its own room",
+        "narration": "Program A sees only its own processes and its own files. Program B sees different ones. Both still talk to the same kernel underneath.",
         "nodes": [
           {
             "id": "kernel",
-            "label": "Shared kernel",
+            "label": "The one kernel",
             "type": "node",
             "state": "active",
             "detail": ""
@@ -57,52 +57,52 @@
             "label": "Container A: PID 1",
             "type": "pod",
             "state": "ready",
-            "detail": "Private PID and mount view"
+            "detail": "Sees only its own processes and files"
           },
           {
             "id": "b",
             "label": "Container B: PID 1",
             "type": "pod",
             "state": "ready",
-            "detail": "Different PID and mount view"
+            "detail": "Sees other processes and files"
           }
         ],
         "edges": [
           {
             "to": "kernel",
-            "label": "system calls",
+            "label": "asks the kernel",
             "state": "active",
             "from": "a"
           },
           {
             "to": "kernel",
-            "label": "system calls",
+            "label": "asks the kernel",
             "state": "active",
             "from": "b"
           }
         ]
       },
       {
-        "title": "Stop the application",
-        "narration": "When A exits, its container stops. B can keep running; no guest operating system needs to be shut down.",
+        "title": "One leaves, the other stays",
+        "narration": "When program A stops, its container stops too. Program B does not notice. There is no second operating system to shut down.",
         "nodes": [
           {
             "id": "kernel",
-            "label": "Shared kernel",
+            "label": "The one kernel",
             "type": "node",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "a",
-            "label": "A: executable exited",
+            "label": "A has stopped",
             "type": "pod",
             "state": "failed",
             "detail": ""
           },
           {
             "id": "b",
-            "label": "B: still running",
+            "label": "B keeps running",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -111,7 +111,7 @@
         "edges": [
           {
             "to": "kernel",
-            "label": "system calls",
+            "label": "asks the kernel",
             "state": "active",
             "from": "b"
           }
@@ -121,12 +121,12 @@
     "variants": [
       {
         "id": "m01-l01-isolation-failure",
-        "label": "Failure: host access weakens isolation",
-        "description": "Failure: host access weakens isolation",
+        "label": "When a door is left open",
+        "description": "A container with too much access to the computer is no longer well separated.",
         "frames": [
           {
-            "title": "A privileged choice",
-            "narration": "A container started with unnecessary host access no longer has the intended restricted view.",
+            "title": "Somebody gives extra access",
+            "narration": "This container was started with rights it does not need. Its private room now has a door to the rest of the house.",
             "nodes": [
               {
                 "id": "a",
@@ -146,19 +146,19 @@
             "edges": [
               {
                 "to": "host",
-                "label": "host mount",
+                "label": "shared folder",
                 "state": "active",
                 "from": "a"
               }
             ]
           },
           {
-            "title": "The shared boundary matters",
-            "narration": "A writable host mount exposes real host files; the image filesystem is not a protective copy of that mount.",
+            "title": "Real files are now within reach",
+            "narration": "A folder of the computer is shared into the container with permission to write. If the program changes a file there, it changes the real file, not a copy.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Process writes",
+                "label": "Program writes a file",
                 "type": "actor",
                 "state": "warning",
                 "detail": ""
@@ -174,19 +174,19 @@
             "edges": [
               {
                 "to": "host",
-                "label": "write permitted path",
+                "label": "allowed to write",
                 "state": "active",
                 "from": "a"
               }
             ]
           },
           {
-            "title": "Reduce access",
-            "narration": "Use only necessary mounts and privileges. Namespace isolation is one mechanism, not a complete trust policy.",
+            "title": "Close the door",
+            "narration": "Share only the folders the program needs and give it only the rights it needs. The walls of a container help, but they are not the whole security plan.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Restricted process",
+                "label": "Program with few rights",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -214,18 +214,18 @@
   },
   {
     "id": "m01-l01-resource-boundary",
-    "title": "Visibility is not a resource limit",
+    "title": "Walls do not limit the electricity",
     "kind": "policy",
-    "description": "Contrast namespaces with cgroup accounting and enforcement.",
-    "assumption": "A Linux node uses cgroup v2 memory.max; reclaim, temporary limit overshoot, and exact OOM victim selection are simplified.",
+    "description": "A private view does not limit how much memory a program can use. A second Linux feature does that.",
+    "assumption": "The computer uses the current Linux version of resource control, called cgroup v2. Small details of how Linux frees memory are left out.",
     "frames": [
       {
-        "title": "An isolated process can allocate",
-        "narration": "A PID namespace changes visible process IDs. It does not impose a memory budget.",
+        "title": "A private room, but no limit",
+        "narration": "The program cannot see its neighbours, but nothing stops it from using all the memory in the building.",
         "nodes": [
           {
             "id": "a",
-            "label": "Isolated process",
+            "label": "Program in its private room",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -241,29 +241,29 @@
         "edges": [
           {
             "to": "memory",
-            "label": "allocate",
+            "label": "asks for more",
             "state": "active",
             "from": "a"
           }
         ]
       },
       {
-        "title": "Apply a cgroup boundary",
-        "narration": "The runtime places the process in a cgroup. Memory usage is accounted against the configured 64 MiB maximum.",
+        "title": "Now it gets a meter",
+        "narration": "Linux puts the program into a control group, or cgroup. Think of an electricity meter with a cut-off. This one allows 64 MiB of memory.",
         "nodes": [
           {
             "id": "a",
-            "label": "Process in cgroup",
+            "label": "Program with a meter",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "cg",
-            "label": "memory.max: 67108864",
+            "label": "Limit: 64 MiB",
             "type": "control",
             "state": "active",
-            "detail": "64 MiB, expressed in bytes"
+            "detail": "67108864 bytes"
           },
           {
             "id": "memory",
@@ -276,32 +276,32 @@
         "edges": [
           {
             "to": "cg",
-            "label": "account usage",
+            "label": "counted",
             "state": "active",
             "from": "a"
           },
           {
             "to": "memory",
-            "label": "constrain",
+            "label": "may not pass",
             "state": "active",
             "from": "cg"
           }
         ]
       },
       {
-        "title": "Observe both mechanisms",
-        "narration": "The process has a private view and bounded consumption. Neither creates separate physical memory or a separate kernel.",
+        "title": "Two features, two jobs",
+        "narration": "One feature controls what the program can see. The other controls how much it can use. A container needs both.",
         "nodes": [
           {
             "id": "a",
-            "label": "Private PID view",
+            "label": "Private room",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "cg",
-            "label": "Bounded consumption",
+            "label": "Limited memory",
             "type": "control",
             "state": "ready",
             "detail": ""
@@ -317,13 +317,13 @@
         "edges": [
           {
             "to": "cg",
-            "label": "resource accounting",
+            "label": "counts memory",
             "state": "active",
             "from": "a"
           },
           {
             "to": "kernel",
-            "label": "system calls",
+            "label": "asks the kernel",
             "state": "active",
             "from": "a"
           }
@@ -333,16 +333,16 @@
     "variants": [
       {
         "id": "m01-l01-resource-boundary-failure",
-        "label": "Failure: allocate past the limit",
-        "description": "Failure: allocate past the limit",
+        "label": "When the program goes over its limit",
+        "description": "The program asks for more memory than its container may use.",
         "frames": [
           {
-            "title": "Usage approaches maximum",
-            "narration": "The application allocates memory inside its cgroup. The host may have free memory while this cgroup has no remaining allowance.",
+            "title": "The meter reaches the top",
+            "narration": "The computer may still have plenty of free memory. That does not help. This container has used all of its own share.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Application allocating",
+                "label": "App asks for more memory",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -358,26 +358,26 @@
             "edges": [
               {
                 "to": "cg",
-                "label": "memory charge",
+                "label": "counted",
                 "state": "active",
                 "from": "a"
               }
             ]
           },
           {
-            "title": "OOM can terminate a process",
-            "narration": "If the constrained group cannot satisfy allocation, an OOM kill can end the application. Namespace isolation does not change this limit.",
+            "title": "Linux stops the program",
+            "narration": "If no memory can be freed, Linux ends a program in the group. Kubernetes shows this as OOMKilled, which means \"out of memory, stopped\".",
             "nodes": [
               {
                 "id": "a",
-                "label": "Application killed",
+                "label": "App is stopped",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "cg",
-                "label": "Limit enforced",
+                "label": "Limit reached",
                 "type": "control",
                 "state": "warning",
                 "detail": ""
@@ -393,19 +393,19 @@
             ]
           },
           {
-            "title": "Investigate, then resize",
-            "narration": "Inspect memory demand and termination evidence. Increasing a limit without understanding demand can merely move the pressure to the host.",
+            "title": "Find out why before you raise the limit",
+            "narration": "Look at how much memory the app really needs. A higher limit hides a leak for a while and moves the problem to the whole computer.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Inspect exit evidence",
+                "label": "Read why it stopped",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "cg",
-                "label": "Measured resource budget",
+                "label": "A limit that fits the app",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
@@ -414,7 +414,7 @@
             "edges": [
               {
                 "to": "cg",
-                "label": "choose deliberate limit",
+                "label": "choose the limit",
                 "state": "active",
                 "from": "operator"
               }

@@ -2,18 +2,18 @@
 {
   "lessonId": "m02-l03",
   "title": "From kubectl to a running Pod",
-  "description": "Trace a single Pod request and learn what each status update tells you about startup.",
+  "description": "\"Created\" does not mean \"running\". Follow one Pod through its first seconds and learn what each status is telling you.",
   "level": "foundations",
   "module": "m02",
   "order": 3,
-  "minutes": 14,
+  "minutes": 12,
   "prerequisites": [
     "m02-l02"
   ],
   "objectives": [
-    "Separate API acceptance from placement and node startup.",
-    "Read Pod conditions, event reasons, and container state.",
-    "Tell a running container from a ready Pod and test a local request."
+    "Explain what has and has not happened when kubectl says \"created\".",
+    "Read the status, conditions and events of a Pod.",
+    "Tell a running Pod from one that is ready for visitors."
   ],
   "concepts": [
     {
@@ -42,26 +42,46 @@
     }
   ],
   "lab": "m02",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-one-intention-several-asynchronous-owners" aria-hidden="true" />From a manifest to a running Pod
+## <span id="mental-model-one-intention-several-asynchronous-owners" aria-hidden="true" />"It says created, so why does nothing work?"
 
-You run `kubectl apply` and get a line saying a Pod was created. A second later the Pod still shows `Pending`. Both outputs can be correct. The first describes the API write; the second describes work the cluster has yet to finish.
+You run `kubectl apply`. It answers `pod/web created`. You open the page at once and get an error. Did Kubernetes lie?
 
-A **Pod** is the unit that Kubernetes places on one node. The API stores its description first. The scheduler then finds a node that meets its requirements and records the assignment. A kubelet on that node observes the assignment and prepares it locally through the runtime. The node must set up the Pod's execution environment, obtain the image if needed, mount any required volumes, and start the containers. Status updates show what the cluster has observed so far.
+No. It answered a smaller question than the one you had in mind. "Created" means: your order is in the book. Nobody has started cooking yet.
 
-Open **Inspect the Pod startup** to compare the evidence each step leaves behind. Look for the stored object, the assigned node, and the Ready condition as three separate observations.
+<RealLife title="tracking a parcel">
+
+You order something online. A second later you get an email: "Your order is confirmed." You do not run to the door. You know what comes next: packed, handed to the courier, out for delivery, delivered.
+
+A Pod has the same kind of trail. If the parcel does not come, you do not order again. You look at the last step that worked.
+
+</RealLife>
+
+## The trail of a Pod
+
+| Step | Who | How you can tell |
+| --- | --- | --- |
+| 1. Order accepted | API server | `kubectl` prints `created` |
+| 2. Node chosen | Scheduler | The `NODE` column has a name |
+| 3. Preparing | Kubelet | Status `ContainerCreating`: network, volumes and image |
+| 4. Started | Container runtime | Status `Running` |
+| 5. Open for visitors | Kubelet | `READY` shows `1/1` |
+
+Each step can only begin when the one before is done. So the first step that is missing is the place where the problem is.
 
 <Scene id="m02-l03-request" />
 
-## <span id="walkthrough-capture-evidence-at-each-boundary" aria-hidden="true" />Follow the evidence through the API and the node
+Open **Inspect the Pod startup** to compare the evidence that each step leaves behind.
 
-The small Pod below goes in namespace `path-lab`. A namespace groups namespaced resources and scopes their names. Save this as `path-demo.yaml` in a disposable cluster. The manifest documents port 80. nginx starts the listener as part of its own behavior.
+## <span id="walkthrough-capture-evidence-at-each-boundary" aria-hidden="true" />Watch it happen
+
+Save this as `path-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -76,46 +96,91 @@ spec:
     - name: web
       image: nginx:1.27.5
       ports:
-        - containerPort: 80 # Documentation; nginx supplies the listener.
+        - containerPort: 80
 ```
+
+Open two terminals. Start the watch in the first one and create the Pod in the second, so that you see every change:
 
 ```bash
 kubectl create namespace path-lab
-kubectl apply -f path-demo.yaml
-# Node and Pod IP appear only when the relevant work has completed.
-kubectl -n path-lab get pod path-demo -o wide -w
-# In another terminal, inspect conditions and event reasons.
-kubectl -n path-lab describe pod path-demo
-kubectl -n path-lab get pod path-demo -o yaml
+kubectl -n path-lab get pods -o wide -w
 ```
 
-Read the watch output in the order it appears. A Pod record can exist before its node name appears. A node name tells you the assignment happened. The Pod IP appears after network setup reports it. `describe` includes conditions, events, and container state. `get -o yaml` shows the same API object with several fields you did not supply, such as `status` and `metadata.uid`. Conditions are named observations, with reasons and messages that explain what a component reported.
+```bash
+kubectl apply -f path-demo.yaml
+```
+
+New lines appear in the first terminal. The node name comes first. The IP address follows when the network is ready. Then the Pod is `Running`. Stop the watch with Ctrl+C.
 
 <Scene id="m02-l03-startup" />
 
-## <span id="practice-compare-before-and-after-binding" aria-hidden="true" />Watch a Pod get assigned to a node
+## Three places to look
 
-Try the next commands after the Pod has a node. `wait` checks its Ready condition. When the kubelet reports Ready, the cluster considers the Pod ready under its configured checks. `logs` reads output from the named web container; an idle nginx may produce little output before a request. `port-forward` then gives you a way to talk to this Pod from your machine. While it runs, open `http://127.0.0.1:8080/` in a separate terminal or browser and look for the nginx page.
+**The status column** is a short summary, made for a quick glance.
+
+**Conditions** are a checklist with yes or no answers. `PodScheduled` says a node was chosen. `Initialized` says the preparation is done. `Ready` says the Pod may receive visitors.
+
+**Events** are the diary. They tell you what somebody just tried, in full sentences. When a Pod is stuck, read these first.
 
 ```bash
+kubectl -n path-lab describe pod path-demo    # Conditions in the middle, Events at the end
 kubectl -n path-lab wait --for=condition=Ready pod/path-demo --timeout=90s
-kubectl -n path-lab logs path-demo -c web --tail=20
-# Local access for this named Pod; not a Service or external load balancer.
+```
+
+`kubectl wait` is the polite way to say "tell me when the parcel is here". It is much better than running `get` twenty times.
+
+## <span id="practice-compare-before-and-after-binding" aria-hidden="true" />Running is not the same as ready
+
+A cook can stand at the stove with their apron on and still not be able to serve you, because the water is not boiling yet. **Running** means the program has started. **Ready** means it can do useful work.
+
+If you say nothing about it, Kubernetes assumes that a container is ready as soon as it runs. For an app that needs thirty seconds to warm up, that is wrong. Later you will learn to give Kubernetes a test to run, called a readiness probe.
+
+Knock on the door yourself to be sure:
+
+```bash
 kubectl -n path-lab port-forward pod/path-demo 8080:80
 ```
 
-For contrast, inspect what you can see right after a new submit. A fast cluster can assign a node before your first watch result, so read events if the transition goes by too quickly. The [module lab](/labs/m02/) provides another chance to follow startup when a ReplicaSet replaces one of its Pods.
+While it runs, open `http://127.0.0.1:8080/`. Afterwards, read what the app wrote about your visit, and clean up:
 
-## <span id="pitfalls" aria-hidden="true" />Allow for work that continues after apply
+```bash
+kubectl -n path-lab logs path-demo
+kubectl delete namespace path-lab
+```
 
-`Pending` covers multiple stages. A Pod with no node and a `FailedScheduling` event needs help with placement. A Pod that has a node and a pull error needs help obtaining its image. A Pod can even be Running while its Ready condition is false. When an image is cached and the pull policy permits reuse, startup may have no visible registry download. Read the condition and its reason before inferring which step is slow.
+## <span id="pitfalls" aria-hidden="true" />"Pending" can mean two things
+
+`Pending` covers every step before the containers run, so it needs a second look. Check whether the Pod has a node:
+
+- **No node.** The scheduler could not find a place. The event is called `FailedScheduling` and lists the reasons, for example "Insufficient memory".
+- **It has a node.** The kubelet is busy or stuck. It may be downloading the image or waiting for a disk.
+
+`kubectl get pods -o wide` answers this in one second. Yet many people skip it and start changing things that have nothing to do with the problem.
+
+<KeyPoints>
+
+- "Created" means the order is stored. Everything else happens afterwards.
+- The trail is: accepted, node chosen, preparing, running, ready.
+- Find the first step that is missing. The problem is there.
+- Events are the diary of a Pod. Read them before you change anything.
+- Running means started. Ready means open for visitors.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+A third of the CKA is troubleshooting, and most of those tasks start with `get pods -o wide` and `describe pod`. Train yourself to go straight to the Events. `kubectl wait` also helps you confirm that a task is really finished before you move on.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The API accepted a Pod, and kubectl shows it has a node. The container is still waiting. Which stages have finished?</summary>
+<summary>A Pod is Pending. The NODE column shows worker-2. Would adding more machines help?</summary>
 
-The write and assignment have happened. Node-level preparation or container startup is still pending. Look at the waiting reason and recent events to see whether the node is pulling an image, preparing a volume, or handling another dependency.
+No. A node has already been chosen, so there was enough room. Something on worker-2 is taking time or failing, such as the image download. The Events will say what.
 
 </details>
+
+The [cluster lab](/labs/m02/) lets you follow a replacement through the same steps. You have seen how orders are handled. Now you learn how to write them properly.

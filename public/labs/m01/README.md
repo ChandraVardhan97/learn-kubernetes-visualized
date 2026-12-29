@@ -1,10 +1,10 @@
-# Compare a container process and a Pod
+# Run a container on its own and one in a Pod
 
 Guided exercise
 
 ## Objective
 
-Run a standalone process and a Kubernetes Pod, then identify which address and port actually served an HTTP request.
+Start one container with Docker and one in a Kubernetes Pod, then find out which one answers a web request, and at which address.
 
 ## Requirements & expected results
 
@@ -12,26 +12,26 @@ Run a standalone process and a Kubernetes Pod, then identify which address and p
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Docker must be running and able to pull the BusyBox and nginx teaching images.
+- Docker is running and can download the BusyBox and nginx images.
 
 **Initial state**
 
-There is no m01 Pod. The Docker command starts a short-lived BusyBox process, while resources.yaml declares a separate nginx Pod.
+There is no Pod called m01 yet. The Docker command starts a small program that ends after a moment. resources.yaml describes a Pod with nginx.
 
 **Expected results**
 
-- The standalone process prints its hostname and user ID, then exits.
-- Pod m01 gets an IP and the nginx server answers on port 80 inside the Pod.
+- The container prints its name and its user, then stops.
+- Pod m01 gets its own IP address, and nginx answers on port 80 inside the Pod.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
    ```
 
-2. Run a standalone container and create the separate Kubernetes Pod.
+2. Run one container with Docker, and create the Pod with Kubernetes.
 
    ```bash
    (
@@ -44,7 +44,7 @@ There is no m01 Pod. The Docker command starts a short-lived BusyBox process, wh
 
 ## Diagnose
 
-1. Inspect the Pod IP, node, image and container state. The Pod is the object declared by resources.yaml.
+1. Look at the address of the Pod, its node, its image and the state of its container.
 
    ```bash
    (
@@ -59,7 +59,7 @@ There is no m01 Pod. The Docker command starts a short-lived BusyBox process, wh
 <details>
 <summary>Reveal solution</summary>
 
-1. Use exec to make a request inside the Pod network namespace. Here 127.0.0.1 refers to the Pod itself.
+1. Run a small web client inside the Pod. In there, 127.0.0.1 means the Pod itself.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab exec m01 -- wget -qO- -T 3 http://127.0.0.1:80
@@ -69,7 +69,7 @@ There is no m01 Pod. The Docker command starts a short-lived BusyBox process, wh
 
 ## Verify
 
-1. Confirm the Pod has an IP and returns the stock nginx HTML.
+1. Check that the Pod has an address and shows the nginx page.
 
    ```bash
    (
@@ -87,7 +87,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh
