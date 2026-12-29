@@ -1,55 +1,108 @@
 ---
-lessonId: "m15-l02"
-title: "Scheduler internals"
-description: "Follow the scheduler from eligible nodes to a selected node and a successful binding."
-level: "advanced"
-module: "m15"
-order: 2
-minutes: 16
-prerequisites: ["m15-l01", "m07-l03"]
-objectives: ["Trace a Pod through scheduling queue, filters, scores, and binding.", "Distinguish an unsatisfied hard requirement from losing to a higher scoring node.", "Identify the events or status that show progress past scheduling."]
-concepts: [{"id": "m15-l02-filter-score", "title": "Feasibility precedes preference", "scene": "m15-l02-filter-score"}, {"id": "m15-l02-bind-cycle", "title": "A chosen node still needs binding", "scene": "m15-l02-bind-cycle"}]
-sources: [{"title": "Scheduling framework", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/"}, {"title": "Pod priority and preemption", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/"}, {"title": "Node assignment", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}, {"title": "Dynamic Resource Allocation", "url": "https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/"}]
-lab: "m15"
-reviewed: "2026-12-25"
-kubernetesVersion: "1.38"
+{
+  "lessonId": "m15-l02",
+  "title": "Inside the scheduler",
+  "description": "Follow one Pod through the scheduler: cross out, give points, decide, and tell everyone.",
+  "level": "advanced",
+  "module": "m15",
+  "order": 2,
+  "minutes": 11,
+  "prerequisites": [
+    "m15-l01",
+    "m07-l03"
+  ],
+  "objectives": [
+    "Explain the difference between a rule that excludes a node and a wish that gives points.",
+    "Tell a scheduling problem from a problem that comes later.",
+    "Read the message FailedScheduling and find the rule that matters."
+  ],
+  "concepts": [
+    {
+      "id": "m15-l02-filter-score",
+      "title": "Feasibility precedes preference",
+      "scene": "m15-l02-filter-score"
+    },
+    {
+      "id": "m15-l02-bind-cycle",
+      "title": "A chosen node still needs binding",
+      "scene": "m15-l02-bind-cycle"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Scheduling framework",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/"
+    },
+    {
+      "title": "Kubernetes scheduler",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/"
+    },
+    {
+      "title": "Dynamic resource allocation",
+      "url": "https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/"
+    }
+  ],
+  "lab": "m15",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-rank-only-nodes-that-can-run-the-pod" aria-hidden="true" />How Kubernetes compares nodes
+## 0/12 nodes are available
 
-A Pod needs a node with a training label and enough CPU. Of three candidate nodes, one lacks the label, one has no room, and one meets both requirements. The **scheduler** watches for Pods without an assigned node and selects nodes for them. Its **filter** phase removes nodes that cannot satisfy hard requirements. Its **score** phase ranks the feasible candidates based on preferences and configured plugins. A high score cannot make up for a failed filter.
+You know this line. Twelve nodes, and none is good enough. The scheduler is not being difficult. It has a method, and the message is the short form of its notes. In this lesson you learn to read them.
 
-Change the candidates in the scene. A node can pass the required rules even if it ranks below another. An event saying no node is available means you should look at feasibility before adjusting scoring preferences. A scheduler may try a later placement after new Pods finish, labels change, or other conditions improve.
+<RealLife title="looking for a flat">
+
+You are looking for a flat. First you **cross out**: too expensive, no lift, dogs not allowed. These are not wishes. If one of these is true, the flat is out, even if it has the best view in town.
+
+Then you **give points** to the ones that are left: close to work, 5 points. Balcony, 3 points. The one with the most points wins.
+
+Then you **reserve** it: "Please hold it for me until tomorrow, I am bringing the papers." And finally you **sign**. Only now is it yours.
+
+</RealLife>
+
+The scheduler does the same for every Pod that has no node yet:
+
+1. **Filter.** Cross out the nodes that cannot work: not enough free CPU or memory, the wrong label, a taint that the Pod does not tolerate, a disk in another zone.
+2. **Score.** Give points to the rest. Nodes that already have the image get points, and so do nodes that spread the copies well.
+3. **Reserve.** Write down that this room is taken, so that the next Pod does not get it too.
+4. **Bind.** Tell the API server: this Pod goes to this node. Now `spec.nodeName` is filled in.
+
+Points can never save a node that was crossed out.
 
 <Scene id="m15-l02-filter-score" />
 
-## <span id="walkthrough-scheduling-and-binding-have-separate-failure-points" aria-hidden="true" />What happens after the scheduler chooses a node
+## Bound is not running
 
-After selecting a node, the scheduler must record the binding. In the scheduling framework, plugins can participate in stages such as reserving resources, waiting for permission to bind, and recording the association. If a later stage fails, the scheduler can undo reservations and retry. Once the binding is stored, the node’s kubelet still needs to fetch the image, prepare networking and storage, and start the containers. Inspect `spec.nodeName` and the `PodScheduled` condition before diagnosing why a container has not run yet.
+After "sign", the scheduler's work is done. Then the kubelet on that node begins: fetch the image, connect the network, mount the disks, start the containers. All of that can go wrong as well, but it is no longer the scheduler's fault.
 
 <Scene id="m15-l02-bind-cycle" />
 
-## <span id="practice-separate-a-failed-filter-from-a-low-score" aria-hidden="true" />Reproduce a failed placement
+This gives you the most useful question for a Pod that does not start: **does it have a node?**
 
-Save the example as `placement.yaml` and check node labels first. The Pod requires `training.kv.example/accelerator=present`. Apply it in your lab without that label and inspect the resulting event and condition. Its small CPU and memory requests leave the label as the intended failure. Delete the test Pod, remove the selector from the file, and apply again. Compare the condition and the assigned node. That retry is also part of the [controller and scheduling lab](/labs/m15/).
+| What you see | Who is working on it | Where you look |
+| --- | --- | --- |
+| Pending, no node | Scheduler | The event `FailedScheduling` |
+| Pending or ContainerCreating, with a node | Kubelet | Events about images, volumes and network |
+
+## Try it: a Pod with an impossible wish
+
+Save this as `placement.yaml`:
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
-  name: m15-placement
-  namespace: kv-lab
-  labels:
-    lab: m15
+  name: picky
 spec:
   nodeSelector:
-    training.kv.example/accelerator: present # Hard feasibility rule.
+    kitchen: has-pizza-oven
   containers:
     - name: app
-      image: busybox:1.37.0
-      command: [sleep, "3600"]
+      image: nginx:1.28.0-alpine
       resources:
         requests:
           cpu: 10m
@@ -57,25 +110,87 @@ spec:
 ```
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab apply -f placement.yaml
-kubectl --context kind-kv-lab -n kv-lab describe pod m15-placement
-kubectl --context kind-kv-lab -n kv-lab get pod m15-placement -o jsonpath='{.status.conditions}{"\n"}'
-# Remove only the intentionally impossible selector to retry placement.
-kubectl --context kind-kv-lab -n kv-lab delete pod m15-placement
+kubectl apply -f placement.yaml
+sleep 3
+kubectl get pod picky -o wide
+kubectl get events --field-selector involvedObject.name=picky -o custom-columns=REASON:.reason,MESSAGE:.message
 ```
 
-## <span id="pitfalls-configuration-can-encode-impossible-combinations" aria-hidden="true" />Check labels and requested devices separately
+The message counts why each node was crossed out: `1 node(s) had untolerated taint(s), 2 node(s) didn't match Pod's node affinity/selector`. The numbers add up to the number of your nodes. The last part about preemption says whether it would help to push out other Pods. Here it would not.
 
-A node label is useful for choosing a class of machines. It does not tell the scheduler how many devices are free. If a real Pod needs a GPU, it generally requests an advertised resource from the device integration as well as any desired node selection. More nodes without a required label, storage topology, or device can leave the same Pod pending.
+Now give one worker the oven. Replace `LAB_WORKER`:
 
-There are two ways to ask for a device. A **device plugin** reports a plain count to the node, and a container asks for a number, such as `nvidia.com/gpu: 1`. With **Dynamic Resource Allocation (DRA)**, stable since Kubernetes 1.34, the driver publishes each device with its details in a `ResourceSlice`. The Pod refers to a `ResourceClaim` that says what it needs, for example a GPU with at least 40 GB of memory. The scheduler then picks a node and a device that fit together, and writes the choice into the claim. If a Pod with a claim stays pending, look at the claim and the slices as well as the events.
+```bash
+kubectl label node LAB_WORKER kitchen=has-pizza-oven
+kubectl wait --for=condition=Ready pod/picky --timeout=60s
+kubectl get pod picky -o wide
+kubectl get pod picky -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}'
+```
+
+You did not have to touch the Pod. The scheduler noticed the new label and tried again. In the conditions, you find `PodScheduled=True`, and that is the signature.
+
+```bash
+kubectl delete pod picky
+kubectl label node LAB_WORKER kitchen-
+```
+
+## A label is not a number
+
+`nodeSelector: gpu=yes` finds a node **with** a GPU. It does not say whether the GPU is free. For that, the Pod must **book** it, just like CPU. There are two ways:
+
+- **Device plugin:** a simple number. `nvidia.com/gpu: 1` in the limits means "one of them, I do not mind which".
+- **Dynamic Resource Allocation (DRA):** the driver describes every device in a `ResourceSlice`. The Pod asks with a `ResourceClaim`, for example "one with at least 40 GB of memory". The scheduler then looks for a node and a device together. It has been stable since Kubernetes 1.34.
+
+With the first way, you order "a car". With the second, "a car with seven seats and a roof rack".
+
+## Change how the scheduler thinks
+
+You can change the points in a file, the `KubeSchedulerConfiguration`. For example, you can fill nodes completely before a new one is used, to save money. You can also run a second scheduler next to the first. A Pod chooses it with `schedulerName`. Most clusters never need either. Rules in the Pods, such as affinity and spreading, are enough.
+
+If a Pod names a scheduler that does not exist, it stays Pending **without any event**. Nobody feels responsible for it.
+
+## Mistakes people make
+
+**Adding wishes to repair a rule.** "Preferred" only gives points. If all nodes are crossed out, points do not help.
+
+**Adding up the free space of all nodes.** The Pod needs room on *one* node. Ten nodes with 0.2 free cores do not help a Pod that wants 1.
+
+**Looking at the current use.** The scheduler looks at requests. A node can be nearly asleep and still be fully booked.
+
+**Changing placement rules when the Pod already has a node.** Then the problem is somewhere else.
+
+<KeyPoints>
+
+- Filter crosses nodes out. Score gives points to the rest.
+- Bind writes the node into the Pod. After that, it is the kubelet's turn.
+- No node: look at the scheduler. With a node: look at the kubelet.
+- The numbers in `0/12 nodes are available` say how many nodes failed for which reason.
+- Labels find a kind of machine. Requests and claims book a device.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+If a new Pod is Pending and `kubectl describe` shows no events at all, check whether the scheduler is running: `kubectl get pods -n kube-system`. A classic exam task breaks `/etc/kubernetes/manifests/kube-scheduler.yaml`. Repair the file, and the kubelet starts the scheduler again by itself.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Pod has PodScheduled=True but is still Pending. Should you remove its placement constraints?</summary>
+<summary>A Pod is Pending. `kubectl get pod -o wide` shows a node name. A colleague wants to remove the taint from the nodes. Does that help?</summary>
 
-It already has an assignment. Check its container and volume states and the kubelet’s events. Image pulls, volume attachment, and networking can keep startup waiting after scheduling succeeded.
+No. The scheduler has already found a place. Something on the node is taking time: the image, a volume or the network. The events of the Pod say what.
 
 </details>
+
+<details>
+
+<summary>`0/5 nodes are available: 2 Insufficient cpu, 3 node(s) had untolerated taint {team: data}`. What are your options?</summary>
+
+Two nodes are full, and three are reserved for another team. You can make the CPU request smaller if it is too large, remove something else, or add a node. A toleration for the taint would also work, but ask the data team first.
+
+</details>
+
+Practise in the [controller lab](/labs/m15/). Next: what happens when there are two bosses.

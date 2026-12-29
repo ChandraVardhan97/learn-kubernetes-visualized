@@ -1,67 +1,109 @@
 ---
-lessonId: "m18-l01"
-title: "HA, etcd quorum, and failure domains"
-description: "Calculate an etcd majority and see how failure domains determine actual control-plane availability."
-level: "advanced"
-module: "m18"
-order: 1
-minutes: 16
-prerequisites: ["m15-l03", "m17-l03"]
-objectives: ["Explain why API-server replicas depend on a functioning etcd cluster.", "Calculate the number of configured voting members required for quorum.", "Predict the effect of a host or zone loss using member placement."]
-concepts: [{"id": "m18-l01-etcd-quorum", "title": "Quorum counts configured voters", "scene": "m18-l01-etcd-quorum"}, {"id": "m18-l01-failure-domains", "title": "Redundancy requires independent failure domains", "scene": "m18-l01-failure-domains"}]
-sources: [{"title": "Highly available kubeadm topology", "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/"}, {"title": "etcd cluster FAQ", "url": "https://etcd.io/docs/v3.7/faq/"}, {"title": "etcd runtime reconfiguration", "url": "https://etcd.io/docs/v3.7/op-guide/runtime-configuration/"}]
-lab: "m18"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m18-l01",
+  "title": "What can fail before everything stops?",
+  "description": "etcd needs a majority to write anything down. Work out which failures your control plane survives, and test it for real.",
+  "level": "advanced",
+  "module": "m18",
+  "order": 1,
+  "minutes": 12,
+  "prerequisites": [
+    "m15-l03",
+    "m17-l03"
+  ],
+  "objectives": [
+    "Calculate how many etcd members may fail.",
+    "Spread members over places so that one power cut does not stop you.",
+    "Say what keeps working when the control plane cannot write."
+  ],
+  "concepts": [
+    {
+      "id": "m18-l01-etcd-quorum",
+      "title": "Quorum counts configured voters",
+      "scene": "m18-l01-etcd-quorum"
+    },
+    {
+      "id": "m18-l01-failure-domains",
+      "title": "Redundancy requires independent failure domains",
+      "scene": "m18-l01-failure-domains"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Operating etcd clusters for Kubernetes",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/"
+    },
+    {
+      "title": "etcd FAQ",
+      "url": "https://etcd.io/docs/v3.7/faq/"
+    },
+    {
+      "title": "Options for a highly available topology",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/"
+    }
+  ],
+  "lab": "m18",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-multiple-api-servers-still-share-one-coordination-system" aria-hidden="true" />Why API availability depends on etcd
+## Three of everything, and it still stopped
 
-A cluster has three API servers behind a load balancer. One goes down and the load balancer can send requests to the remaining instances. Those instances still depend on **etcd**, the replicated store for Kubernetes API state. The cluster needs a majority of configured voting etcd members to agree on committed changes. That majority is the **quorum**. Three voters require two, four require three, and five require three. A fourth voter adds a copy without increasing the number of failures those voters can tolerate.
+A company has three control plane machines, just as you should. One night the power fails in one building, and the whole control plane stops. How is that possible? One failure was supposed to be fine.
 
-Use the quorum scene to remove members and predict whether etcd can commit writes. When a majority is unavailable, running Pods may continue doing work where dependencies still function. API operations and controllers requiring stored state or new writes can fail. An API server process accepting a connection says little about whether the control plane can currently make changes.
+Two of the three machines were in that building.
+
+<RealLife title="the club committee">
+
+A club has a committee of three. The rule is: a decision counts only if **more than half** agree. So two are enough. If one is on holiday, life goes on.
+
+But if two of them take the same train, and the train is stuck, then the third sits alone in the room. They are healthy and awake, and they have the minute book in front of them. Still, they may not decide anything.
+
+The rule sounds strict. But imagine that everybody could decide alone. The two in the train raise the fee, and the one in the room lowers it. Which of them counts?
+
+</RealLife>
+
+The committee is **etcd**, and "more than half" is called a **quorum**. Every change in Kubernetes has to be written down by a majority of the etcd members. Without a majority, nothing can be written.
 
 <Scene id="m18-l01-etcd-quorum" />
 
-Open **Inspect the quorum decision** to follow three ConfigMap write attempts as voters stop and return.
+The sum is always the same: half of the members, rounded down, plus one. For three it is 2, for four 3, for five 3. So a fourth member brings you nothing: you need one more vote, and can still lose only one.
 
-## <span id="walkthrough-topology-and-timing-can-defeat-apparent-redundancy" aria-hidden="true" />Count which voters survive a zone loss
+## What works without a majority?
 
-A **failure domain** is a set of components that can fail together because they share something such as power, a host, a rack, or a zone. Three etcd members in one zone tolerate a member failure there, but a zone outage can take all three. A two-to-one split across zones loses quorum if the larger zone goes down. Distributing three voters one per zone can tolerate losing one zone if the remaining network paths and members work. In the scene, vary placement and count the surviving voters.
+| Works | Does not work |
+| --- | --- |
+| Pods that are running | Creating, changing or deleting anything |
+| Services and DNS inside the cluster | Replacing a Pod that has died on a failed node |
+| The kubelet restarts a crashed container on its own node | Scaling, updates, CronJobs |
+| Your website | `kubectl`, most of the time |
+
+It is like an airport without a tower. The planes that are in the air keep flying. But no new one takes off, and it would be good if nothing else happened now.
+
+Reading does not work either, in general. A normal read wants to be sure that the answer is up to date, and that needs the majority too.
+
+## Different rooms are not different houses
+
+A **failure domain** is everything that fails together. One machine is a domain. So are a rack with one power cable, a building and a cloud zone.
+
+Three members in three racks are safe if a rack fails. If the building burns down, all three are gone. So always ask: "What if this **place** is gone? How many are left?"
 
 <Scene id="m18-l01-failure-domains" />
 
-## <span id="practice-reason-about-a-failure-without-removing-a-voter" aria-hidden="true" />Inspect the control plane without changing it
+What about two data centres? You put two members in A and one in B. If B fails, you still have two. If A fails, you have one. There is no way to share three votes between two places so that either place may fail. You need a **third** place. A small one is enough, with only one vote.
 
-The training cluster has one control-plane node. Inspect the API readiness details, system Pods, and Leases to see its responsibilities. The example ConfigMap is a harmless write marker to recognize before and after a separate recovery exercise. Save and apply it only in the lab namespace where needed.
+## A slow disk is a failure too
 
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: m18-marker
-  namespace: kv-lab
-  labels:
-    lab: m18
-data:
-  purpose: control-plane-recovery-check
-```
+etcd writes every change to the disk before it says "done". If the disk is slow, everything is slow. If it is very slow, the other members think that the leader is dead, and elect a new one, again and again. So give etcd a fast disk, and do not share it with something that writes a lot. In your monitoring, look at `etcd_disk_wal_fsync_duration_seconds`, and get an alert if the leader changes often.
 
-```bash
-kubectl --context kind-kv-lab get --raw='/readyz?verbose'
-kubectl --context kind-kv-lab -n kube-system get pods -o wide
-kubectl --context kind-kv-lab -n kube-system get leases
-# Read-only evidence: the single-node teaching cluster is not HA.
-kubectl --context kind-kv-lab get nodes
-```
+Members should not be too far apart either. Different zones in one region are fine. Different continents are not.
 
-For the [control-plane recovery lab](/labs/m18/), treat the single-node run as inspection and restore practice. Use the scene to make a failure table for three or five voters without disrupting system components.
+## <span id="practice-test-quorum-in-disposable-kind" aria-hidden="true" />Try it: take away the majority
 
-## <span id="practice-test-quorum-in-disposable-kind" aria-hidden="true" />Test quorum in a disposable HA cluster
-
-Use the pinned `kind` and `kubectl` tools from [`lab-env.sh`](/labs/#setup). Create `kv-quorum-trace` as a separate cluster. This exercise stops two Docker containers that belong to this named cluster. The lab kubeconfig below keeps the exercise separate from other contexts.
+You need about 6 GB of free memory for this, because it is a cluster with three control plane machines. It has its own name and its own settings, so your practice cluster is not touched. Use the tools from the [lab setup](/labs/#setup):
 
 ```bash
 kind create cluster --name kv-quorum-trace --kubeconfig ./kv-quorum.kubeconfig \
@@ -76,41 +118,82 @@ nodes:
 YAML
 ```
 
-Stop one voter and check that the write succeeds. If the remaining members are still electing a leader, retry the `kubectl` command after a few seconds.
+Switch off one of three. Writing should still work. If it does not at first, a new leader is being elected. Try again after a few seconds.
 
 ```bash
 docker stop kv-quorum-trace-control-plane3
-kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap with-majority --from-literal=proof=one-stopped
+sleep 10
+kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap with-majority
 ```
 
-Stop a second voter. This time the write should fail or time out.
+Now the second one. The last machine is healthy, but alone:
 
 ```bash
 docker stop kv-quorum-trace-control-plane2
-kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap without-majority --from-literal=proof=two-stopped
+sleep 10
+kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap without-majority || echo "No majority, no change."
 ```
 
-Restore one of the original voters and retry the write if the API is still recovering. Clean up after seeing the write succeed.
+Bring one back, and the majority is there again:
 
 ```bash
 docker start kv-quorum-trace-control-plane2
-kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap after-recovery --from-literal=proof=majority-restored
-```
-
-```bash
+sleep 30
+kubectl --kubeconfig ./kv-quorum.kubeconfig --request-timeout=10s create configmap after-recovery
+kubectl --kubeconfig ./kv-quorum.kubeconfig get configmaps
 kind delete cluster --name kv-quorum-trace --kubeconfig ./kv-quorum.kubeconfig
 ```
 
-## <span id="pitfalls-restoring-quorum-is-not-ordinary-scaling" aria-hidden="true" />Recover after majority loss
+You did not have to repair anything. The member read what it had missed and was part of the committee again.
 
-Membership changes are writes too. Plan redundancy while a healthy majority exists. If you lose the majority permanently, follow the recovery procedure for the etcd version and topology. Verify backups and isolate the new membership before bringing a restored service into use.
+## If the majority never comes back
+
+Then you cannot simply add new members, because adding a member is also a change, and a change needs a majority. You have to restore etcd from a backup, as a new cluster with one member, and then let it grow again. The lesson after the next one is about that.
+
+So if **one** of three has died: replace it today, and not next week. Until then, you have no reserve.
+
+## Mistakes people make
+
+**Four members, or six.** An even number costs more and does not give you more safety.
+
+**Counting machines instead of places.** Look at zones, racks and power.
+
+**Adding a new member before removing the dead one.** With 3 members and one dead, a fourth makes the majority 3. If the new one does not start, you are stuck. Remove first, then add.
+
+**Testing it for the first time in an emergency.** Now you know how to test it on a laptop.
+
+<KeyPoints>
+
+- etcd writes only if more than half of the members agree.
+- Three members survive one failure, five survive two.
+- Running Pods keep running, but nothing is repaired or changed.
+- Spread members over at least three places.
+- Replace a dead member quickly: remove first, then add.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+`etcdctl endpoint health --cluster` and `etcdctl endpoint status --cluster -w table` show the state of all members, and which one is the leader. You need the three certificate options with it. They are in `/etc/kubernetes/manifests/etcd.yaml`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Five voters are split three in zone A and two in zone B. Which outage preserves a majority?</summary>
+<summary>Zone A has 3 etcd members, zone B has 2. Zone A fails. Can you still deploy?</summary>
 
-Losing zone B leaves three of five, enough for quorum. Losing zone A leaves two, so neither the health of the remaining members nor extra API-server copies can provide a majority.
+No. You need 3 of 5, and only 2 are left. With zones of 2, 2 and 1, you could lose any one of them.
 
 </details>
+
+<details>
+
+<summary>One of three members has died for good. In which order do you replace it?</summary>
+
+First take it out with `etcdctl member remove`. Now there are two members, and two votes are enough. Then add the new one. The other way round you would have four members and need three votes, with only two that work.
+
+</details>
+
+Practise in the [backup lab](/labs/m18/). Next: certificates that run out, and updates that do not hurt.

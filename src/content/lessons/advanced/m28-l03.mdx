@@ -1,0 +1,210 @@
+---
+{
+  "lessonId": "m28-l03",
+  "title": "Repair a broken control plane",
+  "description": "kubectl does not answer any more. Find the reason on the machine itself, step by step.",
+  "level": "advanced",
+  "module": "m28",
+  "order": 3,
+  "minutes": 16,
+  "prerequisites": [
+    "m28-l01",
+    "m12-l01"
+  ],
+  "objectives": [
+    "Find the broken part when kubectl itself does not work.",
+    "Read the logs of a container without kubectl.",
+    "Repair a kubelet or a static Pod, and check that everything is healthy."
+  ],
+  "concepts": [
+    {
+      "id": "m28-l03-ladder",
+      "title": "Finding the broken part",
+      "scene": "m28-l03-repair"
+    },
+    {
+      "id": "m28-l03-tools",
+      "title": "Tools on the node",
+      "scene": "m28-l03-repair"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Troubleshooting clusters",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/"
+    },
+    {
+      "title": "Debugging nodes with crictl",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/"
+    },
+    {
+      "title": "Troubleshooting kubeadm",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/troubleshooting-kubeadm/"
+    }
+  ],
+  "lab": "m28",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## The connection to the server was refused
+
+`kubectl get pods` answers: "The connection to the server was refused". `kubectl logs`? The same. `kubectl describe`? The same. All your tools go through the API server, and it is the API server that is broken.
+
+Now you have to go to the machine itself. It is the most feared task in the CKA, and it is easier than people think, because there are only a few parts.
+
+<RealLife title="the light in the kitchen is out">
+
+The light does not work. A bad electrician starts by changing the bulb, then the switch, then the lamp.
+
+A good one starts at the **source**. Is there electricity in the house? Is the fuse in? Does the cable have power? Only then the bulb. Each step takes a minute, and after each one you know that everything *before* it is fine.
+
+</RealLife>
+
+The source, for a control plane, is the machine. This is the chain:
+
+```text
+machine -> kubelet -> containerd -> etcd -> API server -> scheduler and controller manager
+```
+
+Each part needs the ones before it. So go from left to right, and stop at the first one that is broken.
+
+<Scene id="m28-l03-repair" />
+
+## The four questions
+
+**1. Is the kubelet running?** Without it, nobody starts the static Pods.
+
+```bash
+# On the control plane machine:
+systemctl status kubelet
+journalctl -u kubelet --no-pager | tail -30
+```
+
+**2. Which containers are there?** `crictl` is like `docker`, but for the containers of the kubelet. It works without the API server.
+
+```bash
+crictl ps -a
+```
+
+`-a` also shows the ones that have died, and those are the interesting ones. A high number under ATTEMPT means that it crashes again and again.
+
+**3. What do they say?**
+
+```bash
+crictl logs CONTAINER-ID
+ls /var/log/pods/
+```
+
+If the container has already been cleared away, you still find its last words in `/var/log/pods/`.
+
+**4. If there is no container at all?** Then the kubelet did not even try. Either the file in `/etc/kubernetes/manifests/` is missing, or it cannot be read. A wrong space in the YAML is enough. The kubelet's log says so.
+
+## Try it: break it and repair it
+
+This is not allowed anywhere else, so enjoy it. In your practice cluster, the API server will look for etcd at a wrong port:
+
+```bash
+docker exec kv-build-control-plane cp /etc/kubernetes/manifests/kube-apiserver.yaml /root/kube-apiserver.backup
+docker exec kv-build-control-plane sed -i 's#127.0.0.1:2379#127.0.0.1:2378#' /etc/kubernetes/manifests/kube-apiserver.yaml
+sleep 60
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl --request-timeout=5s get nodes || true
+```
+
+It is broken. Now be the electrician:
+
+```bash
+docker exec kv-build-control-plane systemctl is-active kubelet
+docker exec kv-build-control-plane crictl ps -a -o table | cut -c1-120
+docker exec kv-build-control-plane sh -c 'crictl logs --tail=5 $(crictl ps -a --name kube-apiserver -q | head -1)'
+```
+
+The kubelet is fine. etcd is running. The API server starts, dies and starts again. And its log says it plainly: `dial tcp 127.0.0.1:2378: connect: connection refused`. It is calling a number where nobody lives. Does etcd really listen on 2378? The answer is in etcd's own file:
+
+```bash
+docker exec kv-build-control-plane grep listen-client-urls /etc/kubernetes/manifests/etcd.yaml
+```
+
+2379. So repair the file. You do not have to restart anything, because the kubelet watches the folder:
+
+```bash
+docker exec kv-build-control-plane sed -i 's#127.0.0.1:2378#127.0.0.1:2379#' /etc/kubernetes/manifests/kube-apiserver.yaml
+until docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl --request-timeout=5s get --raw=/readyz; do sleep 5; done
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl get pods -n kube-system
+```
+
+Notice where the backup went: into `/root`, and **not** next to the original. The kubelet starts every file in the manifests folder. A copy in there would be a second API server.
+
+## The usual suspects
+
+| What you see | What it nearly always is |
+| --- | --- |
+| kubelet is not running | Stopped, swap is on, or a mistake in `/var/lib/kubelet/config.yaml` |
+| No container for the API server | A mistake in the YAML of its manifest, or a wrong image |
+| API server crashes, "connection refused ... 2379" | etcd is not running, or the address is wrong |
+| API server crashes, "unknown flag" | A typing mistake in a flag |
+| "no such file or directory" | A wrong path to a certificate, or the folder is not mounted |
+| "certificate has expired" | You need `kubeadm certs renew all` |
+| New Pods stay Pending without events | The scheduler |
+| Deployments do not create any Pods | The controller manager |
+| One node is NotReady | The kubelet or containerd **on that node** |
+
+## Is it really repaired?
+
+"kubectl works again" is a good start. Check four more things: all nodes are Ready, all Pods in `kube-system` are Running, `/readyz?verbose` says ok everywhere, and a new Pod starts. The last one tests the scheduler, the controller manager, the network and a node, all in one go.
+
+When you are finished, throw your practice cluster away:
+
+```bash
+# Run from the folder m28 of the downloaded labs.
+bash cleanup.sh
+```
+
+## Mistakes people make
+
+**Changing three things at once.** Then you do not know which one it was, and perhaps you have added a new mistake.
+
+**A backup in the manifests folder.** Two API servers fight over one port.
+
+**Impatience.** After you save the file, it can take a minute. Watch with `crictl ps`, and do not change anything more.
+
+**Reading only the last line of the log.** The first error is often the important one.
+
+<KeyPoints>
+
+- Go along the chain: machine, kubelet, runtime, etcd, API server, the rest.
+- `systemctl`, `journalctl` and `crictl` work without the API server.
+- No container means: look at the kubelet's log and the manifest.
+- A crashing container means: read its own log.
+- Copy the file somewhere else before you change it, and never into the manifests folder.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKS">
+
+Before each change to `kube-apiserver.yaml`, make a copy in your home folder. After you save, wait with `watch crictl ps`. If the API server does not come back within a minute, look in `/var/log/pods/` or `journalctl -u kubelet`. If you find nothing, put the copy back and change one line after the other. On a worker, the cure is very often just `systemctl enable --now kubelet`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>`crictl ps -a` shows etcd and the scheduler, but no kube-apiserver, not even a dead one. Where do you look?</summary>
+
+In the kubelet's log and in the file `/etc/kubernetes/manifests/kube-apiserver.yaml`. If there has never been a container, the kubelet could not read the file or could not get the image. Reading the logs of a container is not possible, because there is none.
+
+</details>
+
+<details>
+
+<summary>The API works. You create a Deployment, but no ReplicaSet and no Pods appear. Which part do you check?</summary>
+
+The controller manager. It would have to make the ReplicaSet. If there were Pods, but Pending and without events, it would be the scheduler.
+
+</details>
+
+Do the repairs in the [cluster lab](/labs/m28/). Next: what the control plane can survive, and what it cannot.

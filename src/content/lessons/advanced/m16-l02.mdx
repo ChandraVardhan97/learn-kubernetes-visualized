@@ -1,75 +1,184 @@
 ---
-lessonId: "m16-l02"
-title: "Build an idempotent operator"
-description: "Reconcile one WebApp into ordinary Kubernetes resources and verify that repeated runs preserve identity."
-level: "advanced"
-module: "m16"
-order: 2
-minutes: 16
-prerequisites: ["m16-l01"]
-objectives: ["Derive child resources from the current WebApp specification.", "Explain why reconciliation must tolerate a crash between writes.", "Verify generated resource identity and status across repeated passes."]
-concepts: [{"id": "m16-l02-operator-derive", "title": "WebApp intent becomes ordinary resources", "scene": "m16-l02-operator-derive"}, {"id": "m16-l02-operator-status", "title": "Identity is stable while observation advances", "scene": "m16-l02-operator-status"}]
-sources: [{"title": "Operator pattern", "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"}, {"title": "Controllers", "url": "https://kubernetes.io/docs/concepts/architecture/controller/"}, {"title": "Server-side apply", "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"}]
-lab: "m16"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m16-l02",
+  "title": "Build an operator",
+  "description": "A small program reads your new objects and builds what they ask for, again and again, without making a mess.",
+  "level": "advanced",
+  "module": "m16",
+  "order": 2,
+  "minutes": 11,
+  "prerequisites": [
+    "m16-l01"
+  ],
+  "objectives": [
+    "Describe what an operator does with each object.",
+    "Show that running it again changes nothing.",
+    "List what a real operator needs in addition to the loop."
+  ],
+  "concepts": [
+    {
+      "id": "m16-l02-operator-derive",
+      "title": "WebApp intent becomes ordinary resources",
+      "scene": "m16-l02-operator-derive"
+    },
+    {
+      "id": "m16-l02-operator-status",
+      "title": "Identity is stable while observation advances",
+      "scene": "m16-l02-operator-status"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Operator pattern",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"
+    },
+    {
+      "title": "Controllers",
+      "url": "https://kubernetes.io/docs/concepts/architecture/controller/"
+    },
+    {
+      "title": "Server-side apply",
+      "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"
+    }
+  ],
+  "lab": "m16",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-write-a-comparison-not-an-installation-script" aria-hidden="true" />How a WebApp becomes running resources
+## The person who reads the folder
 
-A user changes a WebApp from one replica to two. They expect that edit to become a Deployment change, and they expect recovery if a managed child is deleted. An **operator** combines Kubernetes APIs and controller logic to manage an application or operational process. Its **reconcile loop** reads desired and observed state and makes changes that move the system toward the goal.
+In the last lesson, forms were piling up in a folder. Now somebody is hired to read them. For each `WebApp`, this person builds a Deployment and a ConfigMap. If the form changes, they change them too. If somebody knocks over the Deployment, they set it up again.
 
-In this lab the WebApp holds a replica count and a message. The lab reconciler writes a ConfigMap for the page content and a Deployment for the requested replicas. A **repeatable or idempotent** reconciliation can run again and reach the same intended state. It can find an existing object, check ownership, and update the relevant fields instead of creating duplicates. The scene shows which child changes when you edit the parent’s specification.
+This somebody is a program: an **operator**.
+
+<RealLife title="the caretaker with a checklist">
+
+The caretaker of a building goes through all flats with a list. "Flat 4 should have a lamp and a table." There is a lamp, but no table, so they bring a table. In flat 5 both are there, so they write "all fine" and walk on.
+
+They do not write "I brought a table on Monday". They look at what is there. So it does no harm to go round twice. And if they fall ill in the middle, a colleague can start again from the beginning with the same list.
+
+A bad caretaker brings a new table on every round.
+
+</RealLife>
+
+One round for one object is called **reconcile**:
+
+1. Read the `WebApp`: what does it ask for?
+2. Look for the children: is there a ConfigMap, is there a Deployment, and do they look right?
+3. Create or change what is missing or wrong. Leave the rest alone.
+4. Write down in `status` what you found.
 
 <Scene id="m16-l02-operator-derive" />
 
-## <span id="walkthrough-each-write-is-its-own-commit-boundary" aria-hidden="true" />Recover after writing only some children
+## It can stop at any point
 
-Each Kubernetes object write has its own outcome. Suppose the reconciler writes the ConfigMap and then exits before writing the Deployment. The next pass can find the existing ConfigMap and create the missing Deployment. Status tells the reader what the reconciler observed at a point in time. A successful change to desired replicas can precede the availability of the new Pods.
+The operator creates the ConfigMap, and then the power goes off, before the Deployment. Kubernetes does not have an "all or nothing" for several objects. So the next round simply starts from the top: the ConfigMap is there, good. The Deployment is missing, so create it.
 
-```yaml
-apiVersion: labs.kv.example/v1alpha1
-kind: WebApp
-metadata:
-  name: m16
-  namespace: kv-lab
-  labels:
-    lab: m16
-spec:
-  replicas: 2
-  message: repeated-reconcile-is-safe
-```
+That only works if every step asks **"is it already right?"** first. And the last step, the status, should be honest: "2 copies wanted, 1 ready" is better than "Ready" too early.
 
 <Scene id="m16-l02-operator-status" />
 
-## <span id="practice-observe-convergence-twice" aria-hidden="true" />Run reconciliation again and compare UIDs
+## Try it: run it four times
 
-Start with the module resources applied. Use the example WebApp spec for a change to two replicas. Run the lab script once and wait for the generated Deployment. Record its UID. Then run three more passes and read the UID and WebApp status again. An unchanged UID supports that the Deployment was kept in place during reconciliation. Inspect the replica count and the child resources too, since UID alone cannot establish that every desired field was applied.
+The [operator lab](/labs/m16/) has a small operator, written in about a page of Python. In the lab folder, start with the new kind and one object:
 
 ```bash
-# Run after installing the m16 CRD and resources.
+# Run from the folder m16 of the downloaded labs.
+kubectl apply -f crd.yaml
+kubectl wait --for=condition=Established crd/webapps.labs.kv.example --timeout=60s
+kubectl apply -n kv-lab -f resources.yaml
 python3 webapp-reconciler.py --once
-kubectl --context kind-kv-lab -n kv-lab rollout status deployment/m16 --timeout=180s
-kubectl --context kind-kv-lab -n kv-lab get deployment m16 -o jsonpath='{.metadata.uid}{"\n"}'
-python3 webapp-reconciler.py --iterations 3 --interval 1
-kubectl --context kind-kv-lab -n kv-lab get deployment m16 -o jsonpath='{.metadata.uid}{"\n"}'
-kubectl --context kind-kv-lab -n kv-lab get webapp m16 -o yaml
+kubectl rollout status -n kv-lab deployment/m16 --timeout=180s
+kubectl get -n kv-lab deployment m16 -o jsonpath='{.metadata.uid}{"\n"}'
 ```
 
-In the [operator lab](/labs/m16/), deliberately remove a generated object after a good run. Run the reconciler again to check that the missing child returns while existing children stay owned and intact.
+Remember the UID. Now let it go round three more times:
 
-## <span id="pitfalls-understand-the-deliberate-omissions" aria-hidden="true" />What a deployed operator needs beyond the lab
+```bash
+python3 webapp-reconciler.py --iterations 3 --interval 1
+kubectl get -n kv-lab deployment m16 -o jsonpath='{.metadata.uid}{"\n"}'
+```
 
-The lab script is a polling exercise you run from your machine. A deployed operator usually needs stable API permissions, proper watches, retries, pacing, concurrent update handling, and observable conditions. If it calls an external service, test what happens when the service fulfills a request but the controller times out before seeing the reply. Stable ownership and idempotent operations matter more than the number of loop iterations.
+It is the same UID, so it is the same Deployment. The caretaker has not brought another table. Now change the form and go round once more:
+
+```bash
+kubectl patch -n kv-lab webapp m16 --type merge -p '{"spec":{"replicas":2,"message":"Now with two copies"}}'
+python3 webapp-reconciler.py --once
+kubectl rollout status -n kv-lab deployment/m16 --timeout=180s
+kubectl get -n kv-lab deployment m16
+kubectl get -n kv-lab webapp m16 -o jsonpath='{.status}{"\n"}'
+```
+
+You changed two short lines, and the operator did the rest.
+
+Perhaps the status still says that only one copy is ready. The operator wrote it before the second Pod had started. The next round corrects it. A status is only as fresh as the last look.
+
+## From one page of Python to a real operator
+
+The script goes round when you start it. A real operator runs in the cluster, and you already know most of the parts it needs:
+
+| It needs | You know it from |
+| --- | --- |
+| To hear about changes instead of asking | Watch, informer and queue |
+| A pause after mistakes that grows | Backoff |
+| Only the rights that it really needs | ServiceAccount and Role |
+| Several copies, but one leader | Lease |
+| To clean up outside the cluster | Finalizer |
+
+Nobody writes all of that by hand. Tools such as **Kubebuilder** and the **Operator SDK** give you a frame, and you fill in the reconcile function.
+
+And often you should not write one at all. For databases, certificates and monitoring, there are operators that others have looked after for years. A Helm chart is enough if an app only has to be *installed*. An operator is worth it if somebody has to *look after* it: make backups, change the leader, renew certificates.
+
+## Installing an operator that others made
+
+It is nearly always the same three steps: install the CRDs, then the operator with its rights, then create your own object. If you use Helm, one command does the first two. Before you install one, look at its ClusterRole. An operator that may read all Secrets in the cluster is a very powerful colleague.
+
+## Mistakes people make
+
+**Creating without looking.** Every round makes another object, and in the morning there are a thousand.
+
+**Changing everything every time.** If the operator writes the object even when nothing has changed, it triggers its own watch, and goes round in circles for ever.
+
+**Overwriting what others own.** If an autoscaler sets the replicas, the operator should leave that field alone.
+
+**Forgetting to say what is wrong.** If the input is bad, write it into `status` and into an event. Otherwise people have to read your logs.
+
+<KeyPoints>
+
+- An operator is a new kind plus a controller that takes care of it.
+- Each round compares what is asked for with what is there.
+- It can stop anywhere and start again without damage.
+- The UID shows whether something was kept or built again.
+- Use an operator for things that need care, not only installation.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+You do not have to write an operator in the exam. You may have to install one: apply its CRDs, wait for `Established`, install the operator, and create an object of its kind. If that object does nothing, read the logs of the operator's Pod.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The reconciler wrote the ConfigMap but crashed before writing the Deployment. What should its next pass do?</summary>
+<summary>The operator made the ConfigMap and crashed. What does its next round do?</summary>
 
-It can read the current WebApp and the existing ConfigMap, update owned fields if needed, and create the missing Deployment. That keeps working resources stable and recovers from a partial pass.
+It finds the ConfigMap, sees that it is right and leaves it. Then it creates the Deployment that is missing.
 
 </details>
+
+<details>
+
+<summary>You change the image of the Deployment by hand. A minute later the old image is back. Who did that, and how do you change it properly?</summary>
+
+The operator. The Deployment is a child, and the operator makes it look like the form says. Change the `WebApp` object, not its children.
+
+</details>
+
+Practise in the [operator lab](/labs/m16/). Next: what if a child belongs to somebody else?

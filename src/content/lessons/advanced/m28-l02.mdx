@@ -1,0 +1,195 @@
+---
+{
+  "lessonId": "m28-l02",
+  "title": "A control plane that survives a failure",
+  "description": "Put the control plane on several machines, with one address in front, and learn why two are worse than one.",
+  "level": "advanced",
+  "module": "m28",
+  "order": 2,
+  "minutes": 13,
+  "prerequisites": [
+    "m28-l01"
+  ],
+  "objectives": [
+    "Explain what is needed so that one control plane machine may fail.",
+    "Add a second control plane machine with kubeadm.",
+    "Remove a control plane machine cleanly."
+  ],
+  "concepts": [
+    {
+      "id": "m28-l02-endpoint",
+      "title": "One address for the control plane",
+      "scene": "m28-l02-ha"
+    },
+    {
+      "id": "m28-l02-join",
+      "title": "Adding and removing control plane machines",
+      "scene": "m28-l02-ha"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Highly available clusters with kubeadm",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/"
+    },
+    {
+      "title": "Options for a highly available topology",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/"
+    }
+  ],
+  "lab": "m28",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## The office is on fire
+
+Your cluster has one control plane machine. It breaks. The good news: your website keeps running, because the workers go on with what they know. The bad news: nobody can change anything. If a Pod dies, nobody replaces it. And if the disk is gone, the whole order book is gone too.
+
+For a serious cluster, you want **three** control plane machines.
+
+<RealLife title="three offices, one phone number">
+
+The Mango Tree now has three small offices in three parts of the town. The guests do not have to know that. There is **one phone number**, and the call goes to whichever office picks up.
+
+All three have the same order book. When somebody writes something in it, at least **two of the three** must agree before it counts. So if one office burns down, the other two carry on. If two burn down, the last one is no longer allowed to write anything. It cannot know whether the other two are really gone, or whether only the phone line is dead, and they are writing something different right now.
+
+</RealLife>
+
+So you need three things:
+
+1. **One address for all.** In front of the API servers there is a load balancer, or a virtual IP that moves. This is the `controlPlaneEndpoint` from the last lesson. The kubelets and your kubeconfig only know this address.
+2. **The same keys everywhere.** All control plane machines must have the same authorities. Otherwise one does not trust the other.
+3. **An odd number of etcd members:** three, or five.
+
+<Scene id="m28-l02-ha" />
+
+## Who works, and who waits?
+
+- **API server:** all three work at the same time. The load balancer shares out the requests.
+- **Scheduler and controller manager:** one works, two wait. You know how they agree: with a [Lease](/learn/advanced/m15-l03/).
+- **etcd:** one is the leader, and all three save the data.
+
+Usually etcd is on the same machines as the API servers. This is called **stacked**, and kubeadm does it by itself. You can also give etcd its own machines, which is called **external**. That is safer, because a failure then takes away only one of the two. But it needs twice as many machines.
+
+## Add a second machine
+
+In your practice cluster, `kv-build-worker2` is still empty. It becomes a second control plane. First, the keys must get there safely. kubeadm can lock them in a Secret and give you the key to it. After two hours, the Secret is deleted.
+
+```bash
+KEY=$(docker exec kv-build-control-plane kubeadm init phase upload-certs --upload-certs | tail -1)
+JOIN=$(docker exec kv-build-control-plane kubeadm token create --print-join-command)
+docker exec kv-build-worker2 $JOIN --control-plane --certificate-key "$KEY" --ignore-preflight-errors=all
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl get nodes
+```
+
+The only difference to a worker is `--control-plane` with the key. If you know from the start that there will be several, use `kubeadm init --upload-certs`. Then the line for more control planes is shown right away.
+
+Ask etcd who belongs to it. The options are long, but always the same: where, which authority, which certificate and which key.
+
+```bash
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane \
+  kubectl exec -n kube-system etcd-kv-build-control-plane -- etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  member list -w table
+```
+
+Two members. So now it is safer than before, isn't it?
+
+## Two are worse than one
+
+Try it. Switch off the *new* machine, and write something:
+
+```bash
+docker stop kv-build-worker2
+sleep 15
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane \
+  kubectl --request-timeout=8s create configmap proof || echo "Nobody may write any more."
+```
+
+The first machine is perfectly healthy, and still nothing works. More than half of two is two. So **both** must be there, and now there are two machines that can break your cluster, and not only one.
+
+| Members | Needed to write | May fail |
+| --- | --- | --- |
+| 1 | 1 | 0 |
+| 2 | 2 | 0 |
+| 3 | 2 | **1** |
+| 4 | 3 | 1 |
+| 5 | 3 | **2** |
+
+Two is only a short stop on the way from one to three. Switch it on again:
+
+```bash
+docker start kv-build-worker2
+sleep 30
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane \
+  kubectl --request-timeout=8s create configmap proof
+```
+
+## Say goodbye properly
+
+If you just throw a control plane machine away, etcd still counts it as a member. It then waits for somebody who never comes back. So do it in this order, while everything is still healthy:
+
+```bash
+# On the machine that leaves: takes it out of etcd and clears its files.
+docker exec kv-build-worker2 kubeadm reset -f
+# On a machine that stays:
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl delete node kv-build-worker2
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl get nodes
+```
+
+If the machine is already dead, `kubeadm reset` cannot run any more. Then remove it by hand, with `etcdctl member remove` and the ID from the list. And do that **before** you add a new one.
+
+For a worker it is simpler: `kubectl drain`, `kubectl delete node`, and then `kubeadm reset` on the machine.
+
+## Mistakes people make
+
+**The address of the first machine as the endpoint.** Then all three are there, but everybody still calls number one. In our lab we do exactly that, because there is no load balancer. In real life, put one in front.
+
+**Three machines in the same rack.** One power cut, and all three are gone. You find more about this in [The control plane when things fail](/learn/advanced/m18-l01/).
+
+**Four members "to be on the safe side".** Four can lose only one, just like three.
+
+**Taking three replicas for a backup.** If somebody deletes a namespace, it is deleted three times, very reliably.
+
+<KeyPoints>
+
+- One address in front, the same authorities on all machines, an odd number of etcd members.
+- All API servers work at the same time. Of the schedulers, only one works.
+- `kubeadm join --control-plane --certificate-key` adds a control plane machine.
+- With two etcd members, the failure of either one stops all changes.
+- Remove a machine from etcd before you throw it away.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+You should be able to explain stacked and external etcd, and to run `kubeadm init --control-plane-endpoint ... --upload-certs`. If the certificate key has expired, `kubeadm init phase upload-certs --upload-certs` makes a new one. For `etcdctl`, copy the paths out of `/etc/kubernetes/manifests/etcd.yaml`, and you do not have to learn them.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Five etcd members, and three of them are in one data centre. That data centre has a power cut. Can you still create Pods?</summary>
+
+No. Two of five are left, and three are needed. It would be better to have three places, with two, two and one. Then any one of the places may fail.
+
+</details>
+
+<details>
+
+<summary>The control plane is completely down. A customer calls and says that the website works fine. Can that be?</summary>
+
+Yes. The Pods run on the workers, and the kubelets keep them going. But nothing is repaired: if a node fails now, its Pods are not started anywhere else.
+
+</details>
+
+Go on in the [cluster lab](/labs/m28/). Next: you break the control plane on purpose and repair it.

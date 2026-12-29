@@ -1,76 +1,220 @@
 ---
-lessonId: "m18-l03"
-title: "Backup, restore, and disaster recovery"
-description: "Recover Kubernetes API state in an isolated environment and verify what the recovered cluster can and cannot supply."
-level: "advanced"
-module: "m18"
-order: 3
-minutes: 16
-prerequisites: ["m18-l02", "m10-l03"]
-objectives: ["Inventory which state belongs in an etcd snapshot and which needs its own backup.", "Explain how restored membership and revision handling affect Kubernetes clients.", "Verify a recovery point against known records before reconnecting workflows."]
-concepts: [{"id": "m18-l03-backup-boundaries", "title": "API state and data-plane bytes need separate backups", "scene": "m18-l03-backup-boundaries"}, {"id": "m18-l03-offline-restore", "title": "Restore isolated membership and invalidate stale watch history", "scene": "m18-l03-offline-restore"}]
-sources: [{"title": "Operating etcd for Kubernetes", "url": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/"}, {"title": "etcd disaster recovery", "url": "https://etcd.io/docs/v3.7/op-guide/recovery/"}, {"title": "Persistent volumes", "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"}]
-lab: "m18"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m18-l03",
+  "title": "Back up a cluster and bring it back",
+  "description": "Take a snapshot of etcd, restore it somewhere safe, and learn what a snapshot does not contain.",
+  "level": "advanced",
+  "module": "m18",
+  "order": 3,
+  "minutes": 14,
+  "prerequisites": [
+    "m18-l02",
+    "m10-l03"
+  ],
+  "objectives": [
+    "Take a snapshot of etcd and check it.",
+    "Restore a snapshot on a control plane machine.",
+    "List what you need in addition to a snapshot."
+  ],
+  "concepts": [
+    {
+      "id": "m18-l03-backup-boundaries",
+      "title": "API state and data-plane bytes need separate backups",
+      "scene": "m18-l03-backup-boundaries"
+    },
+    {
+      "id": "m18-l03-offline-restore",
+      "title": "Restore isolated membership and invalidate stale watch history",
+      "scene": "m18-l03-offline-restore"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Backing up an etcd cluster",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/#backing-up-an-etcd-cluster"
+    },
+    {
+      "title": "etcd disaster recovery",
+      "url": "https://etcd.io/docs/v3.7/op-guide/recovery/"
+    },
+    {
+      "title": "Volume snapshots",
+      "url": "https://kubernetes.io/docs/concepts/storage/volume-snapshots/"
+    }
+  ],
+  "lab": "m18",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-back-up-the-state-you-intend-to-recover" aria-hidden="true" />Choose what to back up separately
+## kubectl delete namespace shop
 
-A cluster is lost after a storage failure. You need to recover Deployment and Service definitions, the credentials saved through the API, and the files written by a stateful workload. An **etcd snapshot** captures persisted Kubernetes API records at a point in time. It can restore a PVC object and information about a workload. The volume bytes are in a separate storage system and need their own backup. Include network and cloud resources, cluster configuration, and keys needed to decrypt encrypted API data in the recovery inventory.
+It was the wrong window. The namespace is gone, with 40 Deployments, all Services and all Secrets. Three etcd members? They have deleted everything three times, very reliably.
 
-In the scene, classify what can be recovered from the API snapshot and what must come from another source. Decide how much recent data you can afford to lose and how long a recovery can take, then choose how often to capture each source.
+You need yesterday's version. Do you have one?
+
+<RealLife title="the photo of the order book">
+
+Every evening, Maya takes a **photo** of the order book. If somebody spills coffee over it, she can write everything down again from the photo.
+
+But the photo shows only what is **in the book**: "Table 4 has ordered soup." It does not show the soup. If the kitchen burns down, the photo does not bring the pots back.
+
+And there is a third thing. The special recipes are in the book in **secret writing**. If the paper with the code burned too, she has a photo that nobody can read.
+
+</RealLife>
+
+The book is etcd, and the photo is a **snapshot**.
+
+| In the snapshot | Not in the snapshot |
+| --- | --- |
+| Deployments, Services, ConfigMaps, Secrets, RBAC | The data in your volumes |
+| PersistentVolumes and claims, as **objects** | The images in your registry |
+| Custom resources | Files on the machines: certificates, manifests |
+| | The key, if your Secrets are encrypted |
 
 <Scene id="m18-l03-backup-boundaries" />
 
-## <span id="walkthrough-restore-is-an-isolated-reconstruction" aria-hidden="true" />Restore an isolated etcd cluster
+For the volumes you need their own backup: a VolumeSnapshot, or better, a proper export of the database, as in [Running a database](/learn/intermediate/m26-l03/). For the machines, save `/etc/kubernetes/pki`. And for the apps, the best backup is Git. A tool called **Velero** saves objects and volumes together, and can bring back a single namespace.
 
-An etcd snapshot restore builds new member data directories. It needs deliberate cluster membership and separation from the original members. A snapshot may also be behind the revisions Kubernetes watchers have already seen. Upstream etcd guidance for Kubernetes recommends a revision bump and marking history compacted so clients with stale watches are forced to relist. Review the procedure for your etcd version and rehearse on a separate target.
+## Take a snapshot
+
+etcd wants to see a passport, so the command is long. Do not learn the paths. They are in etcd's own file:
+
+```bash
+docker exec kv-lab-control-plane grep -E 'cert-file|key-file|trusted-ca-file|data-dir|listen-client' /etc/kubernetes/manifests/etcd.yaml
+```
+
+On an exam machine, `etcdctl` is installed, and you would type this:
+
+```bash
+# On a control plane machine:
+sudo ETCDCTL_API=3 etcdctl snapshot save /opt/backup.db \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key
+```
+
+In your practice cluster, the program is only inside the etcd container. So let the container do it:
+
+```bash
+kubectl create configmap before-the-accident --from-literal=soup=tomato
+kubectl exec -n kube-system etcd-kv-lab-control-plane -- etcdctl snapshot save /var/lib/etcd/lesson.db \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key
+kubectl exec -n kube-system etcd-kv-lab-control-plane -- etcdutl snapshot status /var/lib/etcd/lesson.db -w table
+```
+
+The last command tells you whether the file is in order, and how many keys are in it. Now copy it **out** of the machine. A photo of the book that lies in the book is not much use when it burns.
+
+```bash
+docker cp kv-lab-control-plane:/var/lib/etcd/lesson.db ./lesson.db
+docker exec kv-lab-control-plane rm /var/lib/etcd/lesson.db
+ls -lh lesson.db
+```
+
+Treat this file like a Secret. **All** the Secrets of your cluster are in it.
+
+## Bring it back
+
+Restoring does not mean "pour the photo back into the running book". You make a **new** book from the photo and give that to etcd. These are the steps on a control plane machine with one etcd member:
 
 <Scene id="m18-l03-offline-restore" />
 
-## <span id="practice-verify-the-boundary-of-the-rehearsal" aria-hidden="true" />Verify the restored objects
+```bash
+# On a control plane machine:
+# 1. Stop the API server and etcd: move their files away.
+sudo mkdir -p /root/stopped
+sudo mv /etc/kubernetes/manifests/*.yaml /root/stopped/
+sudo crictl ps                      # Wait until etcd and kube-apiserver are gone.
 
-The disposable lab creates a known ConfigMap before taking its backup. From the downloaded module directory, the script writes recovery material to a private host directory. Inspect the runbook before starting the optional offline restore. Use the separate recovery kubeconfig to verify the marker in `kv-recovery`, compare its value to the captured state, and discard only the isolated cluster when finished.
+# 2. Make a new data folder from the snapshot.
+sudo etcdutl snapshot restore /opt/backup.db --data-dir /var/lib/etcd-new \
+  --bump-revision 1000000000 --mark-compacted
 
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: m18
-  namespace: kv-lab
-  labels:
-    lab: m18
-data:
-  marker: captured-before-disaster
+# 3. Swap the folders, but keep the old one.
+sudo mv /var/lib/etcd /var/lib/etcd-old
+sudo mv /var/lib/etcd-new /var/lib/etcd
+
+# 4. Start everything again.
+sudo mv /root/stopped/*.yaml /etc/kubernetes/manifests/
 ```
+
+What are the two options at the end of step 2? The controllers and kubelets remember their place in the chat, as you know from [Watching for changes](/learn/advanced/m14-l02/). Now time goes *backwards* for them. The options set the counter far ahead, so that everybody notices: "My place is no longer valid, I must read everything again."
+
+Instead of swapping the folders, you can also change the path in `etcd.yaml`, under `volumes`, from `/var/lib/etcd` to the new folder. In the exam, both are fine.
+
+If you have three members, you restore the same snapshot on all three, and each one is told who the others are. The names and addresses have to fit. The etcd documentation has the full command.
+
+## After the restore
+
+The cluster believes that it is yesterday. So look carefully:
+
+- Pods that were created today are not in the book. The kubelets remove them, and the controllers make new ones.
+- Things that you deleted today are back. Perhaps also a user who should no longer have access.
+- A Job from last night may start **again**. Would it send all the invoices a second time?
+
+That is why you practise in a cluster that has no connection to the real one. The [lab](/labs/m18/) does exactly that: it takes a snapshot of your practice cluster and restores it in a second one, while the first one keeps running.
+
+## Two questions for your boss
+
+1. **How much may we lose?** If you take a snapshot every night, you can lose a day. This is called **RPO**.
+2. **How long may it take?** From "it is gone" to "it works again". This is called **RTO**. You only know the answer if you have tried it.
+
+And here is a third one, for you: when did you last test a restore? A backup that nobody has ever restored is only a hope.
 
 ```bash
-# In the downloaded m18 directory: captures to a private host directory.
-bash run.sh
-backup_dir=$(python3 backup-path.py m18)
-# Inspect RECOVERY.md and restore-offline.sh before this optional step.
-bash restore-offline.sh
-# Use the separate file produced by the recovery script, never your active context.
-KUBECONFIG="$backup_dir/recovery.kubeconfig" kubectl -n kv-lab get configmap m18 -o yaml
-# Discard only the isolated rehearsal target after inspection.
-KUBECONFIG="$backup_dir/recovery.kubeconfig" kind delete cluster --name kv-recovery
+rm -f lesson.db
+kubectl delete configmap before-the-accident
 ```
 
-The [backup and recovery lab](/labs/m18/) demonstrates a single-member snapshot restore. That lets you verify API state and the separation of targets. A production plan must also test restored certificates, decryption, adequate etcd membership, storage reattachment or data recovery, and application health with real dependencies.
+## Mistakes people make
 
-## <span id="pitfalls-restored-intent-can-immediately-act" aria-hidden="true" />Keep restored controllers away from live systems
+**The snapshot stays on the control plane machine.** It breaks together with the machine.
 
-Restored controllers can act on old intent. They might see a Job ready to run or a cloud resource that the primary environment still manages. Isolate credentials and external connections while verifying the restored API. Check backup age and integrity, compare expected object records, and verify application data separately.
+**Restoring into the folder that is in use.** Always into a new one. Then you can go back.
+
+**Thinking that volumes are included.** The claim is back, and the disk behind it is empty or gone.
+
+**Forgetting the encryption key.** Then all your Secrets are unreadable, for ever.
+
+<KeyPoints>
+
+- An etcd snapshot has all the objects of the cluster, and no data from volumes.
+- `etcdctl snapshot save` makes it, `etcdutl snapshot restore` makes a new data folder from it.
+- Stop the API server and etcd before you swap the folders.
+- The file contains all Secrets. Store it safely, and away from the cluster.
+- Practise restoring. Only then do you have a backup.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+Backup and restore is worth learning by heart. Take the paths from `etcd.yaml`. Newer etcd versions restore with `etcdutl`, and `etcdctl snapshot restore` is gone since 3.6. After you have swapped the folder, be patient: it can take one or two minutes until the API answers. If it does not, `crictl ps -a` and the log of etcd help you.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The recovery cluster shows the PVC and original Deployment. Is that enough to reopen the stateful service?</summary>
+<summary>After a restore, the claim of your database is Bound, but the database is empty. The snapshot was fine. How can that be?</summary>
 
-Those objects confirm portions of the saved API state. Verify that the correct storage is attached or restored, check the expected application records, and confirm clients can reach a healthy instance before resuming normal traffic.
+The snapshot only contains the claim and the volume as objects, not the files on the disk. If the disk was lost, you need a backup of the database itself.
 
 </details>
+
+<details>
+
+<summary>Why do you move the manifests away before you swap the data folder?</summary>
+
+So that the kubelet stops etcd and the API server. If etcd were running, it would go on writing into its files while you exchange them, and in the end you would have neither the old state nor the new one.
+
+</details>
+
+Practise in the [backup lab](/labs/m18/). Next: you make the cluster hard to break into.

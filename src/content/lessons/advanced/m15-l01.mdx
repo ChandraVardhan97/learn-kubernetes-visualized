@@ -1,73 +1,186 @@
 ---
-lessonId: "m15-l01"
-title: "Informers, caches, and workqueues"
-description: "Follow a change from an API watch to a controller worker that can retry safely."
-level: "advanced"
-module: "m15"
-order: 1
-minutes: 16
-prerequisites: ["m14-l02"]
-objectives: ["Explain what a shared informer keeps in its cache and how handlers use it.", "Trace why multiple events for a single object can result in one queued key.", "Reason about a controller crash after it performs a write."]
-concepts: [{"id": "m15-l01-informer-cache", "title": "Observation feeds a cache and a queue", "scene": "m15-l01-informer-cache"}, {"id": "m15-l01-queue-retries", "title": "Dedupe, delay, and retry safely", "scene": "m15-l01-queue-retries"}]
-sources: [{"title": "client-go informer and workqueue example", "url": "https://github.com/kubernetes/client-go/tree/master/examples/workqueue"}, {"title": "Controller pattern", "url": "https://kubernetes.io/docs/concepts/architecture/controller/"}, {"title": "API watch semantics", "url": "https://kubernetes.io/docs/reference/using-api/api-concepts/"}]
-lab: "m15"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m15-l01",
+  "title": "Inside a controller",
+  "description": "A controller keeps a copy of what it watches and a list of things to look at. See why that makes it fast and hard to break.",
+  "level": "advanced",
+  "module": "m15",
+  "order": 1,
+  "minutes": 10,
+  "prerequisites": [
+    "m14-l02"
+  ],
+  "objectives": [
+    "Follow a change from the API server through the cache and the queue to the worker.",
+    "Explain why ten quick changes often cause only one piece of work.",
+    "Say what makes it safe to do the same work twice."
+  ],
+  "concepts": [
+    {
+      "id": "m15-l01-informer-cache",
+      "title": "Observation feeds a cache and a queue",
+      "scene": "m15-l01-informer-cache"
+    },
+    {
+      "id": "m15-l01-queue-retries",
+      "title": "Dedupe, delay, and retry safely",
+      "scene": "m15-l01-queue-retries"
+    }
+  ],
+  "sources": [
+    {
+      "title": "client-go informer and workqueue example",
+      "url": "https://github.com/kubernetes/client-go/tree/master/examples/workqueue"
+    },
+    {
+      "title": "Controllers",
+      "url": "https://kubernetes.io/docs/concepts/architecture/controller/"
+    },
+    {
+      "title": "API list and watch",
+      "url": "https://kubernetes.io/docs/reference/using-api/api-concepts/"
+    }
+  ],
+  "lab": "m15",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-events-schedule-a-question-not-a-command" aria-hidden="true" />How a watch feeds the controller’s cache
+## One manager, five hundred tables
 
-You maintain a controller that generates a ConfigMap for each application. Three changes to the same app arrive while a worker is busy. Processing each event as an instruction can lead to unnecessary intermediate writes. Instead, controllers usually arrange to reconcile one object key, then read the current state when a worker takes it. The key commonly contains a namespace and name. The worker can compare the latest requested config with what already exists.
+The Deployment controller looks after every Deployment in the cluster. That can be thousands. Changes come in all the time, sometimes ten for the same app in one second. It may crash in the middle of its work. And yet it almost never forgets anything.
 
-A **shared informer** uses API lists and watches to maintain a local cache of selected objects and notify handlers about changes. Multiple consumers in a controller can use the same cache and watch. A controller can wait for the initial cache sync before starting workers. The view can still lag a fresh API read, so the worker should tolerate missing objects and updates made since its read. Step through the cache scene to see the gap between an API write and the local update.
+How does it do that? With two very simple tools: a **board** and a **stack of notes**.
+
+<RealLife title="the shift manager's desk">
+
+On the wall behind the manager hangs a board with all tables: who sits where, what they ordered, what is still missing. Waiters keep it up to date. The manager does not walk through the room to answer a question. One look at the board is enough.
+
+On the desk is a stack of notes. A note has only a table number on it: "Table 7". It does not say what happened. When the manager picks up the note, they look at the board and see what table 7 needs **now**.
+
+If three waiters report something about table 7, one note is enough.
+
+</RealLife>
+
+The board is called an **informer**. It lists and watches, as you saw in the last module, and keeps a copy of all objects in memory. That copy is the **cache**.
+
+The stack is called a **work queue**. It contains only names, such as `shop/menu`.
 
 <Scene id="m15-l01-informer-cache" />
 
-## <span id="walkthrough-one-key-may-represent-many-changes" aria-hidden="true" />Why a queue can combine multiple changes
+## Why only the name is on the note
 
-A **workqueue** holds keys that need attention. If a key is already waiting, later changes can be combined with it. A change while the same key is being processed can mark it for another pass. When the worker completes, it clears the processing state and handles any queued repeat. If processing fails, a rate-limited queue can delay retries so a persistent problem does not keep the worker hammering the API. Common queue state is in memory, so a restarted controller rebuilds work from current objects and its watches.
+Imagine the note said "set copies to 5". Then a second note says "set copies to 8". If somebody does them in the wrong order, or one is lost, the result is wrong.
+
+With only the name on it, this cannot happen. The worker always does the same thing, and it is called **reconcile**:
+
+1. Take a name from the queue.
+2. Look at the board: what is wanted, and what is there?
+3. Do what is missing.
+
+If ten changes arrive while the note is still in the stack, there is still one note. The worker does the job once, with the newest state. If a change arrives *while* it is working on this very table, the note goes back into the stack, and it looks again afterwards.
+
+And if something goes wrong? The note goes back too, but with a waiting time: first a few milliseconds, then longer and longer. This is called **backoff**. You have seen the same idea in `CrashLoopBackOff`.
 
 <Scene id="m15-l01-queue-retries" />
 
-## <span id="practice-reason-about-the-crash-boundary" aria-hidden="true" />Recover when a write survives a crash
+## The board is sometimes a little behind
 
-Ask what happens if the controller writes the generated ConfigMap, then crashes before reporting success. On restart it can reconcile the source again. A safe worker finds the surviving object and decides whether it needs another change. It should avoid replacing it or producing a second external result solely because the earlier status update was missed.
+A waiter needs a moment to walk to the board. So the cache can be slightly older than the truth. Good controllers expect this:
 
-Save the example as `repeat.yaml`. Apply it twice and compare UIDs. Same-account repeated apply demonstrates updating or leaving an object in place under the same identity. The commands do not run an informer. Use them as an API-side practice step in the [controller internals lab](/labs/m15/).
+- They want to create a Pod, and it is already there? Fine, then somebody did it. Most likely it was the controller itself, a moment ago.
+- They want to change something, and the API server says "this has been changed in the meantime"? Fine, put the note back and look again.
+
+## Crash in the middle
+
+The controller creates a ConfigMap. Before it can write down "done", the power goes off. It starts again, with an empty desk. What now?
+
+It fills the board again, and for every object there is a note in the stack. For our app, it sees that the ConfigMap is already there and correct. Nothing to do.
+
+This works only if doing the work twice gives the same result as doing it once. The word for that is **idempotent**. "Set the light to on" is idempotent. "Press the light switch" is not.
+
+You know a tool that works like this. Save the file as `repeat.yaml`:
 
 ```yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: m15-repeat
-  namespace: kv-lab
-  labels:
-    lab: m15
+  name: light
 data:
-  desired: stable
+  switch: "on"
 ```
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab apply -f repeat.yaml
-kubectl --context kind-kv-lab -n kv-lab get configmap m15-repeat -o jsonpath='{.metadata.uid}{"\n"}'
-# Apply again; the object UID should remain the same.
-kubectl --context kind-kv-lab -n kv-lab apply -f repeat.yaml
-kubectl --context kind-kv-lab -n kv-lab get configmap m15-repeat -o jsonpath='{.metadata.uid}{"\n"}'
-kubectl --context kind-kv-lab -n kv-lab get configmap m15-repeat --watch --request-timeout=5s
+kubectl apply -f repeat.yaml
+kubectl get configmap light -o jsonpath='{.metadata.uid}{"\n"}'
+kubectl apply -f repeat.yaml
+kubectl get configmap light -o jsonpath='{.metadata.uid}{"\n"}'
 ```
 
-## <span id="pitfalls-retries-are-a-load-generator" aria-hidden="true" />Avoid repeating unsafe operations on retry
+The second time it says `unchanged`, and the UID is the same. Now compare it with a command that is not idempotent:
 
-A retry expected to succeed after a transient timeout is different from endlessly retrying invalid input. Record the failure and use backoff where another attempt may help. If the controller writes to an external system, use that system’s support for idempotency or record a stable operation identity so retries do not repeat irreversible work.
+```bash
+kubectl create configmap light --from-literal=switch=on
+kubectl delete configmap light
+```
+
+`AlreadyExists`. It fails the second time, because it does not say what should be true. It says what to do.
+
+It gets difficult when a controller does something outside Kubernetes, such as sending an email or ordering a disk. Then it needs an order number that stays the same, so that the other side can say: "I already have this one."
+
+## See the numbers
+
+Each controller counts what is in its queue. On a real cluster, you can read this from the controller manager. If `workqueue_depth` grows and does not come down, it can no longer keep up. In your monitoring, these are three useful numbers:
+
+| Metric | Question it answers |
+| --- | --- |
+| `workqueue_depth` | How many notes are waiting? |
+| `workqueue_queue_duration_seconds` | How long do they wait? |
+| `workqueue_retries_total` | How often did something go wrong? |
+
+## Mistakes people make
+
+**Reacting to events instead of looking at the state.** "When a Pod is deleted, create one" goes wrong as soon as you miss one event. "There should be three. How many are there?" always works.
+
+**Asking the API server for everything.** Read from the cache. It is there for that.
+
+**Trying again at once, for ever.** If the YAML has a mistake, a thousand attempts per second do not help. They only make the server slow.
+
+<KeyPoints>
+
+- An informer keeps a copy of the objects. A queue keeps the names of those that need a look.
+- Many changes to one object become one piece of work.
+- Mistakes go back into the queue and wait a little longer each time.
+- After a crash, the controller looks at everything again.
+- Reconciling must be idempotent: twice gives the same result as once.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA">
+
+Exams ask what a controller does, not how it is built: it compares the wanted state with the real one and closes the gap. If a Deployment does not create Pods and the ReplicaSet does not even exist, look at the Pod `kube-controller-manager` in `kube-system`. Then nobody is sitting at the desk.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Two updates arrived while a single key waited in the queue. What value should the worker converge on?</summary>
+<summary>You change the copies of a Deployment five times in one second: 2, 5, 3, 9, 4. How many Pods do you get in the end, and does the controller do all the steps?</summary>
 
-Read the current desired value when the key is processed and compare it with the current child. If the cache has not caught up, another update can enqueue a later pass. The intended result is convergence on current state.
+You get four. It probably skips some steps. When the worker looks at the board, it sees only the newest number.
 
 </details>
+
+<details>
+
+<summary>A controller creates an invoice in another system for every order. Once it crashed right after that, and the customer got two invoices. What was missing?</summary>
+
+The step was not idempotent. The controller should send a number that belongs to the order, for example its UID. Then the other system notices that this invoice already exists.
+
+</details>
+
+Practise in the [controller lab](/labs/m15/). Next: how the scheduler finds a place for each Pod.

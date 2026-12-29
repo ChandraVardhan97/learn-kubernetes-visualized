@@ -1,79 +1,221 @@
 ---
-lessonId: "m14-l03"
-title: "Finalizers, garbage collection, and API evolution"
-description: "Trace what keeps a deleting object around, what gets cleaned up with its owner, and what breaks when an API version is removed."
-level: "advanced"
-module: "m14"
-order: 3
-minutes: 16
-prerequisites: ["m14-l02"]
-objectives: ["Explain how deletionTimestamp and finalizers cooperate.", "Predict dependent cleanup from owner references and the deletion propagation policy.", "Identify clients and stored objects that need attention before an API version is removed."]
-concepts: [{"id": "m14-l03-finalizer-hold", "title": "A named barrier requires a controller", "scene": "m14-l03-finalizer-hold"}, {"id": "m14-l03-owner-uid", "title": "Garbage collection follows owner identity", "scene": "m14-l03-owner-uid"}, {"id": "m14-l03-api-evolution", "title": "Migrate consumers before removing an API", "scene": "m14-l03-api-evolution"}]
-sources: [{"title": "Finalizers", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/"}, {"title": "Garbage collection", "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"}, {"title": "API deprecation policy", "url": "https://kubernetes.io/docs/reference/deprecation-policy/"}]
-lab: "m14"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m14-l03",
+  "title": "Deleting things, and retiring old versions",
+  "description": "Why some objects hang in Terminating, what disappears together with its parent, and how to prepare for an API version that goes away.",
+  "level": "advanced",
+  "module": "m14",
+  "order": 3,
+  "minutes": 14,
+  "prerequisites": [
+    "m14-l02"
+  ],
+  "objectives": [
+    "Find out what an object in Terminating is waiting for.",
+    "Predict which objects disappear together with their owner.",
+    "Find old API versions in your files before an upgrade."
+  ],
+  "concepts": [
+    {
+      "id": "m14-l03-finalizer-hold",
+      "title": "A named barrier requires a controller",
+      "scene": "m14-l03-finalizer-hold"
+    },
+    {
+      "id": "m14-l03-owner-uid",
+      "title": "Garbage collection follows owner identity",
+      "scene": "m14-l03-owner-uid"
+    },
+    {
+      "id": "m14-l03-api-evolution",
+      "title": "Migrate consumers before removing an API",
+      "scene": "m14-l03-api-evolution"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Finalizers",
+      "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/"
+    },
+    {
+      "title": "Garbage collection",
+      "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"
+    },
+    {
+      "title": "API deprecation policy",
+      "url": "https://kubernetes.io/docs/reference/deprecation-policy/"
+    },
+    {
+      "title": "Deprecated API migration guide",
+      "url": "https://kubernetes.io/docs/reference/using-api/deprecation-guide/"
+    }
+  ],
+  "lab": "m14",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-deletion-is-a-protocol" aria-hidden="true" />What can hold up object deletion
+## It says Terminating since yesterday
 
-An object represents a volume that lives outside Kubernetes. Deleting the API record immediately could leave that storage running with nobody responsible for it. A **finalizer** is a key on an object that keeps it present during deletion. The API server sets `deletionTimestamp`. A controller that understands the finalizer observes the request, performs or verifies external cleanup, and removes its key. The API can finish deleting the object when the finalizers are cleared.
+You delete a namespace. It says `Terminating`. You get a coffee. It still says `Terminating`. The internet recommends a magic command that makes it go away.
 
-In the scene, delete an object with a finalizer, then follow the controller that removes it. The key is a barrier, and actual cleanup depends on a working controller. If the controller has lost permissions or the external system is unavailable, the object may remain in a deleting state.
+Please wait a moment before you use it. The object is hanging for a reason, and the reason has a name.
+
+<RealLife title="leaving a flat">
+
+You move out of your flat. You have told the landlord, and the date is on paper. But the landlord has a list: read the electricity meter, get the keys back, repair the hole in the wall. As long as one point is open, the contract does not end.
+
+If you just tear up the list, the contract is over at once. But nobody has read the meter, and you will pay for the electricity of the next person.
+
+</RealLife>
+
+In Kubernetes, this list is called **finalizers**. Each entry is a short name in the metadata of the object. When you delete it, this happens:
+
+1. The API server does not delete it yet. It only writes down the time, in `deletionTimestamp`.
+2. The controller that belongs to the finalizer sees this. It does its cleaning up, for example it deletes a disk in the cloud.
+3. It removes its own entry from the list.
+4. When the list is empty, the object disappears.
+
+If something hangs, then a controller in step 2 is not doing its work. Perhaps it is not running, perhaps it has no rights, or perhaps the cloud does not answer.
 
 <Scene id="m14-l03-finalizer-hold" />
 
-Open **Inspect the pending deletion** to follow the lab ConfigMap through two reads. The first read shows `deletionTimestamp` and the finalizer key. After the teaching key is released, the next read can confirm that the object is gone.
+## Try it: hold an object
 
-## <span id="walkthrough-ownership-identifies-the-dependent-not-a-name-match" aria-hidden="true" />How Kubernetes finds dependents
-
-**Garbage collection** deals with dependencies between Kubernetes objects. An owner reference records the owning object’s identity, including its UID. A ReplicaSet can disappear and another object can be created under the same name, but the replacement has a different UID. The old dependents do not acquire a new owner just by matching its name. Deletion propagation controls whether dependents are cleaned up in the background, deleted before a foreground owner deletion completes when they block it, or left as orphans.
-
-<Scene id="m14-l03-owner-uid" />
-
-## <span id="practice-prove-which-lifecycle-is-active" aria-hidden="true" />Inspect an object held by a finalizer
-
-Save the ConfigMap as `held.yaml` and try it only in the disposable cluster. The exercise adds a finalizer deliberately left without a controller. With `--wait=false`, the delete command returns while the finalizer still holds the object. Inspect the timestamp and key. The final patch removes the artificial hold. In a real cluster, identify which cleanup the controller owes before considering manual removal.
+Save this as `held.yaml`. No controller knows this finalizer, so nobody will ever remove it:
 
 ```yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: m14-held
-  namespace: kv-lab
-  labels:
-    lab: m14
+  name: old-flat
   finalizers:
-    - labs.kv.example/hold # No controller implements this training key.
+    - mangotree.example/read-the-meter
 data:
-  purpose: inspect-deletion
+  rent: paid
 ```
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab apply -f held.yaml
-kubectl --context kind-kv-lab -n kv-lab delete configmap m14-held --wait=false
-kubectl --context kind-kv-lab -n kv-lab get configmap m14-held -o yaml
-# Only the artificial hold is removed in this isolated exercise.
-kubectl --context kind-kv-lab -n kv-lab patch configmap m14-held --type=merge -p '{"metadata":{"finalizers":[]}}'
-kubectl --context kind-kv-lab -n kv-lab wait --for=delete configmap/m14-held --timeout=30s
+kubectl apply -f held.yaml
+kubectl delete configmap old-flat --wait=false
+kubectl get configmap old-flat -o jsonpath='{.metadata.deletionTimestamp}{"  "}{.metadata.finalizers}{"\n"}'
 ```
 
-Use the [API mechanics lab](/labs/m14/) to inspect the delete request, then confirm the object has actually gone.
+It has a date, and one point is still open. Now you play the controller. You "read the meter" and remove the entry:
 
-## <span id="pitfalls-a-shorter-object-list-can-hide-damage" aria-hidden="true" />Prepare to retire an API version
+```bash
+kubectl patch configmap old-flat --type=merge -p '{"metadata":{"finalizers":[]}}'
+kubectl get configmap old-flat --ignore-not-found
+```
 
-An API version also has a lifecycle. A newer version can serve objects under a different representation while old clients still send requests to the old endpoint. Before removing a version, identify manifests, scripts, and controllers using it. Update their requests and check how existing objects are stored. For a custom resource, migrate persistence and check the CRD’s stored versions as part of retiring a storage version. Follow the API evolution scene to distinguish serving a version from storing data in that version.
+It is gone at once. This is the magic command from the internet. It does not repair anything. It tears up the list. On a real object, first find out **what** the controller should have cleaned up, and do that by hand.
+
+For a namespace that hangs, look at its status. It names what is still inside, or which API does not answer:
+
+```bash
+kubectl get namespace default -o jsonpath='{.status.conditions}{"\n"}'
+```
+
+For a healthy namespace like this one, the answer is empty.
+
+## Children go with their parents
+
+Delete a Deployment, and its ReplicaSet and Pods go too. How does Kubernetes know who belongs to whom? Each child has an **owner reference** with the kind, the name and the **UID** of its parent.
+
+```bash
+kubectl create deployment family --image=nginx:1.28.0-alpine
+kubectl rollout status deployment/family --timeout=120s
+kubectl get replicaset -l app=family -o jsonpath='{.items[0].metadata.ownerReferences}{"\n"}'
+```
+
+The UID matters. It is like an ID number: no two objects ever have the same one. If you delete `family` and create a new `family`, the new one has another UID. It is a different person with the same name, and the old children do not belong to it.
+
+<Scene id="m14-l03-owner-uid" />
+
+You can choose how the family leaves:
+
+| Choice | What happens |
+| --- | --- |
+| `--cascade=background` | The parent goes first, the children a little later. This is the default. |
+| `--cascade=foreground` | The children go first, then the parent. |
+| `--cascade=orphan` | Only the parent goes. The children stay, without an owner. |
+
+`orphan` is useful when you want to replace a controller without stopping its Pods:
+
+```bash
+kubectl delete deployment family --cascade=orphan
+kubectl get replicasets,pods -l app=family
+kubectl delete replicaset -l app=family
+```
+
+The Pod kept running without its Deployment. The last command cleaned it up.
+
+## API versions retire too
+
+You know the first line of each file, `apiVersion: apps/v1`. New kinds often begin as `v1alpha1`, then `v1beta1`, and in the end `v1`. When a version gets old, it is first **deprecated**: it still works, but you see a warning. Some releases later it is **removed**, and files that use it are refused.
+
+<RealLife title="old banknotes">
+
+The bank prints new notes. For some years you can pay with both. One day the shops no longer accept the old ones. Your money is not gone. But you should have exchanged it in time, and somewhere in a drawer there is always one more.
+
+</RealLife>
 
 <Scene id="m14-l03-api-evolution" />
+
+The objects in the cluster are not the problem. Kubernetes can show the same object in each version that it knows. The problem is in the drawers: files in Git, Helm charts, scripts, and old controllers. Look there before you upgrade:
+
+```bash
+kubectl api-versions | grep -E 'autoscaling|policy|networking'
+kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis || echo "Nobody has asked for an old version."
+```
+
+The second command asks the API server itself who still uses old versions. To rewrite a file, there is a helper called `kubectl convert`, which you install separately.
+
+For your own CustomResourceDefinitions there is one more step. Old objects may still be saved in the old form. Save them again in the new form before you remove the old version. A `StorageVersionMigration` does that for you.
+
+## Mistakes people make
+
+**Removing finalizers as a habit.** Then disks and load balancers stay in the cloud, and nobody knows about them except the bill.
+
+**Deleting the controller before its objects.** Then nobody is left who could remove the finalizers. Delete the objects first, then the operator.
+
+**Reading release notes after the upgrade.** Look for "removed" before.
+
+<KeyPoints>
+
+- Terminating with a date means: a finalizer is waiting for a controller.
+- Repair the controller first. Removing a finalizer by hand skips the cleaning up.
+- Children know their owner by its UID, not by its name.
+- `--cascade=orphan` deletes the parent and leaves the children.
+- Before an upgrade, look for old API versions in files, charts and scripts.
+
+</KeyPoints>
+
+<ExamTip for="CKAD, CKA">
+
+If a task gives you an old file, `kubectl explain cronjob` shows the version that this cluster uses. Change the first line, apply, and read the error if a field has moved. `kubectl api-resources` lists the version for every kind.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A deleting object disappeared after someone removed its only finalizer. What has actually been confirmed?</summary>
+<summary>A colleague removed the finalizer of a stuck volume object, and it disappeared. What should you check?</summary>
 
-The API object has been deleted. Verify the state of the storage or other external resource separately. The key was removed manually, so the recorded object’s disappearance does not prove that its controller performed cleanup.
+The real disk in the cloud. The finalizer was there so that somebody deletes it. The object is gone, but perhaps the disk is still there and costs money, or it still has data that you need.
 
 </details>
+
+<details>
+
+<summary>You delete the Deployment `shop` and create it again with the same name. Will it take over the old ReplicaSet, which was left as an orphan?</summary>
+
+A new Deployment can adopt an orphan, but not because of its own name. It looks for ReplicaSets without an owner whose labels fit its selector. If the old ReplicaSet still had an owner with another UID, the new Deployment would leave it alone.
+
+</details>
+
+Practise in the [API lab](/labs/m14/). Next: what a controller looks like on the inside.

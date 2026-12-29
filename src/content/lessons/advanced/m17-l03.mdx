@@ -1,77 +1,212 @@
 ---
-lessonId: "m17-l03"
-title: "Capacity and scale trade-offs"
-description: "Plan enough eligible capacity for normal load, rollouts, and a node failure."
-level: "advanced"
-module: "m17"
-order: 3
-minutes: 16
-prerequisites: ["m17-l02", "m15-l02"]
-objectives: ["Calculate remaining room using node allocatable resources and existing requests.", "Account for Pod placement constraints, overhead, and namespace quotas.", "Estimate extra capacity needed when a rollout and node failure overlap."]
-concepts: [{"id": "m17-l03-capacity-budget", "title": "Allocatable capacity must satisfy every constraint", "scene": "m17-l03-capacity-budget"}, {"id": "m17-l03-headroom-transition", "title": "Headroom covers rollout and failure transitions", "scene": "m17-l03-headroom-transition"}]
-sources: [{"title": "Node allocatable resources", "url": "https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/"}, {"title": "Large-cluster considerations", "url": "https://kubernetes.io/docs/setup/best-practices/cluster-large/"}, {"title": "Node autoscaling", "url": "https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/"}]
-lab: "m17"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m17-l03",
+  "title": "How many nodes do you need?",
+  "description": "Plan a cluster like a restaurant with enough tables, even if one room has to close on a Saturday night.",
+  "level": "advanced",
+  "module": "m17",
+  "order": 3,
+  "minutes": 11,
+  "prerequisites": [
+    "m17-l02",
+    "m15-l02"
+  ],
+  "objectives": [
+    "Work out how much room Pods find on a node.",
+    "Plan enough reserve for a node failure and an update.",
+    "Tell a full node from a used-up budget."
+  ],
+  "concepts": [
+    {
+      "id": "m17-l03-capacity-budget",
+      "title": "Allocatable capacity must satisfy every constraint",
+      "scene": "m17-l03-capacity-budget"
+    },
+    {
+      "id": "m17-l03-headroom-transition",
+      "title": "Headroom covers rollout and failure transitions",
+      "scene": "m17-l03-headroom-transition"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Reserve compute resources",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/"
+    },
+    {
+      "title": "Resource quotas",
+      "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/"
+    },
+    {
+      "title": "Considerations for large clusters",
+      "url": "https://kubernetes.io/docs/setup/best-practices/cluster-large/"
+    }
+  ],
+  "lab": "m17",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-capacity-is-a-constrained-budget" aria-hidden="true" />Find room for each Pod on an eligible node
+## Twelve free cores, and no room
 
-Six API replicas each request half a CPU and 512 MiB of memory. They need at least three allocatable CPUs and 3 GiB of memory in total. Kubernetes schedules one Pod at a time on one viable node, though. Half a CPU spare across the cluster might be split into small amounts no single new Pod can use. If the workload also needs a particular zone or storage topology, only nodes in suitable locations count.
+You add up the free CPU of all nodes: twelve cores. A new Pod wants two. It stays Pending. How can that be?
 
-**Allocatable capacity** is what a node reports as available for Pods after applicable reservations. Subtract requests already assigned, including node agents, and consider Pod overhead where a RuntimeClass specifies it. Check both CPU and memory alongside other constraints such as Pod count, taints, and device availability. Use the budget scene to see why a single total can hide a placement failure.
+<RealLife title="a table for eight">
+
+A family of eight comes into the Mango Tree. There are twelve free chairs: one here, two there, one in the corner. But no table where eight people can sit **together**.
+
+"You have twelve free chairs!" says the grandfather. That is true, and it does not help him.
+
+</RealLife>
+
+A Pod needs all of its room on **one** node. Twelve nodes with one free core each have no room for a Pod that wants two. So never ask "how much is free in total?" Ask "how many **more of this Pod** fit in?" And count for each node on its own.
 
 <Scene id="m17-l03-capacity-budget" />
 
-## <span id="walkthrough-the-spare-capacity-has-a-job" aria-hidden="true" />Plan for a failure during a rollout
+## What a node really has
 
-**Headroom** means capacity left for events you expect, such as a rollout, drain, or sudden increase in demand. Imagine three eligible nodes each carrying two replicas at half a CPU apiece. Lose one node and the remaining nodes need room for two replacement Pods. If a rolling update also permits one surge replica, you need space for three additional placements on those remaining nodes to handle that overlap. Observe how the answer changes if the replacements need to spread across failure domains.
+A machine with 4 cores does not have 4 cores for you.
+
+```text
+the machine               4000m CPU   16 GiB
+- for Linux and kubelet   - 200m      - 1.5 GiB
+= allocatable             3800m       14.5 GiB
+- DaemonSets              - 300m      - 0.5 GiB   (network, logs, monitoring)
+= for your apps           3500m       14 GiB
+```
+
+The DaemonSets are on **every** node. So ten small machines pay this price ten times, and two large ones only twice. But if one of two large ones fails, half of the cluster is gone. In the middle there is usually a good answer.
+
+Look at your own cluster. Replace `LAB_WORKER`:
+
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,CPU:.status.allocatable.cpu,MEMORY:.status.allocatable.memory,PODS:.status.allocatable.pods
+kubectl describe node LAB_WORKER | sed -n '/^Allocated resources/,/^Events/p'
+```
+
+In the last column you see one more limit: usually no more than 110 Pods on a node. With many tiny Pods, this is reached first.
+
+## A reserve for bad days
+
+You have three nodes and six copies, two on each. Each wants half a core. Now one node fails. Its two Pods have to go to the other two nodes. So on those two there must be **a full core free**, otherwise your app runs with only four copies.
+
+And what if the node fails in the middle of an update? Then there is one additional Pod. Now you need room for three.
 
 <Scene id="m17-l03-headroom-transition" />
 
-## <span id="practice-plan-for-one-failure-and-one-rollout" aria-hidden="true" />Compare the namespace and node budgets
+<RealLife title="Saturday night, and a burst pipe">
 
-Read both physical and namespace budgets. The illustrative quota allows two CPUs in requests. In the six-replica example, the quota would reject some Pods even if every node had spare CPU. Five 400m replicas also use the full two-CPU budget and leave nothing for a rollout surge. Review quota usage, then inspect node allocatable and assigned requests. The example quota is optional in the disposable lab and the cleanup removes only that quota.
+The Mango Tree has three rooms. If a pipe bursts in one of them on a Saturday night, can the other two take all guests? If you want to be sure, you must never fill all three rooms to the last chair.
+
+With three rooms, each should be at most two thirds full. With ten rooms, nine tenths would do.
+
+</RealLife>
+
+This is the rule in one line: with **N** nodes of the same size, and one may fail, do not plan more than **(N - 1) / N** of the room.
+
+| Nodes | Plan at most |
+| --- | --- |
+| 2 | 50% |
+| 3 | 67% |
+| 5 | 80% |
+| 10 | 90% |
+
+If a whole zone may fail, do the same with zones.
+
+## Full node or empty purse?
+
+There is a second kind of "no more room". A ResourceQuota gives each namespace a budget. If that is used up, no new Pods are created, even if all the nodes are empty.
+
+You can tell the difference easily: with a full cluster there **is** a Pod, and it is Pending. With an empty purse there is **no Pod at all**. Try it. Save this as `budget.yaml`:
 
 ```yaml
 apiVersion: v1
+kind: Namespace
+metadata:
+  name: budget-demo
+---
+apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: m17-budget
-  namespace: kv-lab
-  labels:
-    lab: m17
+  name: budget
+  namespace: budget-demo
 spec:
   hard:
-    requests.cpu: "2"
-    requests.memory: 2Gi
-    limits.memory: 4Gi
-    pods: "20"
+    requests.cpu: 200m
 ```
 
 ```bash
-kubectl --context kind-kv-lab get nodes -o custom-columns=NAME:.metadata.name,CPU:.status.allocatable.cpu,MEMORY:.status.allocatable.memory
-kubectl --context kind-kv-lab describe node kv-lab-control-plane
-kubectl --context kind-kv-lab -n kv-lab get pods -o wide
-kubectl --context kind-kv-lab -n kv-lab get resourcequota
-# If the optional example was applied, remove just that budget afterward.
-kubectl --context kind-kv-lab -n kv-lab delete resourcequota m17-budget --ignore-not-found
+kubectl apply -f budget.yaml
+kubectl create deployment app -n budget-demo --image=nginx:1.28.0-alpine --dry-run=client -o yaml |
+  kubectl set resources --local -f - --requests=cpu=50m -o yaml |
+  kubectl apply -f -
+kubectl rollout status -n budget-demo deployment/app --timeout=90s
+kubectl scale -n budget-demo deployment/app --replicas=6
+sleep 5
+kubectl get -n budget-demo deployment,resourcequota
+kubectl get events -n budget-demo --field-selector reason=FailedCreate -o custom-columns=MESSAGE:.message | tail -1
 ```
 
-Use the [capacity lab](/labs/m17/) to calculate which placement or admission requirement is limiting you. Name the event you want to tolerate and verify that spare capacity remains on eligible nodes after that event.
+You wanted 6 and got 4, and `kubectl get pods` shows nothing Pending. The event names the reason: `exceeded quota`. There is one more trap here. With 4 of 4 used, an update cannot create an additional Pod either, and hangs. So leave some air in the budget too.
 
-## <span id="pitfalls-more-objects-also-load-the-control-plane" aria-hidden="true" />Check control-plane load as the cluster grows
+```bash
+kubectl delete namespace budget-demo
+```
 
-Cluster growth affects the control plane too. More Pods generate more API objects, watch events, leases, and status changes. When expanding a cluster, observe scheduling latency and API server and etcd performance alongside node utilization. Resource availability for workload Pods and capacity to coordinate them can become separate bottlenecks.
+## More than CPU and memory
+
+Before you order new machines, check these limits as well. They are the ones that people forget:
+
+- **IP addresses.** Every Pod and every node needs one. A network that is too small cannot easily be made larger later.
+- **Disks per machine.** Many cloud machines can hold only a certain number.
+- **The control plane.** More nodes and Pods mean more messages. Watch how long the API server takes to answer, and how fast etcd's disk is.
+- **Your cloud account.** There is a maximum number of machines there too. You notice it on the evening when you need one more.
+
+## Mistakes people make
+
+**Planning with average use.** The scheduler plans with requests. If they are far too high, you pay for empty nodes. If they are too low, everything gets slow at the same time.
+
+**Two nodes, each 80% full.** If one fails, 60% of the room is missing.
+
+**Relying on the node autoscaler.** It needs some minutes, and sometimes the cloud has no machines left. A small reserve must be there already.
+
+**One giant Pod.** Four small ones find gaps much more easily.
+
+<KeyPoints>
+
+- A Pod needs its room on one node. Sums over all nodes are misleading.
+- Allocatable is what is left after the system. DaemonSets take their share on each node.
+- With N nodes and one that may fail, fill at most (N - 1) / N.
+- Pod Pending: no room. No Pod at all: look at the quota.
+- Count IP addresses, disks and cloud limits as well.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+A typical task: "Spread the resources of the node evenly over three Pods, and leave something for the system." Read `Allocatable` and `Allocated resources` in `kubectl describe node`, subtract what is already used, leave about 10% to 15%, and divide by three.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The cluster reports 2 CPUs spare. A Pod requesting half a CPU remains Pending. What can explain that?</summary>
+<summary>Four nodes each have 1 core free. How many Pods with a request of 600m fit in?</summary>
 
-No single eligible node may have half a CPU available, or another required resource or placement rule may fail. Inspect the scheduling event and compare each candidate’s available requests and labels.
+Four, one on each node. After that, each node still has 400m free, 1.6 cores together, but no node has room for another one.
 
 </details>
+
+<details>
+
+<summary>You have 3 nodes with 4 usable cores each. Your apps request 9 cores in total. Will everything keep running if a node fails?</summary>
+
+No. Two nodes have 8 cores. At least one core is missing, and some Pods stay Pending. With three nodes, you should plan no more than 8 of the 12 cores.
+
+</details>
+
+Practise in the [performance lab](/labs/m17/). Next: you build a cluster with your own hands.
