@@ -10,137 +10,137 @@ test('curriculum traces expose each decision and open the right practice exercis
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const examples = [
     {
-      lesson: '/learn/foundations/m05-l02/', scene: 'm05-l02-rollout', label: 'Inspect the rollout',
-      event: 'count-replacement', title: 'Count the replacement as available',
+      lesson: '/learn/foundations/m05-l02/', scene: 'm05-l02-rollout', label: 'Follow the update, Pod by Pod',
+      event: 'count-replacement', title: 'Now it counts',
       field: 'Available Pods (old / new)', before: '3 / 0', after: '3 / 1', practice: '/labs/m05/',
     },
     {
-      lesson: '/learn/intermediate/m07-l02/', scene: 'm07-l02-affinity', label: 'Inspect the placement',
-      event: 'filter-workers', title: 'Filter out an ineligible worker',
-      field: 'Workers eligible for scoring', before: 'worker-a, worker-b, worker-c', after: 'worker-a, worker-c', practice: '/labs/m07/',
+      lesson: '/learn/intermediate/m07-l02/', scene: 'm07-l02-affinity', label: 'Follow the scheduler’s choice',
+      event: 'filter-workers', title: 'Cross out who does not fit',
+      field: 'Workers that are still possible', before: 'worker-a, worker-b, worker-c', after: 'worker-a, worker-c', practice: '/labs/m07/',
     },
     {
-      lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-watch-cursor', label: 'Inspect the watch',
-      event: 'history-expired', title: 'The cursor is too old',
-      field: 'Watch response', before: 'Resume requested with cursor B', after: '410 Gone', practice: '/labs/m15/',
+      lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-watch-cursor', label: 'Follow a reader that watches for changes',
+      event: 'history-expired', title: 'The bookmark is too old',
+      field: 'Answer to the watch', before: 'Please continue from B', after: '410 Gone', practice: '/labs/m15/',
     },
     {
-      lesson: '/learn/intermediate/m08-l02/', scene: 'm08-l02-directions', label: 'Inspect the policy decision',
-      event: 'test-blocked-request', title: 'Test a new connection',
-      field: 'HTTP probe from m08-client', before: 'HTTP_OK', after: 'HTTP_FAILED', practice: '/labs/m08/',
+      lesson: '/learn/intermediate/m08-l02/', scene: 'm08-l02-directions', label: 'Follow a request through the rules',
+      event: 'test-blocked-request', title: 'Try it again',
+      field: 'Request from m08-client', before: 'HTTP_OK', after: 'HTTP_FAILED', practice: '/labs/m08/',
     },
     {
-      lesson: '/learn/intermediate/m10-l01/', scene: 'm10-l01-claims', label: 'Inspect the storage handoff',
-      event: 'reuse-bound-claim', title: 'Mount the existing claim',
-      field: 'PVC used by ledger-1', before: 'data-ledger-1 mounted by the original Pod', after: 'data-ledger-1 mounted by the replacement',
+      lesson: '/learn/intermediate/m10-l01/', scene: 'm10-l01-claims', label: 'Follow the data to the new Pod',
+      event: 'reuse-bound-claim', title: 'It gets the old storage',
+      field: 'Who uses data-ledger-1', before: 'The old Pod', after: 'The new Pod',
       practice: '#practice-replace-one-member-and-inspect-continuity',
     },
     {
-      lesson: '/learn/advanced/m16-l03/', scene: 'm16-l03-operator-repair-gc', label: 'Inspect the child repair',
-      event: 'restore-owned-configmap', title: 'Recreate the owned ConfigMap',
-      field: 'ConfigMap m16', before: 'Absent', after: 'New UID, original WebApp owner UID', practice: '/labs/m16/',
+      lesson: '/learn/advanced/m16-l03/', scene: 'm16-l03-operator-repair-gc', label: 'Follow the repair of a lost child',
+      event: 'restore-owned-configmap', title: 'Make a new one',
+      field: 'ConfigMap m16', before: 'Gone', after: 'New UID, same parent', practice: '/labs/m16/',
     },
     {
-      lesson: '/learn/foundations/m05-l03/', scene: 'm05-l03-probes', label: 'Inspect what each probe changes',
-      event: 'restart-container', title: 'Restart the web container',
-      field: 'Pod UID / container restart count', before: 'Same Pod UID / 0', after: 'Same Pod UID / 1', practice: '/labs/m05/',
+      lesson: '/learn/foundations/m05-l03/', scene: 'm05-l03-probes', label: 'See what each probe does',
+      event: 'restart-container', title: 'It hangs, so start it again',
+      field: 'Pod UID / restarts', before: 'Same Pod UID / 0', after: 'Same Pod UID / 1', practice: '/labs/m05/',
     },
     {
-      lesson: '/learn/foundations/m06-l02/', scene: 'm06-l02-dns', label: 'Inspect the DNS lookup',
-      event: 'resolve-without-backends', title: 'Resolve the name with zero backends',
-      field: 'DNS answer / eligible backends', before: '10.96.0.42 / 2', after: '10.96.0.42 / 0', practice: '/labs/m06/',
+      lesson: '/learn/foundations/m06-l02/', scene: 'm06-l02-dns', label: 'Follow the lookup of a name',
+      event: 'resolve-without-backends', title: 'DNS is fine, the request is not',
+      field: 'Answer of DNS / Pods behind it', before: '10.96.0.42 / 2', after: '10.96.0.42 / 0', practice: '/labs/m06/',
     },
     {
-      lesson: '/learn/intermediate/m10-l03/', scene: 'm10-l03-termination', label: 'Inspect the shutdown',
-      event: 'mark-terminating-endpoint', title: 'Mark the endpoint as terminating',
-      field: 'EndpointSlice conditions', before: 'ready=true, terminating=false', after: 'ready=false, terminating=true',
+      lesson: '/learn/intermediate/m10-l03/', scene: 'm10-l03-termination', label: 'Follow a Pod while it shuts down',
+      event: 'mark-terminating-endpoint', title: 'The Service forgets it',
+      field: 'Entry in the EndpointSlice', before: 'ready=true, terminating=false', after: 'ready=false, terminating=true',
       practice: '#practice-watch-the-endpoint-while-the-pod-exits',
     },
     {
-      lesson: '/learn/intermediate/m11-l01/', scene: 'm11-l01-authorization', label: 'Inspect the permission check',
-      event: 'reject-delete', title: 'Reject the delete request',
-      field: 'HTTP result for the same identity', before: 'List Pods → 200 OK', after: 'Delete Pod → 403 Forbidden', practice: '/labs/m11/',
+      lesson: '/learn/intermediate/m11-l01/', scene: 'm11-l01-authorization', label: 'Follow a yes and a no',
+      event: 'reject-delete', title: 'The answer is no',
+      field: 'Answer to the same app', before: 'List Pods → 200 OK', after: 'Delete Pod → 403 Forbidden', practice: '/labs/m11/',
     },
     {
-      lesson: '/learn/intermediate/m13-l02/', scene: 'm13-l02-hpa-loop', label: 'Inspect the scale-down decision',
-      event: 'retain-higher-recommendation', title: 'Keep the higher recent recommendation',
-      field: 'Recommendations in the stabilization window', before: '6 Pods, 2 Pods', after: '6 Pods selected',
+      lesson: '/learn/intermediate/m13-l02/', scene: 'm13-l02-hpa-loop', label: 'See why the HPA waits before it shrinks',
+      event: 'retain-higher-recommendation', title: 'But not yet',
+      field: 'Results of the last five minutes', before: '6 Pods, 2 Pods', after: '6 Pods wins',
       practice: '#practice-watch-all-checkpoints-not-just-the-desired-count',
     },
     {
-      lesson: '/learn/advanced/m14-l03/', scene: 'm14-l03-finalizer-hold', label: 'Inspect the pending deletion',
-      event: 'read-pending-deletion', title: 'The ConfigMap is still visible',
-      field: 'ConfigMap state', before: 'No deletion timestamp, finalizer present', after: 'Deletion timestamp set, finalizer still present', practice: '/labs/m14/',
+      lesson: '/learn/advanced/m14-l03/', scene: 'm14-l03-finalizer-hold', label: 'Follow a deletion that has to wait',
+      event: 'read-pending-deletion', title: 'It is still there',
+      field: 'ConfigMap', before: 'No date, with a finalizer', after: 'With a date and a finalizer', practice: '/labs/m14/',
     },
     {
-      lesson: '/learn/foundations/m06-l03/', scene: 'm06-l03-startup', label: 'Inspect the crash loop',
-      event: 'read-previous-logs', title: 'Read the previous container logs',
-      field: 'Evidence from the failed start', before: 'CrashLoopBackOff, exit code 1', after: 'APP_CONFIG is required',
+      lesson: '/learn/foundations/m06-l03/', scene: 'm06-l03-startup', label: 'Follow an app that crashes',
+      event: 'read-previous-logs', title: 'Read its last words',
+      field: 'What you know', before: 'CrashLoopBackOff, exit code 1', after: 'APP_CONFIG is required',
       practice: '#practice-reproduce-a-crash-loop',
     },
     {
-      lesson: '/learn/intermediate/m09-l02/', scene: 'm09-l02-binding', label: 'Inspect a Pending claim',
-      event: 'compare-missing-class', title: 'Compare a claim with a missing class',
-      field: 'Two claims with the same phase', before: 'standard: Pending, waiting for a consumer', after: 'p03-missing: Pending, class not found',
+      lesson: '/learn/intermediate/m09-l02/', scene: 'm09-l02-binding', label: 'Find out why a claim is Pending',
+      event: 'compare-missing-class', title: 'This one waits for ever',
+      field: 'Two claims that are Pending', before: 'standard: waits for a Pod', after: 'p03-missing: this class does not exist',
       practice: '/labs/p03/',
     },
     {
-      lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-apply-owners', label: 'Inspect the apply conflict',
-      event: 'reject-conflicting-value', title: 'Reject the conflicting value',
-      field: 'Apply response / live data.release', before: 'Change requested / git-declared', after: '409 Conflict / git-declared',
+      lesson: '/learn/advanced/m14-l02/', scene: 'm14-l02-apply-owners', label: 'Follow two people who change the same field',
+      event: 'reject-conflicting-value', title: 'The API server says no',
+      field: 'Answer / value now', before: 'Not answered / git-declared', after: '409 Conflict / git-declared',
       practice: '#practice-capture-a-conflict-instead-of-suppressing-it',
     },
     {
-      lesson: '/learn/foundations/m04-l03/', scene: 'm04-l03-config', label: 'Inspect the ConfigMap update',
-      event: 'refresh-projection', title: 'Refresh the mounted file',
-      field: 'Existing container reads', before: 'MODE=training / color=blue', after: 'MODE=training / color=green',
+      lesson: '/learn/foundations/m04-l03/', scene: 'm04-l03-config', label: 'Follow a changed ConfigMap',
+      event: 'refresh-projection', title: 'The file is new, the variable is not',
+      field: 'What the container sees', before: 'MODE=training / color=blue', after: 'MODE=training / color=green',
       practice: '#practice-predict-configuration-refresh',
     },
     {
-      lesson: '/learn/intermediate/m12-l03/', scene: 'm12-l03-metrics-pipeline', label: 'Inspect the metric scrape',
-      event: 'record-scrape-failure', title: 'Record a failed scrape',
-      field: 'Prometheus up for the app target', before: '1', after: '0', practice: '#practice-follow-one-metric',
+      lesson: '/learn/intermediate/m12-l03/', scene: 'm12-l03-metrics-pipeline', label: 'Follow one number',
+      event: 'record-scrape-failure', title: 'The way is cut',
+      field: 'up for this app', before: '1', after: '0', practice: '#practice-follow-one-metric',
     },
     {
-      lesson: '/learn/advanced/m18-l01/', scene: 'm18-l01-etcd-quorum', label: 'Inspect the quorum decision',
-      event: 'lose-majority', title: 'Lose the second voter',
-      field: 'Available voters / ConfigMap write', before: '2 of 3 / commits', after: '1 of 3 / cannot commit',
+      lesson: '/learn/advanced/m18-l01/', scene: 'm18-l01-etcd-quorum', label: 'See when etcd stops saving',
+      event: 'lose-majority', title: 'Two are gone',
+      field: 'Members / saving', before: '2 of 3 / works', after: '1 of 3 / fails',
       practice: '#practice-test-quorum-in-disposable-kind',
     },
     {
-      lesson: '/learn/foundations/m01-l03/', scene: 'm01-l03-port-path', label: 'Inspect the published port',
-      event: 'forward-to-container', title: 'Forward to the container port',
-      field: 'Connection destination', before: '127.0.0.1:8080', after: 'Container TCP port 80',
+      lesson: '/learn/foundations/m01-l03/', scene: 'm01-l03-port-path', label: 'Follow a request into a container',
+      event: 'forward-to-container', title: 'Docker passes it on',
+      field: 'Where the connection goes', before: '127.0.0.1:8080', after: 'Port 80 in the container',
       practice: '#walkthrough-publish-a-local-training-port',
     },
     {
-      lesson: '/learn/foundations/m03-l03/', scene: 'm03-l03-context', label: 'Inspect the command target',
-      event: 'override-namespace', title: 'Override the namespace for one request',
-      field: 'ConfigMap target / value', before: 'kv-context-a / blue', after: 'kv-context-b / green',
+      lesson: '/learn/foundations/m03-l03/', scene: 'm03-l03-context', label: 'See where a command goes',
+      event: 'override-namespace', title: 'Ask for another one, once',
+      field: 'Namespace / value', before: 'kv-context-a / blue', after: 'kv-context-b / green',
       practice: '#practice-compare-two-namespaces',
     },
     {
-      lesson: '/learn/advanced/m15-l03/', scene: 'm15-l03-lease-election', label: 'Inspect the leadership handoff',
-      event: 'transfer-scheduler-lease', title: 'A standby contender acquires the Lease',
-      field: 'Lease holder', before: 'Controller A', after: 'Controller B',
+      lesson: '/learn/advanced/m15-l03/', scene: 'm15-l03-lease-election', label: 'Follow the change of the boss',
+      event: 'transfer-scheduler-lease', title: 'B takes over',
+      field: 'Name on the sheet', before: 'Controller A', after: 'Controller B',
       practice: '#practice-observe-a-live-lease-handoff',
     },
     {
-      lesson: '/learn/advanced/m17-l01/', scene: 'm17-l01-cpu-memory-boundary', label: 'Inspect CPU and memory limits',
-      event: 'compare-limit-results', title: 'Compare the two limit outcomes',
-      field: 'Evidence at the two limits', before: 'CPU: nr_throttled rises / Running', after: 'Memory: OOMKilled / Failed',
+      lesson: '/learn/advanced/m17-l01/', scene: 'm17-l01-cpu-memory-boundary', label: 'Compare the two limits',
+      event: 'compare-limit-results', title: 'Slow or dead',
+      field: 'What you see at the limit', before: 'CPU: Running, and nr_throttled goes up', after: 'Memory: OOMKilled, and the Pod is Failed',
       practice: '#practice-explain-the-observed-termination',
     },
     {
-      lesson: '/learn/advanced/m19-l01/', scene: 'm19-l01-gitops-loop', label: 'Inspect the drift repair',
-      event: 'detect-live-drift', title: 'Compare the declaration with the live value',
-      field: 'Declared / live release', before: 'git-declared / git-declared', after: 'git-declared / manual-drift',
+      lesson: '/learn/advanced/m19-l01/', scene: 'm19-l01-gitops-loop', label: 'Follow the repair of a change by hand',
+      event: 'detect-live-drift', title: 'Compare the two',
+      field: 'File / cluster', before: 'git-declared / git-declared', after: 'git-declared / manual-drift',
       practice: '/labs/m19/',
     },
     {
-      lesson: '/learn/advanced/m20-l01/', scene: 'm20-l01-stateless-recovery', label: 'Inspect the recovered request path',
-      event: 'verify-client-recovery', title: 'Repeat the request from the same client',
-      field: 'HTTP request from the same client', before: 'Fails with no eligible endpoints', after: '200 OK from m20-web',
+      lesson: '/learn/advanced/m20-l01/', scene: 'm20-l01-stateless-recovery', label: 'Follow the repair from start to end',
+      event: 'verify-client-recovery', title: 'Ask as the guest again',
+      field: 'Request from the same client', before: 'Fails', after: '200 OK from m20-web',
       practice: '/labs/m20-stateless/',
     },
   ];
@@ -149,13 +149,13 @@ test('curriculum traces expose each decision and open the right practice exercis
     const trace = page.locator('#trace-' + example.scene);
     await expect(trace.getByText(example.label, { exact: true })).toBeVisible();
     await trace.getByText(example.label, { exact: true }).click();
-    const sequence = trace.getByRole('button', { name: 'Sequence', exact: true });
+    const sequence = trace.getByRole('button', { name: 'List', exact: true });
     await sequence.click();
     await expect(sequence).toHaveAttribute('aria-pressed', 'true');
-    await expect(trace.getByRole('list', { name: 'Events in order' }).getByRole('link').first())
+    await expect(trace.getByRole('list', { name: 'All steps in order' }).getByRole('link').first())
       .toHaveAttribute('aria-current', 'step');
     await trace.getByRole('link', { name: new RegExp(example.title) }).click();
-    const evidence = trace.getByRole('region', { name: 'Event evidence' });
+    const evidence = trace.getByRole('region', { name: 'This step' });
     await expect(evidence).toContainText(example.field);
     await expect(evidence.getByRole('definition')).toHaveText([example.before, example.after]);
     const url = new URL(page.url());
@@ -172,12 +172,12 @@ test('curriculum traces expose each decision and open the right practice exercis
 test('the Service diagram and sequence inspect the same shareable event', async ({ page }) => {
   await page.goto(service + '#scene-' + serviceId);
   const trace = page.locator('#trace-' + serviceId);
-  await trace.getByText('Inspect the request', { exact: true }).click();
+  await trace.getByText('Follow one request', { exact: true }).click();
   await expect(trace.getByRole('button', { name: 'Diagram', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const evidence = trace.getByRole('region', { name: 'Event evidence' });
-  await expect(evidence).toContainText('Publish eligible endpoints');
-  await trace.getByRole('button', { name: 'Sequence', exact: true }).click();
-  const match = trace.getByRole('link', { name: /Rewrite the destination/ });
+  const evidence = trace.getByRole('region', { name: 'This step' });
+  await expect(evidence).toContainText('Write down who is ready');
+  await trace.getByRole('button', { name: 'List', exact: true }).click();
+  const match = trace.getByRole('link', { name: /Change the address on the way/ });
   await match.click();
   await expect(match).toHaveAttribute('aria-current', 'step');
   await expect(evidence).toContainText('10.96.0.42:8080');
@@ -185,22 +185,22 @@ test('the Service diagram and sequence inspect the same shareable event', async 
   const eventUrl = page.url();
   expect(eventUrl).toContain('event=rewrite-destination');
   await trace.getByRole('button', { name: 'Diagram', exact: true }).click();
-  await expect(evidence).toContainText('Rewrite the destination');
+  await expect(evidence).toContainText('Change the address on the way');
   await page.goBack();
-  await expect(evidence).toContainText('Publish eligible endpoints');
+  await expect(evidence).toContainText('Write down who is ready');
   await page.goto(eventUrl);
   await expect(evidence).toBeVisible();
-  await expect(evidence).toContainText('Rewrite the destination');
-  const timeline = trace.getByRole('slider', { name: 'Demonstration timeline' });
+  await expect(evidence).toContainText('Change the address on the way');
+  const timeline = trace.getByRole('slider', { name: 'Move through the steps' });
   const start = Number(await timeline.inputValue());
-  await trace.getByRole('button', { name: 'Play trace', exact: true }).click();
+  await trace.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => Number(await timeline.inputValue())).toBeGreaterThan(start + 100);
   await trace.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(trace.getByRole('button', { name: 'Play trace', exact: true })).toBeVisible();
+  await expect(trace.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   expect(page.url()).toBe(eventUrl);
-  await trace.getByText('Reveal prediction answer', { exact: true }).click();
-  await expect(trace.getByText('DNS can still return the Service IP.', { exact: false })).toBeVisible();
-  await trace.getByRole('link', { name: 'Verify this in the Service lab' }).click();
+  await trace.getByText('Show the answer', { exact: true }).click();
+  await expect(trace.getByText('DNS still gives you the address of the Service.', { exact: false })).toBeVisible();
+  await trace.getByRole('link', { name: 'Check this in the Service lab' }).click();
   await expect(page.getByRole('heading', { name: 'Find out why every request fails' })).toBeVisible();
 });
 
@@ -210,21 +210,21 @@ test('the Pod trace distinguishes API acceptance, binding, and readiness', async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(pod + '?scene=' + podId + '&event=bind-pod#trace-' + podId);
   const trace = page.locator('#trace-' + podId);
-  const evidence = trace.getByRole('region', { name: 'Event evidence' });
+  const evidence = trace.getByRole('region', { name: 'This step' });
   await expect(evidence).toContainText('spec.nodeName');
   await expect(evidence).toContainText('worker-a');
-  const timeline = trace.getByRole('slider', { name: 'Demonstration timeline' });
+  const timeline = trace.getByRole('slider', { name: 'Move through the steps' });
   await timeline.press('Home');
-  await expect(evidence).toContainText('Submit the Pod');
+  await expect(evidence).toContainText('Send the Pod');
   await timeline.press('ArrowRight');
-  await expect(evidence).toContainText('Store the Pod');
-  await trace.getByRole('button', { name: 'Play trace', exact: true }).click();
-  await expect(evidence).toContainText('Report Ready');
+  await expect(evidence).toContainText('Save the Pod');
+  await trace.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(evidence).toContainText('Report that it is Ready');
   await expect(trace.locator('.trace-pulse')).toHaveCount(0);
-  await trace.getByRole('button', { name: 'Sequence', exact: true }).click();
+  await trace.getByRole('button', { name: 'List', exact: true }).click();
   const endPosition = await timeline.inputValue();
   const currentUrl = page.url();
-  const copy = evidence.getByRole('button', { name: 'Copy event link', exact: true });
+  const copy = evidence.getByRole('button', { name: 'Copy link to this step', exact: true });
   await expect(copy).toBeVisible();
   await copy.press('Enter');
   await expect(evidence.getByRole('status')).toHaveText('Link copied');
@@ -237,7 +237,7 @@ test('the Pod trace distinguishes API acceptance, binding, and readiness', async
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations.map(violation => violation.id)).toEqual([]);
   await page.goto(copiedUrl);
-  await expect(evidence.getByRole('heading', { name: 'Report Ready', exact: true })).toBeVisible();
+  await expect(evidence.getByRole('heading', { name: 'Report that it is Ready', exact: true })).toBeVisible();
 });
 
 test('site shortcuts have focus-safe help and GitHub links reach their destinations', async ({ page }) => {

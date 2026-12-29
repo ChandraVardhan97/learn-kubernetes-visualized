@@ -121,7 +121,7 @@ export function Demonstration({ pilot, id, inlineSteps = false, initialPosition 
         <p>{moment.detail}</p>
       </div>
       <label className="pilot-timeline">
-        <span>Demonstration timeline</span>
+        <span>Move through the steps</span>
         <input
           type="range" min={0} max={pilot.duration} step={1}
           value={Math.round(position)} aria-valuetext={moment.title} disabled={!hydrated}
@@ -140,7 +140,7 @@ export function Demonstration({ pilot, id, inlineSteps = false, initialPosition 
       </label>
       {inlineSteps ? <p className="lesson-visual-note">{pilot.model}</p> : (
         <details className="pilot-transcript">
-          <summary>Text walkthrough</summary>
+          <summary>Read all the steps as text</summary>
           <ol>{pilot.moments.map(item => <li key={item.at}><strong>{item.title}</strong><p>{item.detail}</p></li>)}</ol>
           <p>{pilot.model}</p>
         </details>
