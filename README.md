@@ -54,18 +54,18 @@ npm run preview
 
 ## What is here
 
-- 26 modules with three lessons each, in the order you should take them. The foundations and intermediate lessons explain every idea with an example from daily life.
-- An [exam map](https://learn-k8s.chandubodduluri.com/exams/) that shows which lessons prepare you for the KCNA, CKAD, CKA and CKS exams, and what is still missing.
+- 30 modules with three lessons each, in the order you should take them. They explain every idea with an example from daily life.
+- An [exam map](https://learn-k8s.chandubodduluri.com/exams/) that shows which lessons prepare you for the KCNA, CKAD, CKA and CKS exams.
 - [All resources](https://learn-k8s.chandubodduluri.com/resources/): 92 kinds in plain words, each with a comparison and an example file.
 - Foundations, intermediate operations, and advanced internals.
-- **Going further**: six more lessons on running models, and on securing and repairing a cluster.
+- **Going further**: three more lessons on running models.
 - Ten puzzles: broken clusters you repair in the browser, one kubectl command at a time.
 - Three questions after every lesson, and a [Review](https://learn-k8s.chandubodduluri.com/review/) page that brings them back after some days.
 - [Why is my Pod stuck?](https://learn-k8s.chandubodduluri.com/stuck-pod/): paste the output of `kubectl describe pod` and see the cause, out of 30 common ones. The text never leaves the browser.
-- 168 visuals you step through, each with a text version. One shape per kind of object, used on every page.
+- 180 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Progress, quiz answers and solved puzzles stay in the browser, and can be exported to a file and imported again.
-- 39 labs, each with its own page: nineteen give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
+- 44 labs, each with its own page: 23 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
 - Static HTML, MDX, React islands, SVG, Motion, Shiki, and Pagefind.
 
 See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [design notes](docs/DESIGN-REVIEW.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).
@@ -90,6 +90,6 @@ Copyright 2026 Chandu B. The project’s original code, lessons, diagrams, and l
 
 This independent resource is not affiliated with Kubernetes or CNCF. Educational models identify their material simplifications; local kind behavior does not establish production HA or cloud-provider guarantees.
 
-The complete technical documentation audit is recorded in [docs/CONTENT-AUDIT.md](docs/CONTENT-AUDIT.md), with per-lesson findings and primary-source coverage for the first 60 lessons of the course. The 21 foundations lessons and the 36 intermediate lessons were written again for Kubernetes 1.38 in December 2026, after that audit. A few advanced lessons were updated for 1.38 at the same time, and the six lessons in Going further were written against it. Review is separate from runtime and production certification.
+The complete technical documentation audit is recorded in [docs/CONTENT-AUDIT.md](docs/CONTENT-AUDIT.md), with per-lesson findings and primary-source coverage for the first 60 lessons of the course. All 90 lessons of the course were written or written again for Kubernetes 1.38 in December 2026, after that audit, and the lessons in Going further were written against it. Review is separate from runtime and production certification.
 
 Website interaction coverage and the two hydration corrections are recorded in [docs/FUNCTIONALITY-AUDIT.md](docs/FUNCTIONALITY-AUDIT.md).

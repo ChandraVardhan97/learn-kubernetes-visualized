@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Use namespaced RBAC to allow access to one ConfigMap while keeping unrelated requests denied.
+Let an app read one single ConfigMap in another namespace, and nothing else.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Use namespaced RBAC to allow access to one ConfigMap while keeping unrelated req
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in p04 using credentials that can impersonate the teaching ServiceAccount. Reserve namespace kv-lab-p04-target for this exercise.
+- Work in p04. The second namespace is called kv-lab-p04-target. Give the app no more rights than it needs.
 
 **Initial state**
 
-ServiceAccount p04-reader has a ConfigMap read RoleBinding in kv-lab. The target ConfigMap is in a second namespace with no binding for this account.
+The ServiceAccount p04-reader may read ConfigMaps in its own namespace, kv-lab. The one that it needs is in another namespace, where nobody knows it.
 
 **Expected results**
 
-- The intended ConfigMap read in the target namespace succeeds.
-- The same account is still denied ConfigMap writes, other ConfigMap reads in the target namespace, and Secret reads.
+- The account can read the ConfigMap p04-status in the other namespace.
+- It cannot change it there, and it can read no other ConfigMap and no Secret.
 
 ## Setup
 
-1. Create the teaching account, home binding and the second namespace.
+1. Create the account, its rights at home, and the second namespace.
 
    ```bash
    bash start.sh
@@ -33,7 +33,7 @@ ServiceAccount p04-reader has a ConfigMap read RoleBinding in kv-lab. The target
 
 ## Diagnose
 
-1. Compare the same read permission across namespaces.
+1. Ask the same question in both namespaces.
 
    ```bash
    (
@@ -50,7 +50,7 @@ ServiceAccount p04-reader has a ConfigMap read RoleBinding in kv-lab. The target
 <details>
 <summary>Reveal solution</summary>
 
-1. In the target namespace, grant get only for the named ConfigMap, and bind that Role to the account in kv-lab.
+1. Create a Role in the other namespace that allows get for this one ConfigMap. Then bind it to the account in kv-lab.
 
    ```bash
    (
@@ -64,7 +64,7 @@ ServiceAccount p04-reader has a ConfigMap read RoleBinding in kv-lab. The target
 
 ## Verify
 
-1. Read the actual ConfigMap as the account, then assert the deny boundaries.
+1. Read the ConfigMap as this account, then try what should still be forbidden.
 
    ```bash
    (
@@ -85,7 +85,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the home binding and the lab-owned target namespace.
+1. Remove the account, its rights and the second namespace.
 
    ```bash
    bash cleanup.sh

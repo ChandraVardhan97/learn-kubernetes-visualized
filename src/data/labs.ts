@@ -1,24 +1,32 @@
-import { advancedLabs, recoveryLab } from './advanced-labs';
+import { advancedLabs, buildLabs, intruderLab, lockLabs, recoveryLab } from './advanced-labs';
 import { capstoneLabs } from './capstone-labs';
-import { furtherLabs } from './further-labs';
+import { furtherLabs, operationsLab } from './further-labs';
 import { foundationLabs } from './foundation-labs';
 import { intermediateLabs } from './intermediate-labs';
 import { moduleLabFiles } from './lab-files';
 import type { Lab } from './lab-format';
+import { modules } from './modules';
 import { practiceLabs } from './practice-labs';
 import { serviceLab } from './service-lab';
 
 const moduleExercises = [...foundationLabs, serviceLab, ...intermediateLabs, ...advancedLabs];
 
+const position = ({ moduleId }: Lab) => modules.findIndex(module => module.id === moduleId);
+
+/** One lab for each module of the course, in course order. */
 export const moduleLabs: Lab[] = [
+  operationsLab,
   ...moduleExercises.map(exercise => ({
     id: exercise.id,
     moduleId: exercise.id,
     files: moduleLabFiles[exercise.id],
     exercises: exercise.id === 'm18' ? [exercise, recoveryLab] : [exercise],
   })),
+  { id: 'm28', moduleId: 'm28', files: moduleLabFiles.m28, exercises: buildLabs },
+  { id: 'm29', moduleId: 'm29', files: moduleLabFiles.m29, exercises: lockLabs },
+  { id: 'm30', moduleId: 'm30', files: moduleLabFiles.m30, exercises: [intruderLab] },
   { id: 'm20', moduleId: 'm20', files: moduleLabFiles.m20, exercises: capstoneLabs },
-];
+].sort((a, b) => position(a) - position(b));
 const all = [...moduleLabs, ...practiceLabs, ...furtherLabs];
 
 /** These two end with everything deleted, so a check could not tell "done" from "never started". */

@@ -1,9 +1,9 @@
 /** What each exam asks for, and where the course teaches it. Topics and weights come from the CNCF curriculum. */
-export type Topic = { text: string; lessons: readonly string[]; /** What the exam wants and no lesson explains yet. */ missing?: string };
+export type Topic = { text: string; lessons: readonly string[] };
 export type Domain = { name: string; weight: number; topics: readonly Topic[] };
 export type Exam = { id: string; name: string; full: string; format: string; advice: string; source: string; domains: readonly Domain[] };
 
-const t = (text: string, lessons: string, missing?: string): Topic => ({ text, lessons: lessons ? lessons.split(' ') : [], missing });
+const t = (text: string, lessons: string): Topic => ({ text, lessons: lessons.split(' ') });
 const pdf = (name: string) => `https://github.com/cncf/curriculum/blob/master/${name}_Curriculum.pdf`;
 
 export const examsChecked = '30 December 2026';
@@ -88,8 +88,8 @@ export const exams: readonly Exam[] = [
         t('PersistentVolumes and claims', 'm09-l01 m26-l02'),
       ] },
       { name: 'Troubleshooting', weight: 30, topics: [
-        t('Clusters and nodes', 'm22-l01 m12-l01'),
-        t('Cluster components', 'm22-l01 m18-l01', 'Repairing a control plane that does not start.'),
+        t('Clusters and nodes', 'm22-l01 m28-l03 m12-l01'),
+        t('Cluster components', 'm28-l03 m22-l01 m18-l01'),
         t('Resource usage of clusters and apps', 'm12-l03 m27-l01 m17-l01'),
         t('Container output', 'm03-l03 m12-l01'),
         t('Services and networking', 'm06-l03 m12-l02 m25-l02'),
@@ -103,10 +103,10 @@ export const exams: readonly Exam[] = [
       ] },
       { name: 'Cluster Architecture, Installation and Configuration', weight: 25, topics: [
         t('Role-based access control (RBAC)', 'm11-l01'),
-        t('Prepare machines for a cluster', '', 'Getting Linux machines ready for Kubernetes.'),
-        t('Create and manage clusters with kubeadm', 'm18-l02 m22-l01', 'Building a cluster from nothing.'),
-        t('The life of a cluster', 'm18-l02 m18-l03'),
-        t('A highly available control plane', 'm18-l01', 'Setting one up yourself.'),
+        t('Prepare machines for a cluster', 'm28-l01'),
+        t('Create and manage clusters with kubeadm', 'm28-l01 m18-l02'),
+        t('The life of a cluster', 'm18-l02 m18-l03 m28-l02'),
+        t('A highly available control plane', 'm28-l02 m18-l01'),
         t('Install components with Helm and Kustomize', 'm13-l01'),
         t('Extension interfaces (CNI, CSI, CRI)', 'm31-l01 m25-l01 m09-l02 m02-l03'),
         t('CRDs and operators', 'm16-l01 m16-l02'),
@@ -128,39 +128,39 @@ export const exams: readonly Exam[] = [
     domains: [
       { name: 'Cluster Setup', weight: 15, topics: [
         t('Network policies', 'm08-l02'),
-        t('Check the cluster against the CIS benchmark', '', 'What the benchmark is and how to use it.'),
+        t('Check the cluster against the CIS benchmark', 'm29-l02'),
         t('Ingress with TLS', 'm08-l03'),
-        t('Protect node metadata and endpoints', '', 'Why Pods should not reach the metadata of a cloud machine.'),
-        t('Verify program files before you install them', '', 'Comparing checksums of the Kubernetes programs.'),
+        t('Protect node metadata and endpoints', 'm29-l03'),
+        t('Verify program files before you install them', 'm29-l02'),
       ] },
       { name: 'Cluster Hardening', weight: 15, topics: [
         t('Least access with RBAC', 'm11-l01'),
         t('Careful use of ServiceAccounts', 'm11-l01'),
-        t('Restrict access to the API', 'm11-l01 m14-l01', 'The security settings of the API server itself.'),
+        t('Restrict access to the API', 'm29-l01 m29-l02 m11-l01 m14-l01'),
         t('Upgrade to stay safe', 'm18-l02'),
       ] },
       { name: 'System Hardening', weight: 10, topics: [
-        t('Keep the host system small', '', 'Removing what a node does not need.'),
-        t('Least privilege for identities', 'm11-l01', 'Access rights of cloud accounts.'),
-        t('Limit access from outside', 'm08-l02', 'Firewalls and open ports on nodes.'),
-        t('AppArmor and seccomp', 'm11-l02', 'Writing and loading your own profiles.'),
+        t('Keep the host system small', 'm29-l03'),
+        t('Least privilege for identities', 'm11-l01 m29-l01'),
+        t('Limit access from outside', 'm28-l01 m29-l03 m08-l02'),
+        t('AppArmor and seccomp', 'm29-l03 m11-l02'),
       ] },
       { name: 'Minimize Microservice Vulnerabilities', weight: 20, topics: [
         t('Pod Security Standards', 'm11-l02'),
         t('Manage Secrets', 'm04-l03 m11-l03'),
-        t('Isolation (tenants, sandboxed containers)', 'm11-l03 m19-l02', 'Running a Pod in a sandbox.'),
+        t('Isolation (tenants, sandboxed containers)', 'm29-l03 m11-l03 m19-l02'),
         t('Encryption between Pods', 'm19-l03'),
       ] },
       { name: 'Supply Chain Security', weight: 20, topics: [
         t('Small base images', 'm22-l03'),
         t('Know your supply chain (SBOM, CI/CD, registries)', 'm19-l02 m22-l03'),
         t('Allowed registries, signed images', 'm19-l02 m22-l03'),
-        t('Check manifests and images for mistakes', 'm22-l03', 'Tools that check YAML files.'),
+        t('Check manifests and images for mistakes', 'm22-l03'),
       ] },
       { name: 'Monitoring, Logging and Runtime Security', weight: 20, topics: [
-        t('Detect unusual behaviour', 'm22-l02', 'Watching what programs do inside containers.'),
-        t('Detect threats in all layers', 'm22-l02', 'A map of where attacks can happen.'),
-        t('Recognize the phases of an attack', '', 'How an attack usually unfolds.'),
+        t('Detect unusual behaviour', 'm30-l02 m22-l02'),
+        t('Detect threats in all layers', 'm30-l01 m22-l02'),
+        t('Recognize the phases of an attack', 'm30-l01'),
         t('Containers that do not change while they run', 'm11-l02'),
         t('Audit logs', 'm22-l02'),
       ] },

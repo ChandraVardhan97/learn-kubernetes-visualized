@@ -25,8 +25,8 @@ for(const scene of scenes){
   for(const m of frame.metrics??[])if(m.max<=0||m.value<0||m.value>m.max)errors.push(`${scene.id}: invalid metric scale`);
  }
 }
-// Levels whose lessons follow the current format. The others join this list when they are rewritten.
-const storyLevels=new Set(['foundations','intermediate']);
+// Going further keeps its own shorter format.
+const storyLevels=new Set(['foundations','intermediate','advanced']);
 const lessonIds=new Set<string>();const conceptIds=new Set<string>();
 for(const {data:d,text,file} of lessons){
  if(lessonIds.has(d.lessonId))errors.push(`Duplicate lesson ID: ${d.lessonId}`);lessonIds.add(d.lessonId);

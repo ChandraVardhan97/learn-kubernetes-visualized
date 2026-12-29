@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog includes a lab for each of 25 modules, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog has 44 labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -37,7 +37,7 @@ bash scripts/run-labs.sh m06
 bash scripts/run-labs.sh all
 ```
 
-The integration runner accepts an optional ZIP path as its second argument. It extracts that archive and runs the same setup and published command blocks against a fresh three-node kind cluster with a private kubeconfig. It requires that the kv-lab and kv-recovery names are free. It verifies cleanup after every exercise. The full run also checks interrupted finalizer cleanup and validates manifests with Kubernetes server dry-run. Offline restore gets up to 30 minutes for its restore command because it starts and stops a second cluster. See [the run report](labs-report.md) for historical execution evidence.
+The integration runner accepts an optional ZIP path as its second argument. It extracts that archive and runs the same setup and published command blocks against a fresh three-node kind cluster with a private kubeconfig. It requires that the names kv-lab, kv-recovery and kv-build are free. It verifies cleanup after every exercise. The full run also checks interrupted finalizer cleanup and validates manifests with Kubernetes server dry-run. Offline restore gets up to 30 minutes for its restore command because it starts and stops a second cluster. See [the run report](labs-report.md) for historical execution evidence.
 
 If a pull fails during offline recovery, try pulling the exact etcd image named in the Docker error from the same shell. The recovery tool uses the image from the recovery cluster's etcd Pod. Follow the credential-helper troubleshooting in the bundle README if Docker cannot retrieve credentials for that image.
 
@@ -47,7 +47,7 @@ Before deploying a changed lab bundle, use an Apple Silicon Mac and a fresh Wind
 
 1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m23 commands on the page, then clean up its resources and cluster.
 2. From the candidate's source checkout with its locked Node dependencies installed, run `bash scripts/run-labs.sh all /absolute/path/to/downloaded/kv-labs.zip`. Use Bash inside Ubuntu on Windows and keep the ZIP on the Ubuntu filesystem.
-3. Require all 39 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
+3. Require all 44 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
 
 Use smoke for a representative subset, all for the complete catalog, or pass an exercise ID such as m20-stateful or p02. Running m18 selects snapshot capture. Selecting m18-offline-restore also captures its prerequisite snapshot. The static validator checks the instructions, ZIP parity, namespaces, and Bash, Python and YAML syntax. With kubeconform on PATH, it checks compatible standard manifests against Kubernetes 1.37 schemas.
 
@@ -78,7 +78,11 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | m15 | Lease inspection, repeated apply and bounded watch | Manual Lease is not leader election |
 | m16 | CRD schema and Python polling operator | No production controller framework |
 | m17 | Container OOM with a bounded memory allocation | No node eviction or capacity benchmark |
+| m28 | Build a cluster with kubeadm; repair a control plane that is down | Three containers in a second cluster called kv-build; not real machines |
 | m18 | etcd snapshot and optional offline restoration | No HA/quorum or production DR proof |
+| m22 | Repair a silent kubelet; find a Secret reader in the audit log | Changes files on nodes of the practice cluster, and puts them back |
+| m29 | Sign and deny certificate requests; close an open kubelet | Changes the settings of one worker, and puts them back |
+| m30 | Find a strange process, isolate its Pod and save the traces | The program is harmless; quarantine needs an enforcing dataplane, like m08 |
 | m19 | Declarative drift replay and Argo CD compatibility research | Replay is not a running GitOps controller |
 | m20 | Three complete cumulative procedures | File backup is not database backup |
 
@@ -120,8 +124,9 @@ Every module runner creates labeled resources and its cleanup script removes the
 ```bash
 # Only after all lab work is finished:
 source ./lab-env.sh && kind delete cluster --name kv-lab
-# If the optional recovery cluster still exists, from the bundle directory:
+# If one of the extra clusters still exists, from the bundle directory:
 bash m18/cleanup-recovery.sh
+bash m28/cleanup.sh
 ```
 
 Do not substitute a production cluster name into these destructive commands. The scripts' fixed names are an intentional scope boundary.

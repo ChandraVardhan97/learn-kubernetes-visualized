@@ -1,10 +1,10 @@
-# Read Leases and verify a convergent apply
+# Who is in charge, and why twice is fine
 
 Guided exercise
 
 ## Objective
 
-Compare a manually written Lease with control-plane Leases and check whether repeated desired state changes object identity.
+Read the sheets that the control plane signs, and see that applying the same file twice changes nothing.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Compare a manually written Lease with control-plane Leases and check whether rep
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- The pinned kind cluster uses kubeadm control-plane components and includes their Leases in kube-system.
+- Nothing special. The Leases of the control plane are in the namespace kube-system.
 
 **Initial state**
 
-The lab starts with ConfigMap m15 and a manually created Lease. The fixture has no election contender or Lease-renewal process.
+There are a ConfigMap m15 and a Lease that somebody wrote by hand. No program signs this Lease again.
 
 **Expected results**
 
-- Lease m15 identifies manual-demo as its holder.
-- Repeatedly applying the ConfigMap preserves its UID and data.
+- The Lease m15 names manual-demo as its holder.
+- After more applies, the ConfigMap has the same UID and the same data.
 
 ## Setup
 
@@ -31,7 +31,7 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the teaching Lease and ConfigMap.
+2. Create the Lease and the ConfigMap.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab apply -f resources.yaml
@@ -39,7 +39,7 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
 
 ## Diagnose
 
-1. Compare the teaching Lease to the control-plane Leases and read the ConfigMap.
+1. Compare your Lease with those of the control plane, and look at the ConfigMap.
 
    ```bash
    (
@@ -50,7 +50,7 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
    )
    ```
 
-2. Open a short watch. The initial output is the current ConfigMap. With no changes made, the watch can end at the request deadline.
+2. Watch the ConfigMap for a few seconds. First you see how it is now. Nothing changes, so the watch ends with a timeout.
 
    ```bash
    (
@@ -70,7 +70,7 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
 <details>
 <summary>Reveal solution</summary>
 
-1. Save identity and data, apply the file again, and compare. A controller can reconcile repeatedly without replacing the object.
+1. Remember the UID and the data, apply the file twice more, and compare. This is how a controller can go round again and again without doing harm.
 
    ```bash
    (
@@ -86,7 +86,7 @@ The lab starts with ConfigMap m15 and a manually created Lease. The fixture has 
 
 ## Verify
 
-1. Check the named holder and the ConfigMap data independently.
+1. Check who holds the Lease, and look at the ConfigMap once more.
 
    ```bash
    (

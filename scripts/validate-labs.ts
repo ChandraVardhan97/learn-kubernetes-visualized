@@ -66,8 +66,8 @@ for (const lab of labs) {
       const resource = doc.toJS();
       if (resource === null) continue;
       assert(resource.apiVersion && resource.kind, path + ': missing resource type');
-      // kind, kustomize and the API server read these themselves.
-      if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1') continue;
+      // kind, kustomize, kubeadm and the API server read these themselves.
+      if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1' || /^(kubeadm|kubelet\.config|kubeproxy\.config)\.k8s\.io\//.test(resource.apiVersion)) continue;
       assert(resource.metadata?.name, path + ': missing resource name');
       if (!clusterScoped.has(resource.kind)) assert.equal(resource.metadata.namespace, 'kv-lab', path + ': namespace must be explicit');
       // Gateway API types only exist while lab p06 is running.

@@ -6,7 +6,7 @@ Troubleshooting challenge
 
 ### Objective
 
-Prove that an outage is in Service routing and restore the original client path.
+Find out where the way from the client to the app is broken, and repair only that.
 
 ### Requirements & expected results
 
@@ -14,16 +14,16 @@ Prove that an outage is in Service routing and restore the original client path.
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in m20. Preserve the Deployment and client as you repair Service m20-web.
+- Work in m20. Leave the Deployment and the client as they are.
 
 **Initial state**
 
-Deployment m20-web has two available replicas, but requests to Service m20-web fail. A client is ready to probe the Service.
+The Deployment m20-web has two ready copies, but requests to the Service m20-web fail. The Pod m20-client is there for testing.
 
 **Expected results**
 
-- The Service selector matches the existing workloads and has usable backends.
-- m20-client can download the nginx response from the original Service name.
+- The Service finds the Pods that were there all along.
+- m20-client gets the web page under the same name as before.
 
 ### Setup
 
@@ -33,7 +33,7 @@ Deployment m20-web has two available replicas, but requests to Service m20-web f
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the broken request path and wait for the healthy workload and its client.
+2. Start the app, its Service and a client.
 
    ```bash
    (
@@ -46,7 +46,7 @@ Deployment m20-web has two available replicas, but requests to Service m20-web f
 
 ### Diagnose
 
-1. Compare Pod labels and Service configuration, then prove a failed request from the original client.
+1. Compare the labels of the Pods with the Service, look at the endpoints, and send a request from the client.
 
    ```bash
    (
@@ -70,7 +70,7 @@ Deployment m20-web has two available replicas, but requests to Service m20-web f
 <details>
 <summary>Reveal solution</summary>
 
-1. Keep the Deployment in place and repair the Service selector.
+1. Correct the selector of the Service. The Deployment is healthy, so leave it alone.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab patch service m20-web --type merge -p '{"spec":{"selector":{"app":"m20-web"}}}'
@@ -80,7 +80,7 @@ Deployment m20-web has two available replicas, but requests to Service m20-web f
 
 ### Verify
 
-1. Confirm the Deployment remains available and require a successful client request.
+1. Send the same request from the same client again.
 
    ```bash
    (
@@ -123,7 +123,7 @@ Troubleshooting challenge
 
 ### Objective
 
-Restore an external copy onto a persistent volume and independently compare bytes after Pod replacement.
+Bring a deleted file back from a backup, and prove that it is still there in a new Pod.
 
 ### Requirements & expected results
 
@@ -131,20 +131,20 @@ Restore an external copy onto a persistent volume and independently compare byte
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in m20. Use the default local-path provisioner and the same private backup directory throughout. The small fixture is a plain file.
+- Work in m20. The file is small and nobody else is writing to it. A real database needs its own backup tool.
 
 **Initial state**
 
-The starter writes a fixed 19-byte CSV to the mounted PVC, checks the private copy, and deletes the live file. The claim itself stays bound.
+The starter writes a small file of 19 bytes to a volume, saves a copy on your computer, and deletes the original. The claim is still bound.
 
 **Expected results**
 
-- The restored file matches the backup before replacement.
-- It still matches after the original Pod is replaced with a new consumer of the same claim.
+- The restored file is the same as the backup.
+- It is still the same in a new Pod with the same claim.
 
 ### Setup
 
-1. Create the claim, write and capture the known fixture in a private directory, and stop after the intentional file loss.
+1. Write the file, save a copy, and lose the original on purpose.
 
    ```bash
    bash capstone-stateful.sh start
@@ -152,7 +152,7 @@ The starter writes a fixed 19-byte CSV to the mounted PVC, checks the private co
 
 ### Diagnose
 
-1. Inspect the binding, the empty mounted directory, and the size of the known backup.
+1. Look at the claim, the empty folder, and the size of your backup.
 
    ```bash
    (
@@ -169,13 +169,13 @@ The starter writes a fixed 19-byte CSV to the mounted PVC, checks the private co
 <details>
 <summary>Reveal solution</summary>
 
-1. Restore the backup with kubectl cp. The BusyBox image contains tar. The script compares bytes immediately after the copy.
+1. Copy the file back with kubectl cp. The script compares every byte right away.
 
    ```bash
    bash capstone-stateful.sh restore
    ```
 
-2. Replace only the consuming Pod. It mounts the original PVC when it becomes Ready.
+2. Replace the Pod. The new one gets the same claim.
 
    ```bash
    bash capstone-stateful.sh replace
@@ -185,7 +185,7 @@ The starter writes a fixed 19-byte CSV to the mounted PVC, checks the private co
 
 ### Verify
 
-1. Read the replacement Pod and compare byte counts and SHA-256 against the private backup.
+1. Read the file in the new Pod, and compare its size and its checksum with the backup.
 
    ```bash
    bash capstone-stateful.sh verify
@@ -199,7 +199,7 @@ bash check.sh m20-stateful
 
 ### Clean up
 
-1. Remove lab workloads and the teaching PVC. Retain the private backup only if you need it.
+1. Remove the Pod and the claim. The backup stays on your computer until you delete it.
 
    ```bash
    bash cleanup.sh
@@ -212,13 +212,13 @@ bash check.sh m20-stateful
 
 ---
 
-## Enforce ownership and repair a controller-managed child
+## Run a small platform with clear owners
 
 Guided exercise
 
 ### Objective
 
-Separate declarative ownership of a custom resource from the controller that reconciles its children.
+See how the owner of an order and the operator that carries it out work together, without getting in each other’s way.
 
 ### Requirements & expected results
 
@@ -226,16 +226,16 @@ Separate declarative ownership of a custom resource from the controller that rec
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in m20. Use the local Python polling controller. Keep the shared WebApp CRD until finished with both m16 and m20.
+- Work in m20. The operator is the Python program that you know from lab m16. Both labs use the same CRD.
 
 **Initial state**
 
-Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the owned Deployment and ConfigMap, and a second manifest tries to change the declared spec.
+kv-gitops has ordered the WebApp m20-platform. The operator has built a Deployment and a ConfigMap. Now kv-human wants to change the order.
 
 **Expected results**
 
-- The second manager receives a genuine field conflict, and unchanged reconciliation preserves the Deployment identity.
-- The deleted child is repaired. Deleting the parent garbage-collects both children.
+- kv-human is refused, and more rounds of the operator change nothing.
+- A deleted ConfigMap comes back. When the WebApp goes, Kubernetes removes everything that belongs to it.
 
 ### Setup
 
@@ -245,7 +245,7 @@ Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the
    bash -c 'source ./_common.sh'
    ```
 
-2. Install the API, create the parent as the declarative writer, and reconcile the children.
+2. Install the CRD, order a WebApp as kv-gitops, and let the operator go round once.
 
    ```bash
    (
@@ -260,7 +260,7 @@ Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the
 
 ### Diagnose
 
-1. Compare field managers on the parent and child, then require the declared spec conflict from kv-human.
+1. Look at who owns what. Then let kv-human try to change the order. This should be refused.
 
    ```bash
    (
@@ -279,7 +279,7 @@ Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the
 <details>
 <summary>Reveal solution</summary>
 
-1. Keep the existing parent intent. Re-run the controller and verify that the Deployment keeps its identity.
+1. Let the operator go round twice more. The Deployment must stay the same object.
 
    ```bash
    (
@@ -290,7 +290,7 @@ Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the
    )
    ```
 
-2. Delete the owned ConfigMap, run reconciliation, and verify that the child again contains the declared page. Then delete its owner.
+2. Delete the ConfigMap, and let the operator repair it. Then delete the WebApp itself.
 
    ```bash
    (
@@ -306,7 +306,7 @@ Field manager kv-gitops declares WebApp m20-platform. The reconciler creates the
 
 ### Verify
 
-1. Wait for Kubernetes garbage collection to remove both dependents.
+1. Wait until Kubernetes has removed the Deployment and the ConfigMap. The operator is not running.
 
    ```bash
    (

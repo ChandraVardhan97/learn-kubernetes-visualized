@@ -88,7 +88,9 @@ const clusterLabs: Exercise[] = [
   },
 ];
 
+const m22Files = ['README.md', '_common.sh', 'cleanup.sh', 'break-node.sh', 'web.yaml', 'start-audit.sh', 'audit-policy.yaml', 'apps.yaml', 'who.sh'];
+export const operationsLab: Lab = { id: 'm22', moduleId: 'm22', files: m22Files, exercises: clusterLabs };
+
 export const furtherLabs: Lab[] = [
   { id: 'm21', moduleId: 'm21', files: ['README.md', '_common.sh', 'cleanup.sh', 'driver.yaml', 'gpu.yaml', 'models.yaml', 'ask.sh'], exercises: modelLabs },
-  { id: 'm22', moduleId: 'm22', files: ['README.md', '_common.sh', 'cleanup.sh', 'break-node.sh', 'web.yaml', 'start-audit.sh', 'audit-policy.yaml', 'apps.yaml', 'who.sh'], exercises: clusterLabs },
 ];

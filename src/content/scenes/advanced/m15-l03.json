@@ -1,175 +1,154 @@
 [
   {
-    "title": "Renewal and takeover through the API",
+    "id": "m15-l03-lease-election",
+    "title": "Sign the sheet every ten seconds",
     "kind": "ownership",
-    "description": "If renewal stops, another participant can acquire according to election timing and optimistic concurrency.",
-    "assumption": "One generic client-go-style election is illustrated; exact durations and coordinated election options depend on component configuration.",
+    "description": "See how two controllers agree on who is in charge.",
+    "assumption": "The times are examples. The rule is the same everywhere.",
     "frames": [
       {
-        "title": "Acquire leadership",
-        "narration": "A participant successfully updates the coordination record according to the election algorithm.",
+        "title": "Asha is in charge",
+        "narration": "She has written her name on the sheet, and she signs again and again.",
         "nodes": [
           {
             "id": "a",
-            "label": "Controller A",
-            "type": "control",
-            "detail": "Current participant",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "label": "Asha",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Copy 1"
           },
           {
-            "id": "lease",
-            "label": "Lease object",
+            "id": "l",
+            "label": "Lease",
             "type": "object",
-            "detail": "holderIdentity + renewal",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "API / etcd",
-            "type": "storage",
-            "detail": "Concurrent update boundary",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Name: Asha"
           },
           {
             "id": "b",
-            "label": "Controller B",
-            "type": "control",
-            "detail": "Standby participant",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "label": "Ben",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Copy 2, watches"
           }
         ],
         "edges": [
           {
-            "to": "lease",
-            "label": "renew holder",
-            "state": "active",
-            "from": "a"
-          },
-          {
-            "to": "api",
-            "label": "versioned write",
-            "state": "active",
-            "from": "lease"
+            "from": "a",
+            "to": "l",
+            "label": "sign",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Keep renewing",
-        "narration": "The active participant renews through API writes; standby participants observe the record.",
+        "title": "Ben only watches",
+        "narration": "As long as the signature is fresh, he does nothing.",
         "nodes": [
           {
             "id": "a",
-            "label": "Controller A",
-            "type": "control",
-            "detail": "Current participant",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "label": "Asha",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Copy 1"
           },
           {
-            "id": "lease",
-            "label": "Lease object",
+            "id": "l",
+            "label": "Lease",
             "type": "object",
-            "detail": "holderIdentity + renewal",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "api",
-            "label": "API / etcd",
-            "type": "storage",
-            "detail": "Concurrent update boundary",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Name: Asha"
           },
           {
             "id": "b",
-            "label": "Controller B",
-            "type": "control",
-            "detail": "Standby participant",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "label": "Ben",
+            "type": "pod",
+            "state": "active",
+            "detail": "Copy 2, watches"
           }
         ],
         "edges": [
           {
-            "to": "lease",
-            "label": "renew holder",
-            "state": "active",
-            "from": "a"
+            "from": "a",
+            "to": "l",
+            "label": "sign",
+            "state": "active"
           },
           {
-            "to": "api",
-            "label": "versioned write",
-            "state": "active",
-            "from": "lease"
+            "from": "b",
+            "to": "l",
+            "label": "still fresh",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Take over after failure",
-        "narration": "If renewal stops, another participant can acquire according to election timing and optimistic concurrency.",
+        "title": "No more signatures",
+        "narration": "Asha's node has failed. Ben waits until the last signature is too old.",
         "nodes": [
           {
             "id": "a",
-            "label": "Controller A",
-            "type": "control",
-            "detail": "No longer renewing",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "label": "Asha",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Gone"
           },
           {
-            "id": "lease",
-            "label": "Lease object",
+            "id": "l",
+            "label": "Lease",
             "type": "object",
-            "detail": "holderIdentity + renewal",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "API / etcd",
-            "type": "storage",
-            "detail": "Concurrent update boundary",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "warning",
+            "detail": "Name: Asha, too old"
           },
           {
             "id": "b",
-            "label": "Controller B",
-            "type": "control",
-            "detail": "Acquires leadership after expiry",
-            "x": 35,
-            "y": 230,
-            "state": "ready"
+            "label": "Ben",
+            "type": "pod",
+            "state": "active",
+            "detail": "Copy 2, watches"
           }
         ],
         "edges": [
           {
-            "to": "lease",
-            "label": "observe / acquire",
-            "state": "active",
-            "from": "b"
+            "from": "b",
+            "to": "l",
+            "label": "how old is it?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Ben takes over",
+        "narration": "He crosses out her name and writes his own. Now he does the work.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Gone"
           },
           {
-            "to": "api",
-            "label": "versioned write",
-            "state": "active",
-            "from": "lease"
+            "id": "l",
+            "label": "Lease",
+            "type": "object",
+            "state": "ready",
+            "detail": "Name: Ben"
+          },
+          {
+            "id": "b",
+            "label": "Ben",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Copy 2, watches"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "l",
+            "label": "sign",
+            "state": "active"
           }
         ]
       }
@@ -177,328 +156,274 @@
     "variants": [
       {
         "id": "failure",
-        "label": "API renewal fails",
-        "description": "Participants cannot assume a healthy election record when the coordination API is unavailable.",
+        "label": "Nobody can reach the sheet",
+        "description": "The API server does not answer.",
         "frames": [
           {
-            "title": "Leader cannot renew",
-            "narration": "A loses API connectivity and renewal attempts fail.",
+            "title": "Asha cannot sign",
+            "narration": "She is healthy, but she cannot reach the sheet.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Controller A",
+                "label": "Asha",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Copy 1"
+              },
+              {
+                "id": "s",
+                "label": "API server",
                 "type": "control",
-                "detail": "Current participant",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "state": "failed",
+                "detail": "Cannot be reached"
               },
               {
-                "id": "lease",
-                "label": "Lease object",
+                "id": "l",
+                "label": "Lease",
                 "type": "object",
-                "detail": "holderIdentity + renewal",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "api",
-                "label": "API / etcd",
-                "type": "storage",
-                "detail": "Concurrent update boundary",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
+                "state": "warning",
+                "detail": "Name: Asha"
               },
               {
                 "id": "b",
-                "label": "Controller B",
-                "type": "control",
-                "detail": "Standby participant",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "label": "Ben",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Copy 2, watches"
               }
             ],
             "edges": [
               {
-                "to": "lease",
-                "label": "renew holder",
-                "state": "active",
-                "from": "a"
-              },
-              {
-                "to": "api",
-                "label": "versioned write",
-                "state": "blocked",
-                "from": "lease"
+                "from": "a",
+                "to": "s",
+                "label": "sign",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Cancel active work",
-            "narration": "A well-behaved leader stops its leading loop after its renewal deadline is exceeded.",
+            "title": "She stops by herself",
+            "narration": "After a while she must assume that somebody else is in charge.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Controller A",
+                "label": "Asha",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Copy 1"
+              },
+              {
+                "id": "s",
+                "label": "API server",
                 "type": "control",
-                "detail": "Leading loop stopped",
-                "x": 35,
-                "y": 45,
-                "state": "warning"
+                "state": "failed",
+                "detail": "Cannot be reached"
               },
               {
-                "id": "lease",
-                "label": "Lease object",
+                "id": "l",
+                "label": "Lease",
                 "type": "object",
-                "detail": "holderIdentity + renewal",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "api",
-                "label": "API / etcd",
-                "type": "storage",
-                "detail": "Concurrent update boundary",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Name: Asha, too old"
               },
               {
                 "id": "b",
-                "label": "Controller B",
-                "type": "control",
-                "detail": "Standby participant",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": []
-          },
-          {
-            "title": "No magical availability",
-            "narration": "B also needs a working API to acquire leadership; extra replicas do not replace storage quorum.",
-            "nodes": [
-              {
-                "id": "a",
-                "label": "Controller A",
-                "type": "control",
-                "detail": "Current participant",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "lease",
-                "label": "Lease object",
-                "type": "object",
-                "detail": "holderIdentity + renewal",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "api",
-                "label": "API / etcd",
-                "type": "storage",
-                "detail": "API unavailable to both participants",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
-              },
-              {
-                "id": "b",
-                "label": "Controller B",
-                "type": "control",
-                "detail": "Standby participant",
-                "x": 35,
-                "y": 230,
-                "state": "active"
+                "label": "Ben",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Copy 2, watches"
               }
             ],
             "edges": [
               {
-                "to": "lease",
-                "label": "observe / acquire",
-                "state": "active",
-                "from": "b"
+                "from": "b",
+                "to": "s",
+                "label": "nobody can sign",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Two copies do not replace the API server",
+            "narration": "Ben cannot sign either. Both wait until the API server is back.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Asha",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Copy 1"
               },
               {
-                "to": "api",
-                "label": "versioned write",
-                "state": "blocked",
-                "from": "lease"
+                "id": "b",
+                "label": "Ben",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Copy 2, watches"
+              },
+              {
+                "id": "s",
+                "label": "API server",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Lease",
+                "type": "object",
+                "state": "ready",
+                "detail": "Name: Asha, too old"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "s",
+                "label": "sign again",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m15-l03-lease-election"
+    ]
   },
   {
-    "title": "A Lease does not reject stale external writes",
+    "id": "m15-l03-lease-fencing",
+    "title": "The letter from the old boss",
     "kind": "flow",
-    "description": "A target that validates a monotonic fencing epoch can reject stale writes; idempotency addresses a different duplicate-work boundary.",
-    "assumption": "The external system must implement the protection; client-go leader election alone offers no fencing guarantee.",
+    "description": "See why the receiver has to check who is in charge.",
+    "assumption": "The bank is a system outside of Kubernetes.",
     "frames": [
       {
-        "title": "External work begins",
-        "narration": "A sends a request while leading; the request may remain in flight after A pauses.",
+        "title": "Asha falls asleep",
+        "narration": "She has a letter in her hand and has not sent it yet.",
         "nodes": [
           {
-            "id": "old",
-            "label": "Old leader A",
-            "type": "control",
-            "detail": "Delayed external request",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "id": "a",
+            "label": "Asha",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Number 7, was asleep"
           },
           {
-            "id": "new",
-            "label": "New leader B",
-            "type": "control",
-            "detail": "B has yet to take over",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "lease",
+            "id": "l",
             "label": "Lease",
             "type": "object",
-            "detail": "Still held by A",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Name: Ben"
           },
           {
-            "id": "target",
-            "label": "External system",
-            "type": "storage",
-            "detail": "Must enforce fencing if required",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "b",
+            "label": "Ben",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Number 8, in charge now"
           }
         ],
         "edges": [
           {
-            "to": "target",
-            "label": "in-flight write",
-            "state": "active",
-            "from": "old"
+            "from": "a",
+            "to": "l",
+            "label": "no signature",
+            "state": "idle"
           }
         ]
       },
       {
-        "title": "Leadership changes",
-        "narration": "B acquires the Lease after A stops renewing, but the Lease cannot revoke the old request.",
+        "title": "Ben takes over",
+        "narration": "He gets the next number and sends his own letter.",
         "nodes": [
           {
-            "id": "old",
-            "label": "Old leader A",
-            "type": "control",
-            "detail": "Delayed external request",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "id": "a",
+            "label": "Asha",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Number 7, was asleep"
           },
           {
-            "id": "new",
-            "label": "New leader B",
-            "type": "control",
-            "detail": "Acquired coordination Lease",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "lease",
+            "id": "l",
             "label": "Lease",
             "type": "object",
-            "detail": "Records B as holder",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "Name: Ben"
           },
           {
-            "id": "target",
-            "label": "External system",
-            "type": "storage",
-            "detail": "Must enforce fencing if required",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "b",
+            "label": "Ben",
+            "type": "pod",
+            "state": "active",
+            "detail": "Number 8, in charge now"
+          },
+          {
+            "id": "k",
+            "label": "Bank",
+            "type": "service",
+            "state": "ready",
+            "detail": "Remembers the highest number"
           }
         ],
         "edges": [
           {
-            "to": "lease",
-            "label": "acquired",
-            "state": "active",
-            "from": "new"
+            "from": "b",
+            "to": "l",
+            "label": "sign",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "letter with number 8",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Enforce at the target",
-        "narration": "A target that validates a monotonic fencing epoch can reject stale writes; idempotency addresses a different duplicate-work boundary.",
+        "title": "Asha wakes up",
+        "narration": "She sends her old letter. The bank has already seen number 8, so it throws number 7 away.",
         "nodes": [
           {
-            "id": "old",
-            "label": "Old leader A",
-            "type": "control",
-            "detail": "Delayed external request",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "id": "a",
+            "label": "Asha",
+            "type": "pod",
+            "state": "active",
+            "detail": "Number 7, was asleep"
           },
           {
-            "id": "new",
-            "label": "New leader B",
-            "type": "control",
-            "detail": "Acquired coordination Lease",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "id": "b",
+            "label": "Ben",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Number 8, in charge now"
           },
           {
-            "id": "lease",
+            "id": "k",
+            "label": "Bank",
+            "type": "service",
+            "state": "ready",
+            "detail": "Remembers the highest number"
+          },
+          {
+            "id": "l",
             "label": "Lease",
             "type": "object",
-            "detail": "Records B as holder",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "target",
-            "label": "External system",
-            "type": "storage",
-            "detail": "Must enforce fencing if required",
-            "x": 35,
-            "y": 230,
-            "state": "warning"
+            "state": "ready",
+            "detail": "Name: Ben"
           }
         ],
         "edges": [
           {
-            "to": "target",
-            "label": "current write",
-            "state": "active",
-            "from": "new"
+            "from": "a",
+            "to": "k",
+            "label": "letter with number 7",
+            "state": "blocked"
           },
           {
-            "to": "target",
-            "label": "in-flight write",
-            "state": "blocked",
-            "from": "old"
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
           }
         ]
       }
@@ -506,174 +431,136 @@
     "variants": [
       {
         "id": "failure",
-        "label": "No target-side protection",
-        "description": "Both requests can affect a dependency that does not check leader identity or operation identity.",
+        "label": "The bank does not look",
+        "description": "There are no numbers on the letters.",
         "frames": [
           {
-            "title": "Delayed request survives",
-            "narration": "A is no longer the agreed leader, but its network request still exists.",
+            "title": "Ben sends his letter",
+            "narration": "He is in charge, and the bank does what he says.",
             "nodes": [
               {
-                "id": "old",
-                "label": "Old leader A",
-                "type": "control",
-                "detail": "Delayed external request",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "id": "b",
+                "label": "Ben",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Number 8, in charge now"
               },
               {
-                "id": "new",
-                "label": "New leader B",
-                "type": "control",
-                "detail": "Acquired coordination Lease",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "lease",
+                "id": "l",
                 "label": "Lease",
                 "type": "object",
-                "detail": "Records B as holder",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Name: Ben"
               },
               {
-                "id": "target",
-                "label": "External system",
-                "type": "storage",
-                "detail": "Must enforce fencing if required",
-                "x": 35,
-                "y": 230,
-                "state": "active"
+                "id": "k",
+                "label": "Bank",
+                "type": "service",
+                "state": "ready",
+                "detail": "Does not look at numbers"
               }
             ],
             "edges": [
               {
-                "to": "target",
-                "label": "in-flight write",
-                "state": "active",
-                "from": "old"
+                "from": "b",
+                "to": "k",
+                "label": "new letter",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Current writer proceeds",
-            "narration": "B issues work after acquisition; its Lease does not cancel A at the target.",
+            "title": "Then the old one arrives",
+            "narration": "The bank cannot know that Asha is not in charge any more.",
             "nodes": [
               {
-                "id": "old",
-                "label": "Old leader A",
-                "type": "control",
-                "detail": "Delayed external request",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "id": "a",
+                "label": "Asha",
+                "type": "pod",
+                "state": "active",
+                "detail": "Number 7, was asleep"
               },
               {
-                "id": "new",
-                "label": "New leader B",
-                "type": "control",
-                "detail": "Acquired coordination Lease",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "id": "b",
+                "label": "Ben",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Number 8, in charge now"
               },
               {
-                "id": "lease",
+                "id": "l",
                 "label": "Lease",
                 "type": "object",
-                "detail": "Records B as holder",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "Name: Ben"
               },
               {
-                "id": "target",
-                "label": "External system",
-                "type": "storage",
-                "detail": "Must enforce fencing if required",
-                "x": 35,
-                "y": 230,
-                "state": "active"
+                "id": "k",
+                "label": "Bank",
+                "type": "service",
+                "state": "warning",
+                "detail": "Does not look at numbers"
               }
             ],
             "edges": [
               {
-                "to": "lease",
-                "label": "acquired",
-                "state": "active",
-                "from": "new"
-              },
-              {
-                "to": "target",
-                "label": "current write",
-                "state": "active",
-                "from": "new"
+                "from": "a",
+                "to": "k",
+                "label": "old letter",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Conflicting external effects",
-            "narration": "Without suitable fencing or transaction rules, the dependency can accept unsafe stale work.",
+            "title": "The old letter wins",
+            "narration": "The Lease could not stop it. Only the receiver can.",
             "nodes": [
               {
-                "id": "old",
-                "label": "Old leader A",
-                "type": "control",
-                "detail": "Delayed external request",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "id": "a",
+                "label": "Asha",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Number 7, was asleep"
               },
               {
-                "id": "new",
-                "label": "New leader B",
-                "type": "control",
-                "detail": "Acquired coordination Lease",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "id": "b",
+                "label": "Ben",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Number 8, in charge now"
               },
               {
-                "id": "lease",
+                "id": "k",
+                "label": "Bank",
+                "type": "service",
+                "state": "failed",
+                "detail": "Does not look at numbers"
+              },
+              {
+                "id": "l",
                 "label": "Lease",
                 "type": "object",
-                "detail": "Records B as holder",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "target",
-                "label": "External system",
-                "type": "storage",
-                "detail": "May accept stale and current writes",
-                "x": 35,
-                "y": 230,
-                "state": "warning"
+                "state": "ready",
+                "detail": "Name: Ben"
               }
             ],
             "edges": [
               {
-                "to": "target",
-                "label": "in-flight write",
-                "state": "active",
-                "from": "old"
+                "from": "a",
+                "to": "k",
+                "label": "old letter",
+                "state": "active"
               },
               {
-                "to": "target",
-                "label": "current write",
-                "state": "active",
-                "from": "new"
+                "from": "b",
+                "to": "k",
+                "label": "new letter",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m15-l03-lease-fencing"
+    ]
   }
 ]

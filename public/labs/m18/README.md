@@ -1,12 +1,12 @@
 # M18 exercises
 
-## Capture a private etcd snapshot
+## Take a snapshot of the cluster
 
 Guided exercise
 
 ### Objective
 
-Save a known API object in an etcd snapshot and establish that a private backup file exists outside the cluster.
+Put a marker into the cluster, take a snapshot of etcd, and keep the file outside of the cluster.
 
 ### Requirements & expected results
 
@@ -14,16 +14,16 @@ Save a known API object in an etcd snapshot and establish that a private backup 
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Docker must be accessible. Keep the private snapshot directory for the optional restore. The snapshot contains the lab API state, including Secrets.
+- Keep the file if you want to do the next lab, the restore. All Secrets of the practice cluster are in it, so do not send it to anyone.
 
 **Initial state**
 
-The source kind cluster is running and the starter directory contains resources.yaml for a ConfigMap marker.
+The practice cluster is running. The file resources.yaml has a ConfigMap that will be your marker.
 
 **Expected results**
 
 - The ConfigMap contains captured-before-disaster.
-- A non-empty kv-lab.db exists in the private directory printed by the runner. The source node no longer has the temporary copy.
+- The file kv-lab.db is in a private folder on your computer, and it is not empty. On the node, no copy is left.
 
 ### Setup
 
@@ -33,7 +33,7 @@ The source kind cluster is running and the starter directory contains resources.
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the marker and identify the source etcd Pod.
+2. Create the marker, and find the Pod of etcd.
 
    ```bash
    (
@@ -45,7 +45,7 @@ The source kind cluster is running and the starter directory contains resources.
 
 ### Diagnose
 
-1. Read the known marker before taking the snapshot and check the source API availability.
+1. Look at the marker, and check that the API server is healthy.
 
    ```bash
    (
@@ -60,7 +60,7 @@ The source kind cluster is running and the starter directory contains resources.
 <details>
 <summary>Reveal solution</summary>
 
-1. Run the snapshot procedure. It requests a consistent snapshot with the source etcd TLS files, copies it into the private directory, and removes the node copy.
+1. Take the snapshot. The script shows etcd the right certificates, copies the file to your computer, and removes the copy on the node.
 
    ```bash
    bash run.sh
@@ -70,7 +70,7 @@ The source kind cluster is running and the starter directory contains resources.
 
 ### Verify
 
-1. Check the source marker and both file locations.
+1. Check the marker, the file on your computer, and that nothing is left on the node.
 
    ```bash
    (
@@ -90,7 +90,7 @@ bash check.sh m18
 
 ### Clean up
 
-1. Remove the marker when done with capture. The private snapshot remains available for the restore exercise.
+1. Remove the marker. The snapshot stays on your computer for the restore.
 
    ```bash
    bash cleanup.sh
@@ -102,13 +102,13 @@ bash check.sh m18
 
 ---
 
-## Restore the snapshot into a new cluster
+## Bring the snapshot back to life in a second cluster
 
 Guided exercise
 
 ### Objective
 
-Restore the saved marker through a separate API server and verify the original cluster still responds.
+Restore the snapshot into a second cluster and find your marker there, while the first cluster keeps running.
 
 ### Requirements & expected results
 
@@ -116,21 +116,21 @@ Restore the saved marker through a separate API server and verify the original c
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Complete snapshot capture first and keep the same private backup directory.
-- The restore needs Docker resources for a second single-node cluster. No kv-recovery cluster may exist. Read RECOVERY.md before starting.
+- Do the lab before this one first, and keep its file.
+- Docker needs room for a second cluster with one node. No cluster with the name kv-recovery may exist. Read RECOVERY.md before you start.
 
 **Initial state**
 
-The source API is healthy and kv-lab.db is present. No recovery cluster exists.
+The practice cluster is healthy, and kv-lab.db is there. There is no second cluster yet.
 
 **Expected results**
 
-- The recovered API returns captured-before-disaster from ConfigMap m18.
-- The source API still answers readiness checks. Cleanup removes only kv-recovery.
+- The second cluster knows the ConfigMap m18 with captured-before-disaster.
+- The first cluster still answers. Cleaning up removes only the second one.
 
 ### Setup
 
-1. Confirm the snapshot exists and the recovery name is free.
+1. Check that the snapshot is there and that the name of the second cluster is free.
 
    ```bash
    (
@@ -143,7 +143,7 @@ The source API is healthy and kv-lab.db is present. No recovery cluster exists.
 
 ### Diagnose
 
-1. Check which cluster provides the source API and which node currently hosts its etcd Pod.
+1. Check that the first cluster is healthy, and where its etcd is running.
 
    ```bash
    (
@@ -158,7 +158,7 @@ The source API is healthy and kv-lab.db is present. No recovery cluster exists.
 <details>
 <summary>Reveal solution</summary>
 
-1. Run the offline restore. It creates kv-recovery, stops its API server and etcd, restores to a fresh data directory with a revision bump, and restarts both static Pods.
+1. Start the restore. The script makes the cluster kv-recovery, stops its API server and etcd, builds a new data folder from the snapshot, and starts both again.
 
    ```bash
    bash restore-offline.sh
@@ -168,7 +168,7 @@ The source API is healthy and kv-lab.db is present. No recovery cluster exists.
 
 ### Verify
 
-1. Read the marker using the recovery-only kubeconfig and check the source API separately.
+1. Look for the marker in the second cluster, and check that the first one still answers.
 
    ```bash
    (
@@ -188,7 +188,7 @@ bash check.sh m18-offline-restore
 
 ### Clean up
 
-1. Delete the disposable recovery cluster. Keep any snapshot you explicitly want to retain.
+1. Delete the second cluster. The snapshot stays on your computer until you delete it.
 
    ```bash
    bash cleanup-recovery.sh

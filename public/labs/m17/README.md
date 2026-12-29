@@ -1,10 +1,10 @@
-# Identify a container memory-limit termination
+# Killed: was it the node or the limit?
 
 Guided exercise
 
 ## Objective
 
-Distinguish a container OOM termination from node pressure using the Pod state and node conditions.
+Find out from the Pod and the nodes why a container was stopped.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Distinguish a container OOM termination from node pressure using the Pod state a
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Use the provided 16 MiB limit. The fixture uses a bounded write to a memory-backed volume.
+- Leave the limit at 16 MiB. The container writes a small file into memory, so your computer is not in danger.
 
 **Initial state**
 
-The fixture starts m17-oom. Its process fills a small memory-backed volume and reaches the container memory limit.
+The Pod m17-oom writes into a folder that is in memory, until it reaches its own limit.
 
 **Expected results**
 
-- The container terminates with reason OOMKilled.
-- The lab nodes remain Ready.
+- The container ends with the reason OOMKilled.
+- All nodes stay Ready.
 
 ## Setup
 
-1. Run the bounded fixture and wait for its terminal state.
+1. Start the Pod and wait until it has been stopped.
 
    ```bash
    bash run.sh
@@ -33,7 +33,7 @@ The fixture starts m17-oom. Its process fills a small memory-backed volume and r
 
 ## Diagnose
 
-1. Inspect the container state and memory settings and view the worker conditions.
+1. Look at the state of the container, its limit, and the nodes.
 
    ```bash
    (
@@ -48,13 +48,13 @@ The fixture starts m17-oom. Its process fills a small memory-backed volume and r
 <details>
 <summary>Reveal solution</summary>
 
-1. Use state.terminated.reason for the diagnosis. The container memory limit constrains this workload while the node continues operating. Kubernetes Pod eviction is a different mechanism with its own reason and events.
+1. The reason OOMKilled says that this container reached its own limit. The nodes had enough memory all the time. If the node had been short of memory, you would see the reason Evicted and a new Pod.
 
 </details>
 
 ## Verify
 
-1. Assert the termination reason directly and confirm node readiness.
+1. Check the reason once more, and that all nodes are Ready.
 
    ```bash
    (

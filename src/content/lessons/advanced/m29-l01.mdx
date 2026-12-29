@@ -110,7 +110,7 @@ kubectl get csr ben
 
 It says `Pending`. The office waits for your decision.
 
-**3. You look at it, and then you approve.** Read the subject before you sign. What if it said `O=system:masters`?
+**3. You look at it, and then you approve.** Read the subject before you sign. Kubernetes itself refuses a request for `system:masters`. But it does not know which of your other groups are powerful. What if it said `O=kubeadm:cluster-admins`? In a cluster made with kubeadm, that is the group of `admin.conf`.
 
 ```bash
 kubectl get csr ben -o jsonpath='{.spec.request}' | base64 -d | openssl req -noout -subject
@@ -174,7 +174,7 @@ If your app wants to read a file from the cloud, it needs rights **there**, and 
 
 **Sharing `admin.conf`.** Lock it away for emergencies.
 
-**`O=system:masters`.** This person can no longer be stopped by any rule.
+**Approving without reading.** The name of the request says nothing. The group inside it decides how powerful the badge is.
 
 **A certificate for ten years.** Nobody can call it back.
 
@@ -208,9 +208,9 @@ A RoleBinding or ClusterRoleBinding for him or for his group. The certificate on
 
 <details>
 
-<summary>Somebody hands in a CSR with the subject `CN=reports, O=system:masters`. What do you do?</summary>
+<summary>Somebody hands in a CSR with the subject `CN=reports, O=kubeadm:cluster-admins`. What do you do?</summary>
 
-Deny it. The group system:masters passes every check, and you could not take the certificate back. Ask what the person really needs, and give them a small role.
+Deny it. In a kubeadm cluster, this group is bound to cluster-admin and may do everything, and you could not take the certificate back. Ask what the person really needs, and give them a small role.
 
 </details>
 

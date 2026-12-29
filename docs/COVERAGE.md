@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 84 lessons, 267 concepts, 168 scenes.
+Generated from the validated curriculum: 93 lessons, 286 concepts, 180 scenes.
 
 ## m23: Start here
 
@@ -309,83 +309,128 @@ Generated from the validated curriculum: 84 lessons, 267 concepts, 168 scenes.
 | m31-l03: Fast hands and a calm exam | JSONPath, custom columns and sorting | m31-l03-loop |
 | m31-l03: Fast hands and a calm exam | Exam strategy | m31-l03-time |
 
-## m14: Inside the API
+## m14: Inside the API server
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
-| m14-l01: Request lifecycle and admission | Identity, permission, admission, persistence | m14-l01-request-gates |
-| m14-l01: Request lifecycle and admission | Mutating webhook and CEL validation | m14-l01-admission-mechanisms |
-| m14-l02: Watches and server-side apply | List, resume, and rebuild a watch | m14-l02-watch-cursor |
-| m14-l02: Watches and server-side apply | Two managers and one declared field | m14-l02-apply-owners |
-| m14-l03: Finalizers, garbage collection, and API evolution | A named barrier requires a controller | m14-l03-finalizer-hold |
-| m14-l03: Finalizers, garbage collection, and API evolution | Garbage collection follows owner identity | m14-l03-owner-uid |
-| m14-l03: Finalizers, garbage collection, and API evolution | Migrate consumers before removing an API | m14-l03-api-evolution |
+| m14-l01: What happens to your request | Identity, permission, admission, persistence | m14-l01-request-gates |
+| m14-l01: What happens to your request | Mutating webhook and CEL validation | m14-l01-admission-mechanisms |
+| m14-l02: Watching for changes and sharing an object | List, resume, and rebuild a watch | m14-l02-watch-cursor |
+| m14-l02: Watching for changes and sharing an object | Two managers and one declared field | m14-l02-apply-owners |
+| m14-l03: Deleting things, and retiring old versions | A named barrier requires a controller | m14-l03-finalizer-hold |
+| m14-l03: Deleting things, and retiring old versions | Garbage collection follows owner identity | m14-l03-owner-uid |
+| m14-l03: Deleting things, and retiring old versions | Migrate consumers before removing an API | m14-l03-api-evolution |
 
-## m15: Control loops under the hood
-
-| Lesson | Concept | Scene |
-| --- | --- | --- |
-| m15-l01: Informers, caches, and workqueues | Observation feeds a cache and a queue | m15-l01-informer-cache |
-| m15-l01: Informers, caches, and workqueues | Dedupe, delay, and retry safely | m15-l01-queue-retries |
-| m15-l02: Scheduler internals | Feasibility precedes preference | m15-l02-filter-score |
-| m15-l02: Scheduler internals | A chosen node still needs binding | m15-l02-bind-cycle |
-| m15-l03: Leases and leader election | Renewal and takeover through the API | m15-l03-lease-election |
-| m15-l03: Leases and leader election | A Lease does not reject stale external writes | m15-l03-lease-fencing |
-
-## m16: Extend the control plane
+## m15: How controllers work
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
-| m16-l01: CRDs, schemas, and conversion | API registration precedes reconciliation | m16-l01-crd-registration |
-| m16-l01: CRDs, schemas, and conversion | Representation, storage, and observed generation | m16-l01-crd-version-status |
-| m16-l02: Build an idempotent operator | WebApp intent becomes ordinary resources | m16-l02-operator-derive |
-| m16-l02: Build an idempotent operator | Identity is stable while observation advances | m16-l02-operator-status |
-| m16-l03: Ownership and failure recovery | Stable names do not grant adoption | m16-l03-operator-owner-check |
-| m16-l03: Ownership and failure recovery | Repair a child, then delete the parent | m16-l03-operator-repair-gc |
+| m15-l01: Inside a controller | Observation feeds a cache and a queue | m15-l01-informer-cache |
+| m15-l01: Inside a controller | Dedupe, delay, and retry safely | m15-l01-queue-retries |
+| m15-l02: Inside the scheduler | Feasibility precedes preference | m15-l02-filter-score |
+| m15-l02: Inside the scheduler | A chosen node still needs binding | m15-l02-bind-cycle |
+| m15-l03: Who is the boss right now? | Renewal and takeover through the API | m15-l03-lease-election |
+| m15-l03: Who is the boss right now? | A Lease does not reject stale external writes | m15-l03-lease-fencing |
 
-## m17: Performance and pressure
-
-| Lesson | Concept | Scene |
-| --- | --- | --- |
-| m17-l01: CPU throttling, OOM, and eviction | CPU delays work; memory can terminate it | m17-l01-cpu-memory-boundary |
-| m17-l01: CPU throttling, OOM, and eviction | Node pressure differs from a container OOM | m17-l01-pressure-eviction |
-| m17-l02: Autoscaling mechanics and feedback | Utilization divides usage by requests | m17-l02-hpa-formula |
-| m17-l02: Autoscaling mechanics and feedback | Demand becomes useful capacity after delays | m17-l02-hpa-feedback |
-| m17-l03: Capacity and scale trade-offs | Allocatable capacity must satisfy every constraint | m17-l03-capacity-budget |
-| m17-l03: Capacity and scale trade-offs | Headroom covers rollout and failure transitions | m17-l03-headroom-transition |
-
-## m18: Operate the control plane
+## m16: Teach Kubernetes new words
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
-| m18-l01: HA, etcd quorum, and failure domains | Quorum counts configured voters | m18-l01-etcd-quorum |
-| m18-l01: HA, etcd quorum, and failure domains | Redundancy requires independent failure domains | m18-l01-failure-domains |
-| m18-l02: PKI, kubeadm, and safe upgrades | Serving identity and client identity are separate | m18-l02-pki-paths |
-| m18-l02: PKI, kubeadm, and safe upgrades | Every intermediate version combination must be supported | m18-l02-safe-upgrade |
-| m18-l03: Backup, restore, and disaster recovery | API state and data-plane bytes need separate backups | m18-l03-backup-boundaries |
-| m18-l03: Backup, restore, and disaster recovery | Restore isolated membership and invalidate stale watch history | m18-l03-offline-restore |
+| m16-l01: Teach Kubernetes a new word | API registration precedes reconciliation | m16-l01-crd-registration |
+| m16-l01: Teach Kubernetes a new word | Representation, storage, and observed generation | m16-l01-crd-version-status |
+| m16-l02: Build an operator | WebApp intent becomes ordinary resources | m16-l02-operator-derive |
+| m16-l02: Build an operator | Identity is stable while observation advances | m16-l02-operator-status |
+| m16-l03: Whose child is this? | Stable names do not grant adoption | m16-l03-operator-owner-check |
+| m16-l03: Whose child is this? | Repair a child, then delete the parent | m16-l03-operator-repair-gc |
 
-## m19: Platform patterns
-
-| Lesson | Concept | Scene |
-| --- | --- | --- |
-| m19-l01: GitOps and drift reconciliation | Revision, render, diff, sync, health | m19-l01-gitops-loop |
-| m19-l01: GitOps and drift reconciliation | Drift repair includes an ownership decision | m19-l01-gitops-field-takeover |
-| m19-l02: Tenancy and software supply chains | Namespace scope needs additional isolation controls | m19-l02-tenant-layers |
-| m19-l02: Tenancy and software supply chains | Digest identity is input to a verification policy | m19-l02-artifact-trust |
-| m19-l03: Service meshes and platform boundaries | A mesh secures a defined traffic path | m19-l03-mesh-identity |
-| m19-l03: Service meshes and platform boundaries | Network policy, mesh policy, and provider ownership differ | m19-l03-platform-boundaries |
-
-## m20: Put the system together
+## m17: Fast enough, big enough
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
-| m20-l01: Capstone: recover a stateless app | Ready Pods can sit outside a Service selector | m20-l01-stateless-failure |
-| m20-l01: Capstone: recover a stateless app | Repair one relationship, then verify a real request | m20-l01-stateless-recovery |
-| m20-l02: Capstone: recover stateful data | Persistence preserves deletion as well as data | m20-l02-stateful-loss |
-| m20-l02: Capstone: recover stateful data | Restore bytes, then prove a new Pod sees them | m20-l02-stateful-restore |
-| m20-l03: Capstone: GitOps and an operator | GitOps owns intention; operator owns implementation | m20-l03-platform-ownership |
-| m20-l03: Capstone: GitOps and an operator | Repeat, repair, then collect owned children | m20-l03-platform-recovery |
+| m17-l01: Slow, killed or thrown out? | CPU delays work; memory can terminate it | m17-l01-cpu-memory-boundary |
+| m17-l01: Slow, killed or thrown out? | Node pressure differs from a container OOM | m17-l01-pressure-eviction |
+| m17-l02: Autoscaling without nasty surprises | Utilization divides usage by requests | m17-l02-hpa-formula |
+| m17-l02: Autoscaling without nasty surprises | Demand becomes useful capacity after delays | m17-l02-hpa-feedback |
+| m17-l03: How many nodes do you need? | Allocatable capacity must satisfy every constraint | m17-l03-capacity-budget |
+| m17-l03: How many nodes do you need? | Headroom covers rollout and failure transitions | m17-l03-headroom-transition |
+
+## m28: Build a cluster yourself
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m28-l01: Build a cluster from nothing | Preparing machines | m28-l01-machines |
+| m28-l01: Build a cluster from nothing | Building with kubeadm init and join | m28-l01-kubeadm |
+| m28-l02: A control plane that survives a failure | One address for the control plane | m28-l02-ha |
+| m28-l02: A control plane that survives a failure | Adding and removing control plane machines | m28-l02-ha |
+| m28-l03: Repair a broken control plane | Finding the broken part | m28-l03-repair |
+| m28-l03: Repair a broken control plane | Tools on the node | m28-l03-repair |
+
+## m18: Keep the cluster alive
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m18-l01: What can fail before everything stops? | Quorum counts configured voters | m18-l01-etcd-quorum |
+| m18-l01: What can fail before everything stops? | Redundancy requires independent failure domains | m18-l01-failure-domains |
+| m18-l02: Certificates and upgrades | Serving identity and client identity are separate | m18-l02-pki-paths |
+| m18-l02: Certificates and upgrades | Every intermediate version combination must be supported | m18-l02-safe-upgrade |
+| m18-l03: Back up a cluster and bring it back | API state and data-plane bytes need separate backups | m18-l03-backup-boundaries |
+| m18-l03: Back up a cluster and bring it back | Restore isolated membership and invalidate stale watch history | m18-l03-offline-restore |
+
+## m22: Nodes, records and images
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m22-l01: When a node goes silent | Joining a node | m22-l01-join |
+| m22-l01: When a node goes silent | A node that stops reporting | m22-l01-notready |
+| m22-l02: Who did what? The audit log | What an audit event holds | m22-l02-record |
+| m22-l02: Who did what? The audit log | Audit levels and rule order | m22-l02-levels |
+| m22-l03: Images you can trust | Multi-stage builds and scanning | m22-l03-build |
+| m22-l03: Images you can trust | Signing and verifying an image | m22-l03-sign |
+
+## m29: Lock the doors
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m29-l01: A key of their own for every person | CertificateSigningRequest | m29-l01-badge |
+| m29-l01: A key of their own for every person | Users, groups and signing in | m29-l01-badge |
+| m29-l02: Check every lock | CIS benchmark and component settings | m29-l02-locks |
+| m29-l02: Check every lock | Encryption at rest | m29-l02-etcd |
+| m29-l03: Thicker walls around a Pod | seccomp and AppArmor | m29-l03-walls |
+| m29-l03: Thicker walls around a Pod | RuntimeClass and sandboxes | m29-l03-walls |
+| m29-l03: Thicker walls around a Pod | A small host and closed doors | m29-l03-walls |
+
+## m30: Think like a burglar
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m30-l01: Think like a burglar | The phases of an attack | m30-l01-attack |
+| m30-l01: Think like a burglar | A map of the threats | m30-l01-layers |
+| m30-l02: Catch it in the act | Runtime detection | m30-l02-watch |
+| m30-l02: Catch it in the act | Containers that do not change | m30-l02-watch |
+| m30-l03: Somebody is inside. What now? | Isolate and collect evidence | m30-l03-response |
+| m30-l03: Somebody is inside. What now? | Clean up and learn from it | m30-l03-response |
+
+## m19: Kubernetes for many teams
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m19-l01: GitOps: the repository decides | Revision, render, diff, sync, health | m19-l01-gitops-loop |
+| m19-l01: GitOps: the repository decides | Drift repair includes an ownership decision | m19-l01-gitops-field-takeover |
+| m19-l02: Many teams, one cluster | Namespace scope needs additional isolation controls | m19-l02-tenant-layers |
+| m19-l02: Many teams, one cluster | Digest identity is input to a verification policy | m19-l02-artifact-trust |
+| m19-l03: Do you need a service mesh? | A mesh secures a defined traffic path | m19-l03-mesh-identity |
+| m19-l03: Do you need a service mesh? | Network policy, mesh policy, and provider ownership differ | m19-l03-platform-boundaries |
+
+## m20: Final exercises
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m20-l01: Final exercise 1: the shop is up, and nobody gets in | Ready Pods can sit outside a Service selector | m20-l01-stateless-failure |
+| m20-l01: Final exercise 1: the shop is up, and nobody gets in | Repair one relationship, then verify a real request | m20-l01-stateless-recovery |
+| m20-l02: Final exercise 2: the orders are gone | Persistence preserves deletion as well as data | m20-l02-stateful-loss |
+| m20-l02: Final exercise 2: the orders are gone | Restore bytes, then prove a new Pod sees them | m20-l02-stateful-restore |
+| m20-l03: Final exercise 3: your own small platform | GitOps owns intention; operator owns implementation | m20-l03-platform-ownership |
+| m20-l03: Final exercise 3: your own small platform | Repeat, repair, then collect owned children | m20-l03-platform-recovery |
 
 ## m21: Running models on Kubernetes
 
@@ -397,14 +442,3 @@ Generated from the validated curriculum: 84 lessons, 267 concepts, 168 scenes.
 | m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
 | m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
 | m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
-
-## m22: Secure and repair the cluster
-
-| Lesson | Concept | Scene |
-| --- | --- | --- |
-| m22-l01: Join a node and repair a stopped kubelet | Joining a node | m22-l01-join |
-| m22-l01: Join a node and repair a stopped kubelet | A node that stops reporting | m22-l01-notready |
-| m22-l02: Audit logs and spotting unusual activity | What an audit event holds | m22-l02-record |
-| m22-l02: Audit logs and spotting unusual activity | Audit levels and rule order | m22-l02-levels |
-| m22-l03: Build, scan, and sign a small image | Multi-stage builds and scanning | m22-l03-build |
-| m22-l03: Build, scan, and sign a small image | Signing and verifying an image | m22-l03-sign |

@@ -107,13 +107,13 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   const scene = page.locator(hash);
 
   await scene.getByText('Explore another case', { exact: true }).click();
-  await scene.getByRole('link', { name: 'Request missing', exact: true }).click();
-  const heading = scene.getByRole('heading', { name: 'Request missing', exact: true });
+  await scene.getByRole('link', { name: 'No request', exact: true }).click();
+  const heading = scene.getByRole('heading', { name: 'No request', exact: true });
   await expect(heading).toBeFocused();
-  await expect(scene.getByRole('button', { name: /Denominator unavailable$/ })).toBeVisible();
+  await expect(scene.getByRole('button', { name: /80m of what\?$/ })).toBeVisible();
   await expect(scene.locator('.scene-player')).toHaveCount(0);
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
-  await expect(scene.getByRole('link', { name: 'Request missing', exact: true })).toHaveCount(0);
+  await expect(scene.getByRole('link', { name: 'No request', exact: true })).toHaveCount(0);
 
   const comparison = scene.getByRole('region', { name: 'CPU request comparison', exact: true });
   const request = comparison.getByRole('checkbox', { name: 'Set CPU request to 100m' });
@@ -135,7 +135,7 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   await expect(heading).toBeVisible();
 
   await page.goto(lesson + '?scene=' + id + '&variant=failure&step=1' + hash);
-  await expect(scene.getByRole('heading', { name: 'Denominator unavailable', exact: true })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: '80m of what?', exact: true })).toBeVisible();
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
 
   const pilotId = 'm05-l01-scale';

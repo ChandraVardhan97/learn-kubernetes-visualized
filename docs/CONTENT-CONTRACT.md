@@ -20,7 +20,7 @@ A lesson has these parts, in this order:
 8. "Check your understanding" with at least one question in `<details><summary>Question</summary>Answer and reason</details>`.
 9. A link to the lab, such as `/labs/m06/`, and one sentence about the next lesson.
 
-The three notes need no import. The foundations and intermediate lessons follow this format, and `npm run check` tests it. The advanced lessons are being rewritten.
+The three notes need no import. All lessons of the course follow this format, and `npm run check` tests it. The lessons in Going further are shorter.
 
 Run every command before you publish it. Do not make up results. Use stable APIs, and say so when something needs an add-on or does not work on a local cluster. The page lists the sources from the frontmatter, so do not repeat them in the text.
 

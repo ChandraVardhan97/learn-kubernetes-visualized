@@ -1,10 +1,10 @@
-# Reconcile a WebApp and repair a deleted child
+# Run a small operator and take a child away from it
 
 Guided exercise
 
 ## Objective
 
-Install a custom API and use a small polling reconciler to bring its owned objects back to the declared state.
+Teach the cluster the word WebApp, and let a small program build and repair what belongs to it.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Install a custom API and use a small polling reconciler to bring its owned objec
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Python 3 runs the reconciler locally with your lab kubeconfig. Leave the shared WebApp CRD installed until you finish m16 and m20.
+- The operator is a Python program that runs on your computer. Lab m20 uses the same new kind, so leave the CRD in the cluster.
 
 **Initial state**
 
-The WebApp CRD is established and WebApp m16 declares one replica. The reconciler has yet to create any children.
+The cluster knows the kind WebApp, and WebApp m16 asks for one copy. The operator has not run yet, so nothing else is there.
 
 **Expected results**
 
-- The WebApp owns the Deployment and ConfigMap. Repeated reconciliation keeps the Deployment identity stable.
-- Deleting the ConfigMap is repaired, and declaring two replicas results in two ready Pods.
+- The Deployment and the ConfigMap belong to the WebApp. More rounds do not build them again.
+- A deleted ConfigMap comes back, and when you ask for two copies, two Pods are ready.
 
 ## Setup
 
@@ -31,7 +31,7 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
    bash -c 'source ./_common.sh'
    ```
 
-2. Install the CRD, wait for it to be established, then create the custom resource.
+2. Install the CRD, wait until the cluster knows the new word, then create a WebApp.
 
    ```bash
    (
@@ -44,7 +44,7 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
 
 ## Diagnose
 
-1. Read the custom-resource spec and inspect which children exist before running the reconciler.
+1. Read what the WebApp asks for, and look whether anything has been built yet.
 
    ```bash
    (
@@ -59,7 +59,7 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
 <details>
 <summary>Reveal solution</summary>
 
-1. Run the reconciler, check the owner reference, then re-run it and verify the Deployment UID and generation are stable.
+1. Let the operator go round once. Then twice more. The Deployment must stay the same object, and its owner must be the WebApp.
 
    ```bash
    (
@@ -73,7 +73,7 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
    )
    ```
 
-2. Delete the owned ConfigMap and declare two replicas on the parent. Run a reconciliation pass to repair the child and update the Deployment.
+2. Delete the ConfigMap, and ask for two copies in the WebApp. One more round repairs the one and changes the other.
 
    ```bash
    (
@@ -89,7 +89,7 @@ The WebApp CRD is established and WebApp m16 declares one replica. The reconcile
 
 ## Verify
 
-1. Confirm that the ConfigMap was recreated with the right owner and two replicas are Ready.
+1. Check that the ConfigMap is back with the right owner, and that two copies are ready.
 
    ```bash
    (

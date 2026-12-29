@@ -17,8 +17,8 @@ clusters() {
   printf '%s\n' "$found" | sort -u
 }
 existing=$(clusters)
-if printf '%s\n' "$existing" | grep -Eq '^kv-(lab|recovery)$'; then
-  echo 'The integration run needs the reserved kv-lab and kv-recovery names. Existing clusters will be preserved.' >&2
+if printf '%s\n' "$existing" | grep -Eq '^kv-(lab|recovery|build)$'; then
+  echo 'The integration run needs the reserved names kv-lab, kv-recovery and kv-build. Existing clusters will be preserved.' >&2
   exit 2
 fi
 for container in kv-lab-m01-process kv-recovery-etcd-tool; do
@@ -47,6 +47,7 @@ cleanup() {
   if [ -f "$KV_TEST_ROOT/backups/m18/recovery.kubeconfig" ]; then
     KV_LAB_BACKUP_DIR="$KV_TEST_ROOT/backups/m18" bash "$KV_TEST_BUNDLE/m18/cleanup-recovery.sh" || cleanup_failed=1
   fi
+  if clusters | grep -qx kv-build; then bash "$KV_TEST_BUNDLE/m28/cleanup.sh" || cleanup_failed=1; fi
   if [ -s "$KUBECONFIG" ]; then kind delete cluster --name kv-lab --kubeconfig "$KUBECONFIG" || cleanup_failed=1; fi
   after=$(clusters) || cleanup_failed=1
   [ "$after" = "$existing" ] || cleanup_failed=1

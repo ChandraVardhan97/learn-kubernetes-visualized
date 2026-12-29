@@ -1,195 +1,132 @@
 [
   {
-    "title": "Ready Pods can sit outside a Service selector",
+    "id": "m20-l01-stateless-failure",
+    "title": "The sign points to the car park",
     "kind": "flow",
-    "description": "The client can address the Service but cannot reach selected application backends through this relationship.",
-    "assumption": "Exact client error and dataplane forwarding differ by networking implementation; the label mismatch is implementation-independent.",
+    "description": "Go along the way of a request and find the broken place.",
+    "assumption": "The names are from the lab.",
     "frames": [
       {
-        "title": "Application is healthy",
-        "narration": "Two nginx Pods become Ready with app=m20-web labels.",
+        "title": "The name works",
+        "narration": "DNS knows m20-web, because the Service exists.",
         "nodes": [
           {
-            "id": "client",
+            "id": "c",
             "label": "m20-client",
             "type": "pod",
-            "detail": "Requests http://m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Asks for the page"
           },
           {
-            "id": "service",
-            "label": "Service m20-web",
+            "id": "d",
+            "label": "DNS",
             "type": "service",
-            "detail": "selector broken-selector",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Knows the name"
           },
           {
-            "id": "slice",
-            "label": "EndpointSlice set",
-            "type": "object",
-            "detail": "No usable matching backends",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pods",
-            "label": "nginx Pods",
-            "type": "pod",
-            "detail": "Ready, app=m20-web",
-            "x": 35,
-            "y": 230,
-            "state": "active"
-          },
-          {
-            "id": "dns",
-            "label": "Cluster DNS",
-            "type": "control",
-            "detail": "Resolves Service identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
-          }
-        ],
-        "edges": []
-      },
-      {
-        "title": "Service selects another label",
-        "narration": "The Service selector is app=broken-selector, so those Ready Pods do not become its usable backends.",
-        "nodes": [
-          {
-            "id": "client",
-            "label": "m20-client",
-            "type": "pod",
-            "detail": "Requests http://m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "service",
-            "label": "Service m20-web",
+            "id": "s",
+            "label": "Service",
             "type": "service",
-            "detail": "selector broken-selector",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "slice",
-            "label": "EndpointSlice set",
-            "type": "object",
-            "detail": "No usable matching backends",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pods",
-            "label": "nginx Pods",
-            "type": "pod",
-            "detail": "Ready, app=m20-web",
-            "x": 35,
-            "y": 230,
-            "state": "warning"
-          },
-          {
-            "id": "dns",
-            "label": "Cluster DNS",
-            "type": "control",
-            "detail": "Resolves Service identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Looks for app=broken-selector"
           }
         ],
         "edges": [
           {
-            "to": "slice",
-            "label": "selector relationship",
-            "state": "active",
-            "from": "service"
+            "from": "c",
+            "to": "d",
+            "label": "where is m20-web?",
+            "state": "active"
           },
           {
-            "to": "pods",
-            "label": "selected backends",
-            "state": "blocked",
-            "from": "slice"
+            "from": "d",
+            "to": "s",
+            "label": "here",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Client path fails",
-        "narration": "The client can address the Service but cannot reach selected application backends through this relationship.",
+        "title": "Whom is it looking for?",
+        "narration": "The Service looks for Pods with the label app=broken-selector.",
         "nodes": [
           {
-            "id": "client",
-            "label": "m20-client",
-            "type": "pod",
-            "detail": "Requests http://m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "service",
-            "label": "Service m20-web",
+            "id": "s",
+            "label": "Service",
             "type": "service",
-            "detail": "selector broken-selector",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "warning",
+            "detail": "Looks for app=broken-selector"
           },
           {
-            "id": "slice",
-            "label": "EndpointSlice set",
+            "id": "e",
+            "label": "Endpoints",
             "type": "object",
-            "detail": "No usable matching backends",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Empty"
           },
           {
-            "id": "pods",
-            "label": "nginx Pods",
+            "id": "p",
+            "label": "2 Pods",
             "type": "pod",
-            "detail": "Ready, app=m20-web",
-            "x": 35,
-            "y": 230,
-            "state": "warning"
-          },
-          {
-            "id": "dns",
-            "label": "Cluster DNS",
-            "type": "control",
-            "detail": "Resolves Service identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "app=m20-web, both ready"
           }
         ],
         "edges": [
           {
-            "to": "dns",
-            "label": "resolve name",
-            "state": "active",
-            "from": "client"
+            "from": "s",
+            "to": "p",
+            "label": "not my label",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Nobody was found",
+        "narration": "The list is empty. The Pods are healthy, but no way leads to them.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "m20-client",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Asks for the page"
           },
           {
-            "to": "service",
-            "label": "Service address",
-            "state": "active",
-            "from": "dns"
+            "id": "s",
+            "label": "Service",
+            "type": "service",
+            "state": "warning",
+            "detail": "Looks for app=broken-selector"
           },
           {
-            "to": "pods",
-            "label": "selected backends",
-            "state": "blocked",
-            "from": "slice"
+            "id": "e",
+            "label": "Endpoints",
+            "type": "object",
+            "state": "failed",
+            "detail": "Empty"
+          },
+          {
+            "id": "p",
+            "label": "2 Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": "app=m20-web, both ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "s",
+            "label": "no answer",
+            "state": "blocked"
+          },
+          {
+            "from": "s",
+            "to": "e",
+            "label": "empty",
+            "state": "blocked"
           }
         ]
       }
@@ -197,395 +134,245 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Restart the healthy Pods",
-        "description": "An unrelated restart does not correct the selection contract.",
+        "label": "Restart the Pods?",
+        "description": "The first idea of many people.",
         "frames": [
           {
-            "title": "New Pods appear",
-            "narration": "A restart replaces Pods but their Deployment template still uses app=m20-web.",
+            "title": "New Pods start",
+            "narration": "They come from the same Deployment, so they have the same label.",
             "nodes": [
               {
-                "id": "client",
-                "label": "m20-client",
+                "id": "p",
+                "label": "2 Pods",
                 "type": "pod",
-                "detail": "Requests http://m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "app=m20-web, both ready"
               },
               {
-                "id": "service",
-                "label": "Service m20-web",
+                "id": "s",
+                "label": "Service",
                 "type": "service",
-                "detail": "Selector app=broken-selector",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "slice",
-                "label": "EndpointSlice set",
-                "type": "object",
-                "detail": "No usable matching backends",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pods",
-                "label": "nginx Pods",
-                "type": "pod",
-                "detail": "Healthy replacement Pods use app=m20-web",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
-              },
-              {
-                "id": "dns",
-                "label": "Cluster DNS",
-                "type": "control",
-                "detail": "Resolves Service identity",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Looks for app=broken-selector"
               }
             ],
             "edges": [
               {
-                "to": "pods",
-                "label": "no matching backends",
-                "state": "blocked",
-                "from": "slice"
+                "from": "s",
+                "to": "p",
+                "label": "not my label",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Wrong selector remains",
-            "narration": "The Service still requires app=broken-selector.",
+            "title": "Nothing has changed",
+            "narration": "They were never the problem.",
             "nodes": [
               {
-                "id": "client",
+                "id": "c",
                 "label": "m20-client",
                 "type": "pod",
-                "detail": "Requests http://m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Asks for the page"
               },
               {
-                "id": "service",
-                "label": "Service m20-web",
+                "id": "s",
+                "label": "Service",
                 "type": "service",
-                "detail": "Selector app=broken-selector",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "warning",
+                "detail": "Looks for app=broken-selector"
               },
               {
-                "id": "slice",
-                "label": "EndpointSlice set",
+                "id": "e",
+                "label": "Endpoints",
                 "type": "object",
-                "detail": "No usable matching backends",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "failed",
+                "detail": "Empty"
               },
               {
-                "id": "pods",
-                "label": "nginx Pods",
+                "id": "p",
+                "label": "2 Pods",
                 "type": "pod",
-                "detail": "Healthy replacement Pods use app=m20-web",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
-              },
-              {
-                "id": "dns",
-                "label": "Cluster DNS",
-                "type": "control",
-                "detail": "Resolves Service identity",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "app=m20-web, both ready"
               }
             ],
             "edges": [
               {
-                "to": "slice",
-                "label": "selector relationship",
-                "state": "active",
-                "from": "service"
-              },
-              {
-                "to": "pods",
-                "label": "no matching backends",
-                "state": "blocked",
-                "from": "slice"
+                "from": "s",
+                "to": "e",
+                "label": "empty",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Failure repeats",
-            "narration": "No usable matching backends appear; repair the proven selector mismatch instead.",
+            "title": "Compare the two",
+            "narration": "On one side the selector, on the other side the labels. Repair the one that is wrong.",
             "nodes": [
               {
-                "id": "client",
-                "label": "m20-client",
-                "type": "pod",
-                "detail": "Requests http://m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "service",
-                "label": "Service m20-web",
+                "id": "s",
+                "label": "Service",
                 "type": "service",
-                "detail": "Selector app=broken-selector",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "active",
+                "detail": "Looks for app=broken-selector"
               },
               {
-                "id": "slice",
-                "label": "EndpointSlice set",
-                "type": "object",
-                "detail": "No usable matching endpoints",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "pods",
-                "label": "nginx Pods",
+                "id": "p",
+                "label": "2 Pods",
                 "type": "pod",
-                "detail": "Healthy replacement Pods use app=m20-web",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
-              },
-              {
-                "id": "dns",
-                "label": "Cluster DNS",
-                "type": "control",
-                "detail": "Resolves Service identity",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "state": "ready",
+                "detail": "app=m20-web, both ready"
               }
             ],
             "edges": [
               {
-                "to": "dns",
-                "label": "resolve name",
-                "state": "active",
-                "from": "client"
-              },
-              {
-                "to": "service",
-                "label": "Service address",
-                "state": "active",
-                "from": "dns"
-              },
-              {
-                "to": "pods",
-                "label": "no matching backends",
-                "state": "blocked",
-                "from": "slice"
+                "from": "s",
+                "to": "p",
+                "label": "broken-selector or m20-web?",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l01-stateless-failure"
+    ]
   },
   {
-    "title": "Repair one relationship, then verify a real request",
+    "id": "m20-l01-stateless-recovery",
+    "title": "Repair the sign, and leave the cooks alone",
     "kind": "lifecycle",
-    "description": "A successful HTTP response proves this client-to-Service-to-application path now works.",
-    "assumption": "The actual capstone uses matching port 80; the alternate branch is a separate diagnostic hypothesis.",
+    "description": "Change one line, and prove it from the same place.",
+    "assumption": "Only the selector is changed.",
     "frames": [
       {
-        "title": "Correct the selector",
-        "narration": "The repair changes only the Service selector to match the Deployment Pod labels.",
+        "title": "One line",
+        "narration": "You correct the selector. The Service keeps its name and its address.",
         "nodes": [
           {
-            "id": "patch",
-            "label": "Selector patch",
+            "id": "y",
+            "label": "You",
             "type": "actor",
-            "detail": "Set app=m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "service",
-            "label": "Service m20-web",
+            "id": "s",
+            "label": "Service",
             "type": "service",
-            "detail": "Correct selector",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "app=m20-web"
           },
           {
-            "id": "slices",
-            "label": "EndpointSlice controller",
-            "type": "control",
-            "detail": "Publishes selected ready backends",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pods",
-            "label": "Ready nginx Pods",
+            "id": "p",
+            "label": "2 Pods",
             "type": "pod",
-            "detail": "TCP 80 application",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "client",
-            "label": "Client verification",
-            "type": "actor",
-            "detail": "Bounded HTTP request",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Never restarted"
           }
         ],
         "edges": [
           {
-            "to": "service",
-            "label": "minimal proven fix",
-            "state": "active",
-            "from": "patch"
+            "from": "y",
+            "to": "s",
+            "label": "app=m20-web",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Wait for propagation",
-        "narration": "The EndpointSlice and networking paths observe matching Ready Pods; the script retries within a local bound.",
+        "title": "The list fills up",
+        "narration": "Kubernetes finds both Pods by itself.",
         "nodes": [
           {
-            "id": "patch",
-            "label": "Selector patch",
-            "type": "actor",
-            "detail": "Set app=m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "service",
-            "label": "Service m20-web",
+            "id": "s",
+            "label": "Service",
             "type": "service",
-            "detail": "Correct selector",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "app=m20-web"
           },
           {
-            "id": "slices",
-            "label": "EndpointSlice controller",
-            "type": "control",
-            "detail": "Publishes selected ready backends",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "id": "e",
+            "label": "Endpoints",
+            "type": "object",
+            "state": "active",
+            "detail": "2 Pods"
           },
           {
-            "id": "pods",
-            "label": "Ready nginx Pods",
+            "id": "p",
+            "label": "2 Pods",
             "type": "pod",
-            "detail": "TCP 80 application",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "client",
-            "label": "Client verification",
-            "type": "actor",
-            "detail": "Bounded HTTP request",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Never restarted"
           }
         ],
         "edges": [
           {
-            "to": "slices",
-            "label": "selected Pods",
-            "state": "active",
-            "from": "service"
+            "from": "s",
+            "to": "e",
+            "label": "two Pods",
+            "state": "active"
           },
           {
-            "to": "pods",
-            "label": "ready endpoints",
-            "state": "active",
-            "from": "slices"
+            "from": "e",
+            "to": "p",
+            "label": "",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Verify from the client",
-        "narration": "A successful HTTP response proves this client-to-Service-to-application path now works.",
+        "title": "The same test as before",
+        "narration": "The client in the cluster asks once more, and now the page comes.",
         "nodes": [
           {
-            "id": "patch",
-            "label": "Selector patch",
-            "type": "actor",
-            "detail": "Set app=m20-web",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "service",
-            "label": "Service m20-web",
-            "type": "service",
-            "detail": "Correct selector",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "slices",
-            "label": "EndpointSlice controller",
-            "type": "control",
-            "detail": "Publishes selected ready backends",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pods",
-            "label": "Ready nginx Pods",
+            "id": "c",
+            "label": "m20-client",
             "type": "pod",
-            "detail": "TCP 80 application",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "The same as before"
           },
           {
-            "id": "client",
-            "label": "Client verification",
-            "type": "actor",
-            "detail": "Bounded HTTP request",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "id": "s",
+            "label": "Service",
+            "type": "service",
+            "state": "ready",
+            "detail": "app=m20-web"
+          },
+          {
+            "id": "e",
+            "label": "Endpoints",
+            "type": "object",
+            "state": "ready",
+            "detail": "2 Pods"
+          },
+          {
+            "id": "p",
+            "label": "2 Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Never restarted"
           }
         ],
         "edges": [
           {
-            "to": "service",
-            "label": "HTTP request",
-            "state": "active",
-            "from": "client"
+            "from": "c",
+            "to": "s",
+            "label": "once more",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "p",
+            "label": "here is the page",
+            "state": "active"
           }
         ]
       }
@@ -593,207 +380,122 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Endpoints exist, wrong port",
-        "description": "A different failure needs new evidence after selection is correct.",
+        "label": "Tested from another place",
+        "description": "The page loads on your laptop.",
         "frames": [
           {
-            "title": "Selection is correct",
-            "narration": "The Service now discovers the intended Ready Pods.",
+            "title": "Port-forward works",
+            "narration": "It goes straight to one Pod.",
             "nodes": [
               {
-                "id": "patch",
-                "label": "Selector patch",
+                "id": "y",
+                "label": "You",
                 "type": "actor",
-                "detail": "Set app=m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "service",
-                "label": "Service m20-web",
-                "type": "service",
-                "detail": "Correct selector",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "id": "f",
+                "label": "Port-forward",
+                "type": "actor",
+                "state": "active",
+                "detail": "From your laptop"
               },
               {
-                "id": "slices",
-                "label": "EndpointSlice controller",
-                "type": "control",
-                "detail": "Publishes selected ready backends",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "pods",
-                "label": "Ready nginx Pods",
+                "id": "p",
+                "label": "2 Pods",
                 "type": "pod",
-                "detail": "TCP 80 application",
-                "x": 35,
-                "y": 230,
-                "state": "active"
-              },
-              {
-                "id": "client",
-                "label": "Client verification",
-                "type": "actor",
-                "detail": "Bounded HTTP request",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Never restarted"
               }
             ],
             "edges": [
               {
-                "to": "slices",
-                "label": "selected Pods",
-                "state": "active",
-                "from": "service"
-              },
-              {
-                "to": "pods",
-                "label": "ready endpoints",
-                "state": "active",
-                "from": "slices"
+                "from": "f",
+                "to": "p",
+                "label": "page",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Port contract is wrong",
-            "narration": "A hypothetical incorrect targetPort sends traffic to a port where the application is not listening.",
+            "title": "But it goes around the Service",
+            "narration": "So it would also have worked when the Service was broken.",
             "nodes": [
               {
-                "id": "patch",
-                "label": "Selector patch",
+                "id": "f",
+                "label": "Port-forward",
                 "type": "actor",
-                "detail": "Set app=m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "From your laptop"
               },
               {
-                "id": "service",
-                "label": "Service m20-web",
+                "id": "s",
+                "label": "Service",
                 "type": "service",
-                "detail": "Correct selector; incorrect targetPort",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "warning",
+                "detail": "app=m20-web"
               },
               {
-                "id": "slices",
-                "label": "EndpointSlice controller",
-                "type": "control",
-                "detail": "Publishes selected ready backends",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pods",
-                "label": "Ready nginx Pods",
+                "id": "p",
+                "label": "2 Pods",
                 "type": "pod",
-                "detail": "Ready, but listening on a different port",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
-              },
-              {
-                "id": "client",
-                "label": "Client verification",
-                "type": "actor",
-                "detail": "Bounded HTTP request",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "state": "ready",
+                "detail": "Never restarted"
               }
             ],
             "edges": [
               {
-                "to": "service",
-                "label": "HTTP request",
-                "state": "active",
-                "from": "client"
-              },
-              {
-                "to": "pods",
-                "label": "connection reaches wrong destination port",
-                "state": "blocked",
-                "from": "service"
+                "from": "f",
+                "to": "s",
+                "label": "not on my way",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Inspect the next boundary",
-            "narration": "Endpoint presence alone is insufficient; compare targetPort and the actual listener before another repair.",
+            "title": "Ask from where it failed",
+            "narration": "Only then do you know that the whole way works.",
             "nodes": [
               {
-                "id": "patch",
-                "label": "Selector patch",
-                "type": "actor",
-                "detail": "Set app=m20-web",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "service",
-                "label": "Service m20-web",
-                "type": "service",
-                "detail": "Correct selector; incorrect targetPort",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "slices",
-                "label": "EndpointSlice controller",
-                "type": "control",
-                "detail": "Publishes selected ready backends",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pods",
-                "label": "Ready nginx Pods",
+                "id": "c",
+                "label": "m20-client",
                 "type": "pod",
-                "detail": "Ready, but listening on a different port",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
+                "state": "active",
+                "detail": "The same as before"
               },
               {
-                "id": "client",
-                "label": "Client verification",
-                "type": "actor",
-                "detail": "Bounded HTTP request",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "id": "s",
+                "label": "Service",
+                "type": "service",
+                "state": "ready",
+                "detail": "app=m20-web"
+              },
+              {
+                "id": "p",
+                "label": "2 Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Never restarted"
               }
             ],
             "edges": [
               {
-                "to": "service",
-                "label": "HTTP request",
-                "state": "active",
-                "from": "client"
+                "from": "c",
+                "to": "s",
+                "label": "once more",
+                "state": "active"
               },
               {
-                "to": "pods",
-                "label": "connection reaches wrong destination port",
-                "state": "blocked",
-                "from": "service"
+                "from": "s",
+                "to": "p",
+                "label": "",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l01-stateless-recovery"
+    ]
   }
 ]

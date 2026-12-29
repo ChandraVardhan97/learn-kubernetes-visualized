@@ -1,127 +1,104 @@
 [
   {
     "id": "m22-l03-build",
-    "title": "A small image has less to repair",
+    "title": "Few ingredients",
     "kind": "flow",
-    "description": "See what is left of an image when the tools stay behind.",
-    "assumption": "A program that is compiled into one file. Sizes are typical, not exact.",
+    "description": "Build in one image and ship another.",
+    "assumption": "A small program written in Go.",
     "frames": [
       {
-        "title": "Everything in one image",
-        "narration": "The compiler, a package manager and a shell are needed to build the app. They are not needed to run it, but they ship with it.",
+        "title": "Build in the workshop",
+        "narration": "It has everything that you need to build, and that is a lot.",
         "nodes": [
           {
-            "id": "image",
-            "label": "Image",
-            "detail": "About 800 MB",
+            "id": "c",
+            "label": "Your code",
             "type": "object",
-            "state": "warning"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "app",
-            "label": "Your app",
-            "detail": "10 MB",
+            "id": "b",
+            "label": "Workshop image",
             "type": "object",
-            "state": "idle"
-          },
-          {
-            "id": "tools",
-            "label": "Tools",
-            "detail": "Compiler, shell, packages",
-            "type": "object",
-            "state": "warning"
+            "state": "active",
+            "detail": "Compiler, shell, tools: 900 MB"
           }
         ],
         "edges": [
           {
-            "from": "image",
-            "to": "app",
-            "state": "idle"
-          },
-          {
-            "from": "image",
-            "to": "tools",
-            "state": "idle"
+            "from": "c",
+            "to": "b",
+            "label": "build",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Build in one stage, ship another",
-        "narration": "The first stage builds. The second starts from almost nothing and copies only the finished program.",
+        "title": "Take only the result",
+        "narration": "One file moves into an almost empty image. The workshop stays behind.",
         "nodes": [
           {
-            "id": "build",
-            "label": "Build stage",
-            "detail": "Has the compiler",
+            "id": "b",
+            "label": "Workshop image",
             "type": "object",
-            "state": "idle"
+            "state": "ready",
+            "detail": "Compiler, shell, tools: 900 MB"
           },
           {
-            "id": "app",
-            "label": "Your app",
-            "detail": "One file",
+            "id": "p",
+            "label": "Program",
             "type": "object",
-            "state": "active"
+            "state": "active",
+            "detail": "One file"
           },
           {
-            "id": "final",
-            "label": "Final image",
-            "detail": "About 12 MB",
+            "id": "s",
+            "label": "Small image",
             "type": "object",
-            "state": "ready"
+            "state": "active",
+            "detail": "Only the program: 10 MB"
           }
         ],
         "edges": [
           {
-            "from": "build",
-            "to": "app",
-            "label": "makes",
+            "from": "b",
+            "to": "p",
+            "label": "the result",
             "state": "active"
           },
           {
-            "from": "app",
-            "to": "final",
+            "from": "p",
+            "to": "s",
             "label": "copy",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Scan what is left",
-        "narration": "A scanner compares the packages in the image with lists of known problems. Fewer packages mean fewer findings, and a faster start.",
+        "title": "Ship the small one",
+        "narration": "It starts faster, and there is less in it that can have a hole.",
         "nodes": [
           {
-            "id": "final",
-            "label": "Final image",
-            "detail": "A few packages",
+            "id": "s",
+            "label": "Small image",
             "type": "object",
-            "state": "idle"
+            "state": "ready",
+            "detail": "Only the program: 10 MB"
           },
           {
-            "id": "scanner",
-            "label": "Scanner",
-            "detail": "Knows the lists",
-            "type": "control",
-            "state": "active"
-          },
-          {
-            "id": "report",
-            "label": "Report",
-            "detail": "Short enough to act on",
-            "type": "object",
-            "state": "ready"
+            "id": "d",
+            "label": "Running Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "from": "scanner",
-            "to": "final",
-            "label": "reads",
-            "state": "active"
-          },
-          {
-            "from": "scanner",
-            "to": "report",
+            "from": "s",
+            "to": "d",
+            "label": "start",
             "state": "active"
           }
         ]
@@ -130,90 +107,112 @@
     "variants": [
       {
         "id": "failure",
-        "label": "There is no shell to look inside",
-        "description": "A small image is also harder to look into. There is a way.",
+        "label": "Everything was shipped",
+        "description": "It worked, so nobody changed it.",
         "frames": [
           {
-            "title": "Try to open a shell",
-            "narration": "The image has no shell, so kubectl exec cannot start one.",
+            "title": "The image has it all",
+            "narration": "A shell, curl and a compiler are in production.",
             "nodes": [
               {
-                "id": "you",
-                "label": "You",
-                "detail": "kubectl exec",
-                "type": "actor",
-                "state": "active"
+                "id": "g",
+                "label": "Big image",
+                "type": "object",
+                "state": "warning",
+                "detail": "Shell, curl, compiler"
               },
               {
-                "id": "pod",
-                "label": "App Pod",
-                "detail": "No shell",
+                "id": "d",
+                "label": "Running Pod",
                 "type": "pod",
-                "state": "warning"
+                "state": "ready",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "from": "you",
-                "to": "pod",
-                "label": "not found",
+                "from": "g",
+                "to": "d",
+                "label": "start",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Somebody gets in",
+            "narration": "They find a complete toolbox.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Intruder",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "Running Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "Big image",
+                "type": "object",
+                "state": "failed",
+                "detail": "Shell, curl, compiler"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "d",
+                "label": "a hole",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "g",
+                "label": "everything is here",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "With the small one, they find nothing",
+            "narration": "No shell, no curl. If you want to look inside, use kubectl debug.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Intruder",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Small image",
+                "type": "object",
+                "state": "ready",
+                "detail": "Only the program: 10 MB"
+              },
+              {
+                "id": "d",
+                "label": "Running Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "d",
+                "label": "no tools here",
                 "state": "blocked"
               }
             ]
-          },
-          {
-            "title": "Bring your own tools",
-            "narration": "kubectl debug adds a temporary container with tools to the running Pod.",
-            "nodes": [
-              {
-                "id": "you",
-                "label": "You",
-                "detail": "kubectl debug",
-                "type": "actor",
-                "state": "active"
-              },
-              {
-                "id": "debug",
-                "label": "Debug container",
-                "detail": "Has a shell",
-                "type": "object",
-                "state": "ready"
-              },
-              {
-                "id": "pod",
-                "label": "App Pod",
-                "detail": "Unchanged",
-                "type": "pod",
-                "state": "ready"
-              }
-            ],
-            "edges": [
-              {
-                "from": "you",
-                "to": "debug",
-                "state": "active"
-              },
-              {
-                "from": "debug",
-                "to": "pod",
-                "label": "looks into",
-                "state": "active"
-              }
-            ]
-          },
-          {
-            "title": "Leave the image as it is",
-            "narration": "When you are done, the app still runs from the same small image.",
-            "nodes": [
-              {
-                "id": "pod",
-                "label": "App Pod",
-                "detail": "Same image",
-                "type": "pod",
-                "state": "ready"
-              }
-            ],
-            "edges": []
           }
         ]
       }
@@ -221,142 +220,172 @@
   },
   {
     "id": "m22-l03-sign",
-    "title": "Know that it is your image",
+    "title": "Seal it, and look at the seal",
     "kind": "flow",
-    "description": "Follow an image from the build to the check in front of the cluster.",
-    "assumption": "A build system with an identity, a registry, and an admission policy that checks signatures.",
+    "description": "See how a cluster can refuse an image that nobody has signed.",
+    "assumption": "The cluster has a policy or a webhook that checks signatures.",
     "frames": [
       {
-        "title": "Push the image",
-        "narration": "The registry gives the image a digest. It is calculated from the content, so it changes when anything in the image changes.",
+        "title": "Build it",
+        "narration": "From the content comes a fingerprint, the digest. Any change gives another one.",
         "nodes": [
           {
-            "id": "ci",
+            "id": "b",
             "label": "Build system",
-            "detail": "Builds the image",
-            "type": "actor",
-            "state": "active"
+            "type": "control",
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "registry",
-            "label": "Registry",
-            "detail": "sha256:4f1c…",
-            "type": "storage",
-            "state": "active"
+            "id": "i",
+            "label": "Image",
+            "type": "object",
+            "state": "active",
+            "detail": "sha256:3f9a"
           }
         ],
         "edges": [
           {
-            "from": "ci",
-            "to": "registry",
+            "from": "b",
+            "to": "i",
+            "label": "build",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Seal it",
+        "narration": "The build system signs the fingerprint. Now it says who made this image.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Build system",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "Image",
+            "type": "object",
+            "state": "ready",
+            "detail": "sha256:3f9a"
+          },
+          {
+            "id": "s",
+            "label": "Signature",
+            "type": "object",
+            "state": "active",
+            "detail": "From: our build system"
+          },
+          {
+            "id": "r",
+            "label": "Registry",
+            "type": "service",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "s",
+            "label": "sign",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "i",
+            "label": "for this one",
+            "state": "active"
+          },
+          {
+            "from": "i",
+            "to": "r",
             "label": "push",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Sign the digest",
-        "narration": "The build system signs that digest with its own identity. The signature is stored next to the image.",
+        "title": "The doorman looks",
+        "narration": "A Pod wants to use the image. Is there a seal, and is the name right?",
         "nodes": [
           {
-            "id": "ci",
-            "label": "Build system",
-            "detail": "Signs",
-            "type": "actor",
-            "state": "active"
+            "id": "r",
+            "label": "Registry",
+            "type": "service",
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "signature",
+            "id": "s",
             "label": "Signature",
-            "detail": "Digest and identity",
             "type": "object",
-            "state": "active"
+            "state": "ready",
+            "detail": "From: our build system"
           },
           {
-            "id": "registry",
-            "label": "Registry",
-            "detail": "Keeps both",
-            "type": "storage",
-            "state": "ready"
+            "id": "d",
+            "label": "Doorman",
+            "type": "control",
+            "state": "active",
+            "detail": "Admission"
+          },
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "from": "ci",
-            "to": "signature",
+            "from": "p",
+            "to": "d",
+            "label": "may I come in?",
             "state": "active"
           },
           {
-            "from": "signature",
-            "to": "registry",
+            "from": "d",
+            "to": "s",
+            "label": "check",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Check before it runs",
-        "narration": "A Pod asks for the image. An admission check looks for a signature from the identity you trust.",
+        "title": "Welcome",
+        "narration": "Both are right, so the Pod may start.",
         "nodes": [
           {
-            "id": "pod",
-            "label": "New Pod",
-            "detail": "Wants the image",
-            "type": "pod",
-            "state": "idle"
-          },
-          {
-            "id": "check",
-            "label": "Admission check",
-            "detail": "Whose signature?",
+            "id": "d",
+            "label": "Doorman",
             "type": "control",
-            "state": "active"
+            "state": "ready",
+            "detail": "Admission"
           },
           {
-            "id": "registry",
-            "label": "Registry",
-            "detail": "Has the signature",
-            "type": "storage",
-            "state": "idle"
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Signature",
+            "type": "object",
+            "state": "ready",
+            "detail": "From: our build system"
           }
         ],
         "edges": [
           {
-            "from": "pod",
-            "to": "check",
-            "state": "active"
-          },
-          {
-            "from": "check",
-            "to": "registry",
-            "label": "reads",
-            "state": "active"
-          }
-        ]
-      },
-      {
-        "title": "Let it in, or refuse",
-        "narration": "The signature fits the digest and the identity. The Pod may run.",
-        "nodes": [
-          {
-            "id": "pod",
-            "label": "New Pod",
-            "detail": "Admitted",
-            "type": "pod",
-            "state": "ready"
-          },
-          {
-            "id": "check",
-            "label": "Admission check",
-            "detail": "Passed",
-            "type": "control",
-            "state": "ready"
-          }
-        ],
-        "edges": [
-          {
-            "from": "check",
-            "to": "pod",
-            "label": "allowed",
+            "from": "d",
+            "to": "p",
+            "label": "yes",
             "state": "active"
           }
         ]
@@ -365,85 +394,112 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Someone replaced the tag",
-        "description": "A tag can point to something else tomorrow. A digest can not.",
+        "label": "No seal",
+        "description": "Somebody has uploaded another image.",
         "frames": [
           {
-            "title": "The tag moves",
-            "narration": "Someone pushes another image under the tag 1.4.",
+            "title": "It has the same tag",
+            "narration": "A tag is only a sticker, and anybody with access can put it on something else.",
             "nodes": [
               {
-                "id": "other",
-                "label": "Someone else",
-                "detail": "Pushes 1.4",
-                "type": "actor",
-                "state": "warning"
+                "id": "x",
+                "label": "Another image",
+                "type": "object",
+                "state": "active",
+                "detail": "No signature"
               },
               {
-                "id": "registry",
+                "id": "r",
                 "label": "Registry",
-                "detail": "1.4 has a new digest",
-                "type": "storage",
-                "state": "warning"
+                "type": "service",
+                "state": "warning",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "from": "other",
-                "to": "registry",
-                "label": "push",
+                "from": "x",
+                "to": "r",
+                "label": "also called 1.4",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "The check looks at the digest",
-            "narration": "The new content has a new digest, and nobody you trust has signed it.",
+            "title": "The doorman refuses",
+            "narration": "There is no signature for this fingerprint.",
             "nodes": [
               {
-                "id": "check",
-                "label": "Admission check",
-                "detail": "No signature",
-                "type": "control",
-                "state": "active"
+                "id": "x",
+                "label": "Another image",
+                "type": "object",
+                "state": "failed",
+                "detail": "No signature"
               },
               {
-                "id": "registry",
-                "label": "Registry",
-                "detail": "sha256:9b07…",
-                "type": "storage",
-                "state": "warning"
+                "id": "d",
+                "label": "Doorman",
+                "type": "control",
+                "state": "active",
+                "detail": "Admission"
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "from": "check",
-                "to": "registry",
-                "label": "not signed",
+                "from": "d",
+                "to": "p",
+                "label": "no seal",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "The Pod is refused",
-            "narration": "Pods that name the old digest are not affected.",
+            "title": "A seal is not a taste test",
+            "narration": "It says who closed the jar. If the build system was broken into, it signs bad images as well.",
             "nodes": [
               {
-                "id": "pod",
-                "label": "New Pod",
-                "detail": "Refused",
-                "type": "pod",
-                "state": "failed"
+                "id": "b",
+                "label": "Build system",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
               },
               {
-                "id": "old",
-                "label": "Running Pod",
-                "detail": "Names the old digest",
-                "type": "pod",
-                "state": "ready"
+                "id": "y",
+                "label": "Signed image",
+                "type": "object",
+                "state": "warning",
+                "detail": "Content is bad"
+              },
+              {
+                "id": "s",
+                "label": "Signature",
+                "type": "object",
+                "state": "ready",
+                "detail": "From: our build system"
               }
             ],
-            "edges": []
+            "edges": [
+              {
+                "from": "b",
+                "to": "s",
+                "label": "sign",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "y",
+                "label": "for this one",
+                "state": "active"
+              }
+            ]
           }
         ]
       }

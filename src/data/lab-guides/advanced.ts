@@ -23,6 +23,43 @@ const files = (volume: string, state: Parameters<typeof storage>[3], podName = '
   storage('volume', 'PVC m20', volume, state),
 ], ...(restoring ? [works('backup', 'pod', 'copy back')] : []), works('pod', 'volume', 'uses'));
 
+type Machine = 'empty' | 'ready' | 'waiting' | 'broken';
+const machineText: Record<Machine, [string, 'idle' | 'ready' | 'warning' | 'failed']> = {
+  empty: ['Linux and tools, no cluster', 'idle'], waiting: ['Joined, but not Ready', 'warning'], ready: ['Ready', 'ready'], broken: ['Does not answer', 'failed'],
+};
+const building = (control: Machine, worker: Machine, network = false) => picture([
+  machine('control', 'kv-build-control-plane', ...machineText[control]),
+  machine('worker', 'kv-build-worker', ...machineText[worker]),
+  machine('spare', 'kv-build-worker2', 'Spare machine'),
+  ...(network ? [component('network', 'Pod network', 'Connects the machines', 'ready')] : []),
+], ...(worker !== 'empty' ? [works('worker', 'control', 'joined')] : []), ...(network ? [linked('network', 'control')] : []));
+
+const wrongDoor = (fixed: boolean, known = true) => picture([
+  terminal('you', 'kubectl', fixed ? 'Gets an answer' : 'connection refused', fixed ? 'ready' : 'failed'),
+  component('api', 'API server', fixed ? 'Calls port 2379' : known ? 'Calls port 2378' : 'Starts and stops', fixed ? 'ready' : 'failed'),
+  storage('etcd', 'etcd', 'Listens at port 2379', 'ready'),
+  component('kubelet', 'kubelet', 'Starts what is in the folder', 'ready'),
+], (fixed ? works : blocked)('you', 'api'), (fixed ? works : blocked)('api', 'etcd'), works('kubelet', 'api', 'starts'));
+
+const requests = (state: 'new' | 'read' | 'signed') => picture([
+  object('asha', 'CSR m29-asha', state === 'new' ? 'Pending' : state === 'read' ? 'Group bakers' : 'Approved', state === 'signed' ? 'ready' : 'idle'),
+  object('helper', 'CSR m29-helper', state === 'new' ? 'Pending' : state === 'read' ? 'Group kubeadm:cluster-admins' : 'Denied', state === 'new' ? 'idle' : state === 'read' ? 'warning' : 'failed'),
+  component('ca', 'Certificate authority', 'Signs what you approve', state === 'signed' ? 'active' : 'idle'),
+], ...(state === 'signed' ? [works('ca', 'asha', 'signs'), blocked('ca', 'helper')] : [linked('asha', 'ca'), linked('helper', 'ca')]));
+
+const kubeletDoor = (state: 'unknown' | 'open' | 'closed') => picture([
+  terminal('stranger', 'A stranger', 'Has no certificate', state === 'open' ? 'warning' : 'idle'),
+  component('one', 'kubelet on kv-lab-worker', state === 'unknown' ? 'Port 10250' : 'Answers 401', state === 'unknown' ? 'idle' : 'ready'),
+  component('two', 'kubelet on kv-lab-worker2', state === 'unknown' ? 'Port 10250' : state === 'open' ? 'Answers 200' : 'Answers 401', state === 'open' ? 'failed' : state === 'closed' ? 'ready' : 'idle'),
+], (state === 'unknown' ? linked : blocked)('stranger', 'one'), (state === 'unknown' ? linked : state === 'open' ? works : blocked)('stranger', 'two'));
+
+const intruder = (state: 'hidden' | 'found' | 'alone') => picture([
+  pod('menu', '2 × m30-menu', 'Healthy', 'ready'), pod('orders', '2 × m30-orders', 'Healthy', 'ready'),
+  pod('stock', state === 'alone' ? '2 × m30-stock' : 'm30-stock', 'Healthy', 'ready'),
+  pod('bad', state === 'hidden' ? 'Another m30-stock' : 'The infected Pod', state === 'hidden' ? 'Looks healthy too' : state === 'found' ? 'Runs /tmp/kworker' : 'In quarantine', state === 'hidden' ? 'ready' : state === 'found' ? 'failed' : 'warning'),
+  component('deployment', 'Deployment m30-stock', 'Wants 2 Pods', 'active'),
+], works('deployment', 'stock'), (state === 'alone' ? blocked : works)('deployment', 'bad'));
+
 export const advancedGuides: LabGuides = {
   m14: {
     icon: 'file',
@@ -223,6 +260,106 @@ export const advancedGuides: LabGuides = {
         id: 'verify', name: 'Verify', title: 'Check the value and its owner', steps: finish, look: 'release: git-declared',
         picture: drift('git-declared'), caption: 'The live value matches the file again, and kv-gitops owns the field.',
       },
+    ],
+  },
+  m28: {
+    icon: 'node',
+    summary: 'Three empty machines, one tool, and a cluster that you built yourself.',
+    intro: 'Your practice cluster was ready when you got it. This time you build one yourself, in the same steps as on real machines. The machines are containers, so nothing can go wrong with your computer.',
+    steps: [
+      { id: 'start', name: 'Machines', title: 'Get three empty machines', steps: setup, picture: building('empty', 'empty'), caption: 'All three have Linux, a container runtime, a kubelet and kubeadm. None of them belongs to a cluster.', note: 'This takes one or two minutes.' },
+      { id: 'inspect', name: 'Look', title: 'Look at an empty machine', steps: diagnose(), look: 'Nothing in there yet.', picture: building('empty', 'empty'), caption: 'The kubelet looks into the folder /etc/kubernetes/manifests. As long as it is empty, there is no control plane.' },
+      { id: 'init', name: 'Init', title: 'Build the control plane', steps: solve(0), look: 'Your Kubernetes control-plane has initialized successfully!', picture: building('waiting', 'empty'), caption: 'kubeadm made the certificates and wrote four files into the folder. The kubelet started them. The node is NotReady, because it has no network.' },
+      { id: 'network', name: 'Network', title: 'Install the network', steps: solve(1), look: 'node/kv-build-control-plane condition met', picture: building('ready', 'empty', true), caption: 'Kubernetes does not bring a network for Pods. You choose one, and only then is the node Ready.' },
+      { id: 'join', name: 'Join', title: 'Let a worker join', steps: solve(2), look: 'This node has joined the cluster', picture: building('ready', 'waiting', true), caption: 'The token lets the worker in. The hash shows the worker that it is talking to the right cluster.' },
+      { id: 'verify', name: 'Verify', title: 'Check your cluster', steps: finish, look: 'two nodes, both Ready', picture: building('ready', 'ready', true), caption: 'CoreDNS had been waiting for a network and a node. Now it is running, and your cluster works.', note: 'The last command throws the machines away. Keep them if you want to try the commands in the next lessons.' },
+    ],
+  },
+  'm28-repair': {
+    icon: 'cut',
+    summary: 'kubectl gets no answer at all. Repair the control plane from the inside.',
+    intro: 'When the API server is down, kubectl cannot help you. You have to go to the machine, and look at the files and the containers there.',
+    steps: [
+      { id: 'machines', name: 'Machines', title: 'Get the machines', steps: exercise => exercise.setup.slice(0, 1), picture: building('empty', 'empty'), caption: 'The same three empty machines as in the last lab.' },
+      { id: 'build', name: 'Build', title: 'Build a cluster', steps: exercise => exercise.setup.slice(1, 2), picture: building('ready', 'ready', true), caption: 'The script does what you did by hand. This time, the cluster is only something to break.' },
+      { id: 'break', name: 'Break', title: 'Let something go wrong', steps: exercise => exercise.setup.slice(2), look: 'The API of kv-build does not answer any more.', picture: wrongDoor(false, false), caption: 'Somebody changed something on the machine. From the outside, you only see that nobody answers.' },
+      { id: 'inspect', name: 'Look', title: 'Which part is missing?', steps: diagnose(0), look: 'active, and a kube-apiserver that has Exited', picture: wrongDoor(false, false), caption: 'The kubelet is healthy, and so is etcd. Only the API server starts and stops, again and again.' },
+      { id: 'log', name: 'Log', title: 'Read its last words', steps: diagnose(1), look: '127.0.0.1:2378: connect: connection refused', picture: wrongDoor(false), caption: 'The API server cannot reach etcd. Look closely at the number after the colon.', note: 'You read the file directly, because kubectl logs would need the API server.' },
+      {
+        id: 'fix', name: 'Fix', title: 'Correct one file', steps: solve(), look: 'etcd-servers=https://127.0.0.1:2378',
+        picture: wrongDoor(false), caption: 'Two files should name the same port. Which one is wrong?',
+        answer: { hint: 'Try it yourself first. The files are in /etc/kubernetes/manifests on the machine. Keep a copy, but not in this folder.', picture: wrongDoor(true), caption: 'You only change the file. The kubelet sees it, and starts the API server again.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Check the whole cluster', steps: finish, look: 'both nodes condition met', picture: wrongDoor(true), caption: 'Nothing was lost. All the data was in etcd, and etcd was healthy the whole time.' },
+    ],
+  },
+  m29: {
+    icon: 'lock',
+    summary: 'Two people ask for a badge. One of them asks for far too much.',
+    intro: 'Kubernetes has no list of people. Whoever holds a certificate that your cluster has signed is let in, with the name and the groups written in it. So read before you sign.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Let two people ask', steps: setup, look: 'm29-asha and m29-helper, both Pending', picture: requests('new'), caption: 'Two requests are on your desk. From the outside they look the same.' },
+      { id: 'read', name: 'Read', title: 'Read what they ask for', steps: diagnose(), look: 'O = kubeadm:cluster-admins', picture: requests('read'), caption: 'CN is the name of the person, and O is a group. One of these groups may do everything.' },
+      {
+        id: 'sign', name: 'Sign', title: 'Approve one, deny the other', steps: solve(0), look: 'Approved,Issued and Denied',
+        picture: requests('read'), caption: 'Which one do you sign? You cannot take a certificate back later.',
+        answer: { hint: 'Try it yourself first. The command is kubectl certificate, with approve or deny.', picture: requests('signed'), caption: 'Asha gets a certificate. The helper gets none, whatever its name says.' },
+      },
+      {
+        id: 'open', name: 'Open', title: 'Open one door for Asha', steps: solve(1), look: 'rolebinding.rbac.authorization.k8s.io/m29-bakers created',
+        picture: picture([terminal('asha', 'Asha', 'Has a badge', 'ready'), object('pods', 'Pods in kv-lab', 'Locked', 'warning')], blocked('asha', 'pods')), caption: 'With her badge, Asha gets into the building. But no door inside is open yet.',
+        answer: {
+          hint: 'Try it yourself first. A ClusterRole for reading exists already. It is called view.',
+          picture: picture([terminal('asha', 'Asha', 'Group bakers', 'ready'), object('binding', 'RoleBinding m29-bakers', 'Role view', 'active'), object('pods', 'Pods in kv-lab', 'May look', 'ready')], linked('asha', 'binding'), works('binding', 'pods')),
+          caption: 'The binding is for the group. The next baker gets the same rights with a badge alone.',
+        },
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Put on her shoes', steps: finish, look: 'Username asha, and no for deleting Pods',
+        picture: picture([terminal('asha', 'Asha', 'Group bakers', 'ready'), object('pods', 'Pods in kv-lab', 'May look, not delete', 'ready'), object('other', 'Other namespaces', 'Closed', 'failed')], works('asha', 'pods'), blocked('asha', 'other')),
+        caption: 'You used only her file. So you saw exactly what she will see.',
+      },
+    ],
+  },
+  'm29-kubelet': {
+    icon: 'lock',
+    summary: 'All nodes are Ready, but one of them lets every stranger in.',
+    intro: 'Every node has a side door: the kubelet listens at port 10250. Whoever gets through can run commands in all Pods of this node, and the API server never hears of it.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Let somebody forget a door', steps: setup, picture: kubeletDoor('unknown'), caption: 'All nodes are still Ready. An open door does not show up in any kubectl get.' },
+      { id: 'rattle', name: 'Try', title: 'Pull every handle', steps: diagnose(0), look: 'kv-lab-worker2 200', picture: kubeletDoor('open'), caption: '401 means: show me your badge first. 200 means: come in.' },
+      { id: 'compare', name: 'Compare', title: 'Compare two nodes', steps: diagnose(1), look: 'enabled: true and mode: AlwaysAllow', picture: kubeletDoor('open'), caption: 'Two settings are different. One lets people in without a name, the other lets everybody do everything.' },
+      {
+        id: 'fix', name: 'Fix', title: 'Close the door', steps: solve(), quiet: true,
+        picture: kubeletDoor('open'), caption: 'Which two lines do you change, and who has to read them again?',
+        answer: { hint: 'Try it yourself first. The file is /var/lib/kubelet/config.yaml on the node. Afterwards, restart the kubelet.', picture: kubeletDoor('closed'), caption: 'No badge, no entry. And with a badge, the kubelet asks the API server what this person may do.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Pull the handles again', steps: finish, look: '401 on every node', picture: kubeletDoor('closed'), caption: 'All doors are closed. The Pods on the node kept running the whole time.' },
+    ],
+  },
+  m30: {
+    icon: 'gone',
+    summary: 'Six healthy Pods, and one of them works for somebody else.',
+    intro: 'Your first wish will be to delete the bad Pod. But then you also delete everything that could tell you what happened. So isolate it first, and save the traces.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Let somebody break in', steps: setup, look: 'One of them is not.', picture: intruder('hidden'), caption: 'Three apps with two Pods each. All six are Running and Ready.' },
+      { id: 'names', name: 'Names', title: 'Look at the names', steps: diagnose(0), look: './sleep 100000 in one Pod', picture: intruder('hidden'), caption: 'All of them sleep. One of them sleeps in a slightly different way.' },
+      { id: 'files', name: 'Files', title: 'Look behind the names', steps: diagnose(1), look: '/tmp/kworker', picture: intruder('found'), caption: 'A program that was started from /tmp did not come with the image. Somebody put it there later.' },
+      {
+        id: 'isolate', name: 'Isolate', title: 'Put the lid on', steps: solve(0), look: 'seven Pods, one with quarantine=yes',
+        picture: intruder('found'), caption: 'How do you stop this Pod from talking to anybody, without deleting it?',
+        answer: { hint: 'Try it yourself first. Labels decide which policy fits a Pod, and which Deployment looks after it.', picture: intruder('alone'), caption: 'Without its label, the Pod no longer belongs to the Deployment, which starts a healthy one in its place.' },
+      },
+      {
+        id: 'evidence', name: 'Traces', title: 'Save the traces', steps: solve(1), look: 'a line with /tmp/kworker',
+        picture: intruder('alone'), caption: 'If the node restarts now, everything that is only in memory is lost.',
+        answer: {
+          hint: 'Try it yourself first. Write the output of kubectl exec into files on your computer.',
+          picture: picture([pod('bad', 'The infected Pod', 'In quarantine', 'warning'), storage('evidence', 'Folder evidence', 'On your computer', 'ready')], works('bad', 'evidence', 'copy')),
+          caption: 'The description of the Pod, its processes and the folder /tmp are now safe outside of the cluster.',
+        },
+      },
+      { id: 'verify', name: 'Verify', title: 'Count again', steps: finish, look: 'seven Pods and three files', picture: intruder('alone'), caption: 'The guests noticed nothing, and you still have everything you need to find out how they got in.', note: 'In a real case, now replace the image and every password that this Pod could read.' },
     ],
   },
   'm20-stateless': {

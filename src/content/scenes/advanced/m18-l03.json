@@ -1,196 +1,125 @@
 [
   {
-    "title": "API state and data-plane bytes need separate backups",
+    "id": "m18-l03-backup-boundaries",
+    "title": "A photo of the order book",
     "kind": "storage",
-    "description": "Trust, signing and encryption material plus compatible infrastructure and application backups complete the plan.",
-    "assumption": "The exact asset list depends on cluster encryption, providers and application dependencies.",
+    "description": "See what an etcd snapshot contains, and what it does not.",
+    "assumption": "One snapshot from last night.",
     "frames": [
       {
-        "title": "Capture API data",
-        "narration": "An etcd snapshot contains stored API objects and may contain sensitive Secret data.",
+        "title": "Take the photo",
+        "narration": "Everything that is in etcd is on it: Deployments, Services, and also all Secrets.",
         "nodes": [
           {
-            "id": "api",
-            "label": "Kubernetes API objects",
-            "type": "object",
-            "detail": "Specs, identities and Secrets",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "snapshot",
-            "label": "etcd snapshot",
+            "id": "e",
+            "label": "etcd",
             "type": "storage",
-            "detail": "API database backup",
-            "x": 290,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "All objects"
           },
           {
-            "id": "pv",
-            "label": "PersistentVolume bytes",
+            "id": "s",
+            "label": "Snapshot",
             "type": "storage",
-            "detail": "Application records",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "The photo"
           },
           {
-            "id": "keys",
-            "label": "PKI + encryption keys",
+            "id": "o",
+            "label": "Objects",
             "type": "object",
-            "detail": "Separate protected assets",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "plan",
-            "label": "Recovery plan",
-            "type": "actor",
-            "detail": "Assemble compatible assets",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Deployments, Secrets, claims"
           }
         ],
         "edges": [
           {
-            "to": "snapshot",
-            "label": "captured API state",
-            "state": "active",
-            "from": "api"
+            "from": "e",
+            "to": "s",
+            "label": "copy",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "e",
+            "label": "",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Identify missing bytes",
-        "narration": "A PVC object is not its volume contents; application files and external stores need their own backup path.",
+        "title": "This is not on it",
+        "narration": "The data in volumes, your images, and the files on the machines.",
         "nodes": [
           {
-            "id": "api",
-            "label": "Kubernetes API objects",
-            "type": "object",
-            "detail": "Specs, identities and Secrets",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "snapshot",
-            "label": "etcd snapshot",
+            "id": "s",
+            "label": "Snapshot",
             "type": "storage",
-            "detail": "API database backup",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "The photo"
           },
           {
-            "id": "pv",
-            "label": "PersistentVolume bytes",
+            "id": "v",
+            "label": "Volume",
             "type": "storage",
-            "detail": "Application records",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "warning",
+            "detail": "The orders of the customers"
           },
           {
-            "id": "keys",
-            "label": "PKI + encryption keys",
-            "type": "object",
-            "detail": "Separate protected assets",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "plan",
-            "label": "Recovery plan",
-            "type": "actor",
-            "detail": "Assemble compatible assets",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "i",
+            "label": "Registry",
+            "type": "service",
+            "state": "warning",
+            "detail": "Your images"
           }
         ],
         "edges": [
           {
-            "to": "plan",
-            "label": "application backup",
-            "state": "active",
-            "from": "pv"
+            "from": "v",
+            "to": "s",
+            "label": "not on it",
+            "state": "blocked"
+          },
+          {
+            "from": "i",
+            "to": "s",
+            "label": "not on it",
+            "state": "blocked"
           }
         ]
       },
       {
-        "title": "Assemble recovery assets",
-        "narration": "Trust, signing and encryption material plus compatible infrastructure and application backups complete the plan.",
+        "title": "So you need more than one",
+        "narration": "The database gets its own backup. Keep all of it in another place.",
         "nodes": [
           {
-            "id": "api",
-            "label": "Kubernetes API objects",
-            "type": "object",
-            "detail": "Specs, identities and Secrets",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "snapshot",
-            "label": "etcd snapshot",
+            "id": "s",
+            "label": "Snapshot",
             "type": "storage",
-            "detail": "API database backup",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "The photo"
           },
           {
-            "id": "pv",
-            "label": "PersistentVolume bytes",
+            "id": "v",
+            "label": "Volume",
             "type": "storage",
-            "detail": "Application records",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "The orders of the customers"
           },
           {
-            "id": "keys",
-            "label": "PKI + encryption keys",
-            "type": "object",
-            "detail": "Separate protected assets",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "plan",
-            "label": "Recovery plan",
-            "type": "actor",
-            "detail": "Assemble compatible assets",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "id": "b",
+            "label": "Volume backup",
+            "type": "storage",
+            "state": "active",
+            "detail": "Made by the database"
           }
         ],
         "edges": [
           {
-            "to": "plan",
-            "label": "one required asset",
-            "state": "active",
-            "from": "snapshot"
-          },
-          {
-            "to": "plan",
-            "label": "application backup",
-            "state": "active",
-            "from": "pv"
-          },
-          {
-            "to": "plan",
-            "label": "trust and decryption",
-            "state": "active",
-            "from": "keys"
+            "from": "v",
+            "to": "b",
+            "label": "own backup",
+            "state": "active"
           }
         ]
       }
@@ -198,377 +127,268 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Snapshot-only recovery",
-        "description": "Recovering API objects can leave the application without its data or keys.",
+        "label": "Encrypted Secrets",
+        "description": "The recipes are in secret writing.",
         "frames": [
           {
-            "title": "API restore succeeds",
-            "narration": "The Deployment, PVC and Secret objects can be listed in the target.",
+            "title": "They are on the photo",
+            "narration": "But they are encrypted, just as in etcd.",
             "nodes": [
               {
-                "id": "api",
-                "label": "Kubernetes API objects",
-                "type": "object",
-                "detail": "Restored objects appear in the target API",
-                "x": 35,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "snapshot",
-                "label": "etcd snapshot",
+                "id": "e",
+                "label": "etcd",
                 "type": "storage",
-                "detail": "API database backup",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "All objects"
               },
               {
-                "id": "pv",
-                "label": "PersistentVolume bytes",
+                "id": "s",
+                "label": "Snapshot",
                 "type": "storage",
-                "detail": "Application records",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "The photo"
               },
               {
-                "id": "keys",
-                "label": "PKI + encryption keys",
+                "id": "k",
+                "label": "Key",
                 "type": "object",
-                "detail": "Separate protected assets",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "plan",
-                "label": "Recovery plan",
-                "type": "actor",
-                "detail": "Assemble compatible assets",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "state": "ready",
+                "detail": "For encrypted Secrets"
               }
             ],
             "edges": [
               {
-                "to": "plan",
-                "label": "one required asset",
+                "from": "e",
+                "to": "s",
+                "label": "copy",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The key is not",
+            "narration": "It was a file on the control plane machine, and that machine is broken.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Snapshot",
+                "type": "storage",
+                "state": "warning",
+                "detail": "The photo"
+              },
+              {
+                "id": "k",
+                "label": "Key",
+                "type": "object",
+                "state": "failed",
+                "detail": "For encrypted Secrets"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "s",
+                "label": "lost",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Nobody can read them",
+            "narration": "Keep the key in a safe place too, but not next to the snapshot.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Snapshot",
+                "type": "storage",
+                "state": "failed",
+                "detail": "The photo"
+              },
+              {
+                "id": "k",
+                "label": "Key",
+                "type": "object",
                 "state": "active",
-                "from": "snapshot"
-              }
-            ]
-          },
-          {
-            "title": "Data path is absent",
-            "narration": "The target has no recovered database volume or external-store backup.",
-            "nodes": [
-              {
-                "id": "api",
-                "label": "Kubernetes API objects",
-                "type": "object",
-                "detail": "Specs, identities and Secrets",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "snapshot",
-                "label": "etcd snapshot",
-                "type": "storage",
-                "detail": "API database backup",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pv",
-                "label": "PersistentVolume bytes",
-                "type": "storage",
-                "detail": "Application data backup missing",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "keys",
-                "label": "PKI + encryption keys",
-                "type": "object",
-                "detail": "Separate protected assets",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "plan",
-                "label": "Recovery plan",
-                "type": "actor",
-                "detail": "Assemble compatible assets",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "detail": "For encrypted Secrets"
               }
             ],
             "edges": [
               {
-                "to": "plan",
-                "label": "missing application backup",
-                "state": "blocked",
-                "from": "pv"
-              }
-            ]
-          },
-          {
-            "title": "Service recovery is unproven",
-            "narration": "API availability alone does not establish application data correctness or decryptability.",
-            "nodes": [
-              {
-                "id": "api",
-                "label": "Kubernetes API objects",
-                "type": "object",
-                "detail": "Specs, identities and Secrets",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "snapshot",
-                "label": "etcd snapshot",
-                "type": "storage",
-                "detail": "API database backup",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pv",
-                "label": "PersistentVolume bytes",
-                "type": "storage",
-                "detail": "Application data backup missing",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "keys",
-                "label": "PKI + encryption keys",
-                "type": "object",
-                "detail": "Separate protected assets",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "plan",
-                "label": "Recovery plan",
-                "type": "actor",
-                "detail": "Assemble compatible assets",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
-              }
-            ],
-            "edges": [
-              {
-                "to": "plan",
-                "label": "application backup",
-                "state": "blocked",
-                "from": "pv"
+                "from": "k",
+                "to": "s",
+                "label": "only together",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m18-l03-backup-boundaries"
+    ]
   },
   {
-    "title": "Restore isolated membership and invalidate stale watch history",
+    "id": "m18-l03-offline-restore",
+    "title": "Make a new book from the photo",
     "kind": "lifecycle",
-    "description": "The API returns backed-up objects; stale controller watches must rebuild rather than assume old history remains valid.",
-    "assumption": "The local script performs a single-member API-data rehearsal, not production membership recovery or worker migration.",
+    "description": "See how a snapshot becomes a running cluster again.",
+    "assumption": "One control plane machine with one etcd member.",
     "frames": [
       {
-        "title": "Isolate and stop target writers",
-        "narration": "The rehearsal uses a separate cluster and stops its API server and etcd before replacing target state.",
+        "title": "Stop the writers",
+        "narration": "Move the files of the static Pods away. Then the API server and etcd stop.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Verified snapshot",
-            "type": "storage",
-            "detail": "Older committed API state",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "stop",
-            "label": "Stopped target etcd",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "No live writer",
-            "x": 290,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "Stopped"
           },
           {
-            "id": "restore",
-            "label": "New data directory",
-            "type": "storage",
-            "detail": "New member identity + revision plan",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Recovered API",
+            "id": "e",
+            "label": "etcd",
             "type": "control",
-            "detail": "Restart against restored etcd",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Stopped"
           },
           {
-            "id": "watch",
-            "label": "Controller caches",
-            "type": "object",
-            "detail": "Relist after invalidated history",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "s",
+            "label": "Snapshot",
+            "type": "storage",
+            "state": "ready",
+            "detail": "From last night"
+          },
+          {
+            "id": "o",
+            "label": "Old folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Kept, just in case"
           }
         ],
         "edges": [
           {
-            "to": "restore",
-            "label": "exclude active writes",
-            "state": "active",
-            "from": "stop"
+            "from": "a",
+            "to": "e",
+            "label": "nobody writes any more",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Restore with explicit identity",
-        "narration": "Compatible tools restore into a new directory with the planned membership, revision bump and compaction marking.",
+        "title": "Make a new folder",
+        "narration": "etcdutl builds a fresh data folder from the snapshot. The old folder is not touched.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Verified snapshot",
+            "id": "s",
+            "label": "Snapshot",
             "type": "storage",
-            "detail": "Older committed API state",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "From last night"
           },
           {
-            "id": "stop",
-            "label": "Stopped target etcd",
-            "type": "control",
-            "detail": "No live writer",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "restore",
-            "label": "New data directory",
+            "id": "n",
+            "label": "New folder",
             "type": "storage",
-            "detail": "New member identity + revision plan",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "Made from the snapshot"
           },
           {
-            "id": "api",
-            "label": "Recovered API",
+            "id": "o",
+            "label": "Old folder",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Kept, just in case"
+          },
+          {
+            "id": "e",
+            "label": "etcd",
             "type": "control",
-            "detail": "Restart against restored etcd",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "watch",
-            "label": "Controller caches",
-            "type": "object",
-            "detail": "Relist after invalidated history",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "idle",
+            "detail": "Stopped"
           }
         ],
         "edges": [
           {
-            "to": "restore",
-            "label": "offline restore",
-            "state": "active",
-            "from": "backup"
+            "from": "s",
+            "to": "n",
+            "label": "restore",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Verify and rebuild clients",
-        "narration": "The API returns backed-up objects; stale controller watches must rebuild rather than assume old history remains valid.",
+        "title": "Give it to etcd",
+        "narration": "Swap the folders and move the files back. etcd starts with the new one.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Verified snapshot",
+            "id": "n",
+            "label": "New folder",
             "type": "storage",
-            "detail": "Older committed API state",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Made from the snapshot"
           },
           {
-            "id": "stop",
-            "label": "Stopped target etcd",
+            "id": "e",
+            "label": "etcd",
             "type": "control",
-            "detail": "No live writer",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Running"
           },
           {
-            "id": "restore",
-            "label": "New data directory",
-            "type": "storage",
-            "detail": "New member identity + revision plan",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Recovered API",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Restart against restored etcd",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "watch",
-            "label": "Controller caches",
-            "type": "object",
-            "detail": "Relist after invalidated history",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "Running"
           }
         ],
         "edges": [
           {
-            "to": "api",
-            "label": "start target components",
-            "state": "active",
-            "from": "restore"
+            "from": "n",
+            "to": "e",
+            "label": "read",
+            "state": "active"
           },
           {
-            "to": "watch",
-            "label": "rebuild observations",
+            "from": "e",
+            "to": "a",
+            "label": "ready",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everyone reads again",
+        "narration": "For the cluster it is yesterday. The controllers compare everything again.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "control",
+            "state": "ready",
+            "detail": "Running"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Running"
+          },
+          {
+            "id": "c",
+            "label": "Controllers",
+            "type": "control",
             "state": "active",
-            "from": "api"
+            "detail": "Read everything again"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "c",
+            "label": "a fresh list",
+            "state": "active"
           }
         ]
       }
@@ -576,182 +396,116 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Live writer or wrong target",
-        "description": "Restoring into an active source directory risks corruption and disruption.",
+        "label": "Restored into the old folder",
+        "description": "Somebody wanted to save time.",
         "frames": [
           {
-            "title": "Source and target confused",
-            "narration": "A command points at the original control-plane data directory instead of the isolated target.",
+            "title": "The old data is gone",
+            "narration": "It has been overwritten.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Verified snapshot",
+                "id": "s",
+                "label": "Snapshot",
                 "type": "storage",
-                "detail": "Older committed API state",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "From last night"
               },
               {
-                "id": "stop",
-                "label": "Stopped target etcd",
-                "type": "control",
-                "detail": "No live writer",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "restore",
-                "label": "New data directory",
+                "id": "o",
+                "label": "Old folder",
                 "type": "storage",
-                "detail": "Command points at the original directory",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
+                "state": "failed",
+                "detail": "Kept, just in case"
               },
               {
-                "id": "api",
-                "label": "Recovered API",
+                "id": "e",
+                "label": "etcd",
                 "type": "control",
-                "detail": "Restart against restored etcd",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "watch",
-                "label": "Controller caches",
-                "type": "object",
-                "detail": "Relist after invalidated history",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "idle",
+                "detail": "Stopped"
               }
             ],
             "edges": [
               {
-                "to": "restore",
-                "label": "offline restore",
-                "state": "blocked",
-                "from": "backup"
+                "from": "s",
+                "to": "o",
+                "label": "written over it",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Concurrent writes persist",
-            "narration": "A running etcd process invalidates the offline replacement assumptions.",
+            "title": "The snapshot was damaged",
+            "narration": "Nobody had checked it before.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Verified snapshot",
+                "id": "s",
+                "label": "Snapshot",
                 "type": "storage",
-                "detail": "Older committed API state",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "failed",
+                "detail": "From last night"
               },
               {
-                "id": "stop",
-                "label": "Target etcd still running",
-                "type": "control",
-                "detail": "Offline prerequisite fails",
-                "x": 290,
-                "y": 45,
-                "state": "failed"
-              },
-              {
-                "id": "restore",
-                "label": "New data directory",
+                "id": "o",
+                "label": "Old folder",
                 "type": "storage",
-                "detail": "New member identity + revision plan",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
+                "state": "failed",
+                "detail": "Kept, just in case"
               },
               {
-                "id": "api",
-                "label": "Recovered API",
+                "id": "e",
+                "label": "etcd",
                 "type": "control",
-                "detail": "Restart against restored etcd",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "watch",
-                "label": "Controller caches",
-                "type": "object",
-                "detail": "Relist after invalidated history",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Stopped"
               }
             ],
             "edges": [
               {
-                "to": "restore",
-                "label": "exclude active writes",
-                "state": "blocked",
-                "from": "stop"
+                "from": "o",
+                "to": "e",
+                "label": "cannot read it",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Stop before mutation",
-            "narration": "Use the guarded rehearsal and explicit identities; do not improvise a live directory replacement.",
+            "title": "Nothing is left",
+            "narration": "Always restore into a new folder, and keep the old one until everything works.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Verified snapshot",
+                "id": "s",
+                "label": "Snapshot",
                 "type": "storage",
-                "detail": "Older committed API state",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "From last night"
               },
               {
-                "id": "stop",
-                "label": "Stopped target etcd",
-                "type": "control",
-                "detail": "No live writer",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "restore",
-                "label": "New data directory",
+                "id": "n",
+                "label": "New folder",
                 "type": "storage",
-                "detail": "Stop and confirm the target before restore",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
+                "state": "ready",
+                "detail": "Made from the snapshot"
               },
               {
-                "id": "api",
-                "label": "Recovered API",
-                "type": "control",
-                "detail": "Restart against restored etcd",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "watch",
-                "label": "Controller caches",
-                "type": "object",
-                "detail": "Relist after invalidated history",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "id": "o",
+                "label": "Old folder",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Kept, just in case"
               }
             ],
-            "edges": []
+            "edges": [
+              {
+                "from": "s",
+                "to": "n",
+                "label": "restore",
+                "state": "active"
+              }
+            ]
           }
         ]
       }
-    ],
-    "id": "m18-l03-offline-restore"
+    ]
   }
 ]

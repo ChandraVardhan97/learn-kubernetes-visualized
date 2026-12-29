@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Distinguish a backend port mismatch from a selector or readiness problem.
+Find out why a Service gives no answer, although its Pods are healthy.
 
 ## Requirements & expected results
 
@@ -12,7 +12,7 @@ Distinguish a backend port mismatch from a selector or readiness problem.
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in p01. Preserve the nginx listener, ready Pods, and Service port 80.
+- Work in p01. Leave the Pods and the port 80 of the Service as they are.
 
 **Initial state**
 
@@ -20,8 +20,8 @@ The Service has a ready Pod behind it, and requests to the Service still fail.
 
 **Expected results**
 
-- Traffic to the same Service port works after the targetPort is corrected.
-- The original selector and Pod remain unchanged.
+- The Service answers at the same port as before.
+- The Pods and the selector are unchanged.
 
 ## Setup
 
@@ -31,7 +31,7 @@ The Service has a ready Pod behind it, and requests to the Service still fail.
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the workload, Service and probe client.
+2. Start the app, its Service and a client.
 
    ```bash
    (
@@ -44,7 +44,7 @@ The Service has a ready Pod behind it, and requests to the Service still fail.
 
 ## Diagnose
 
-1. Check the resolved EndpointSlice port and confirm the actual listener works inside the web Pod. Compare with a failed Service request.
+1. Look at the port in the EndpointSlice. Then ask the app from inside its own Pod, and through the Service.
 
    ```bash
    (
@@ -69,7 +69,7 @@ The Service has a ready Pod behind it, and requests to the Service still fail.
 <details>
 <summary>Reveal solution</summary>
 
-1. Keep the client-facing port and set the backend target port to the actual listener.
+1. Guests still knock at port 80. Only the port behind it was wrong, so correct the targetPort.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab patch service p01 --type merge -p '{"spec":{"ports":[{"port":80,"targetPort":80}]}}'
@@ -79,7 +79,7 @@ The Service has a ready Pod behind it, and requests to the Service still fail.
 
 ## Verify
 
-1. Check the original selector and correct port, then require an HTTP response.
+1. Check the Service, then send a request.
 
    ```bash
    (

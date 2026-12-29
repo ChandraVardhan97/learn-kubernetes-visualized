@@ -1,223 +1,151 @@
 [
   {
-    "title": "GitOps owns intention; operator owns implementation",
+    "id": "m20-l03-platform-ownership",
+    "title": "The guest orders, the kitchen cooks",
     "kind": "ownership",
-    "description": "Status describes processed generation and observed ready count; GitOps acceptance is not synchronous application readiness.",
-    "assumption": "The local GitOps role is modeled by kubectl SSA; a real Argo CD installation is optional.",
+    "description": "See who owns what on a small platform.",
+    "assumption": "The names are from the lab.",
     "frames": [
       {
-        "title": "Declare the parent",
-        "narration": "kv-gitops applies the WebApp spec, establishing the intended page message and replica count.",
+        "title": "The guest orders",
+        "narration": "Git owns the order: how many copies, and which message.",
         "nodes": [
           {
-            "id": "git",
+            "id": "g",
             "label": "kv-gitops",
             "type": "actor",
-            "detail": "Owns WebApp spec",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "The file in Git"
           },
           {
-            "id": "cr",
-            "label": "WebApp m20-platform",
+            "id": "w",
+            "label": "WebApp",
             "type": "object",
-            "detail": "replicas + message",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "op",
-            "label": "kv-webapp-operator",
-            "type": "control",
-            "detail": "Owns child fields",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "children",
-            "label": "Deployment + ConfigMap",
-            "type": "object",
-            "detail": "Owner reference to WebApp UID",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "status",
-            "label": "WebApp status",
-            "type": "object",
-            "detail": "Operator observations",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Conflicting parent declaration",
-            "x": 545,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Five lines"
           }
         ],
         "edges": [
           {
-            "to": "cr",
-            "label": "SSA parent fields",
-            "state": "active",
-            "from": "git"
+            "from": "g",
+            "to": "w",
+            "label": "spec",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Derive the children",
-        "narration": "The operator applies stable child names with its own field manager and the parent UID owner reference.",
+        "title": "The kitchen cooks",
+        "narration": "The operator owns the Deployment, the ConfigMap and the status.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops",
-            "type": "actor",
-            "detail": "Owns WebApp spec",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cr",
-            "label": "WebApp m20-platform",
+            "id": "w",
+            "label": "WebApp",
             "type": "object",
-            "detail": "replicas + message",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Five lines"
           },
           {
-            "id": "op",
-            "label": "kv-webapp-operator",
+            "id": "o",
+            "label": "Operator",
             "type": "control",
-            "detail": "Owns child fields",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "children",
-            "label": "Deployment + ConfigMap",
+            "id": "d",
+            "label": "Deployment",
             "type": "object",
-            "detail": "Owner reference to WebApp UID",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "status",
-            "label": "WebApp status",
+            "id": "c",
+            "label": "ConfigMap",
             "type": "object",
-            "detail": "Operator observations",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Conflicting parent declaration",
-            "x": 545,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "op",
-            "label": "read desired intention",
-            "state": "active",
-            "from": "cr"
+            "from": "o",
+            "to": "w",
+            "label": "read",
+            "state": "active"
           },
           {
-            "to": "children",
-            "label": "SSA generated fields",
-            "state": "active",
-            "from": "op"
+            "from": "o",
+            "to": "d",
+            "label": "create",
+            "state": "active"
           },
           {
-            "to": "children",
-            "label": "lifecycle owner UID",
-            "state": "active",
-            "from": "cr"
+            "from": "o",
+            "to": "c",
+            "label": "create",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Report a separate observation",
-        "narration": "Status describes processed generation and observed ready count; GitOps acceptance is not synchronous application readiness.",
+        "title": "Kubernetes does the rest",
+        "narration": "It starts the Pod. The operator tells the guest how far it is.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops",
-            "type": "actor",
-            "detail": "Owns WebApp spec",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cr",
-            "label": "WebApp m20-platform",
-            "type": "object",
-            "detail": "replicas + message",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "op",
-            "label": "kv-webapp-operator",
+            "id": "o",
+            "label": "Operator",
             "type": "control",
-            "detail": "Owns child fields",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "children",
-            "label": "Deployment + ConfigMap",
+            "id": "d",
+            "label": "Deployment",
             "type": "object",
-            "detail": "Owner reference to WebApp UID",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "status",
-            "label": "WebApp status",
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Status",
             "type": "object",
-            "detail": "Operator observations",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "1 of 1 ready"
           },
           {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Conflicting parent declaration",
-            "x": 545,
-            "y": 230,
-            "state": "idle"
+            "id": "w",
+            "label": "WebApp",
+            "type": "object",
+            "state": "ready",
+            "detail": "Five lines"
           }
         ],
         "edges": [
           {
-            "to": "status",
-            "label": "patch observed state",
-            "state": "active",
-            "from": "op"
+            "from": "d",
+            "to": "p",
+            "label": "start",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "s",
+            "label": "write it down",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "w",
+            "label": "",
+            "state": "active"
           }
         ]
       }
@@ -225,416 +153,266 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Human conflicts on parent spec",
-        "description": "A different SSA manager attempts a different message value.",
+        "label": "Somebody stirs the pan",
+        "description": "A person changes the message by hand.",
         "frames": [
           {
-            "title": "New declaration arrives",
-            "narration": "kv-human applies platform-conflict.yaml against the same WebApp identity.",
+            "title": "Another manager",
+            "narration": "kv-human sends another value for a field that belongs to Git.",
             "nodes": [
               {
-                "id": "git",
-                "label": "kv-gitops",
-                "type": "actor",
-                "detail": "Owns WebApp spec",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cr",
-                "label": "WebApp m20-platform",
-                "type": "object",
-                "detail": "replicas + message",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "op",
-                "label": "kv-webapp-operator",
-                "type": "control",
-                "detail": "Owns child fields",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "children",
-                "label": "Deployment + ConfigMap",
-                "type": "object",
-                "detail": "Owner reference to WebApp UID",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "status",
-                "label": "WebApp status",
-                "type": "object",
-                "detail": "Operator observations",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "human",
+                "id": "h",
                 "label": "kv-human",
                 "type": "actor",
-                "detail": "Conflicting parent declaration",
-                "x": 545,
-                "y": 230,
-                "state": "active"
-              }
-            ],
-            "edges": [
-              {
-                "to": "cr",
-                "label": "different message",
                 "state": "active",
-                "from": "human"
-              }
-            ]
-          },
-          {
-            "title": "Owned field differs",
-            "narration": "The requested spec.message conflicts with kv-gitops ownership.",
-            "nodes": [
+                "detail": "Wants another message"
+              },
               {
-                "id": "git",
+                "id": "w",
+                "label": "WebApp",
+                "type": "object",
+                "state": "active",
+                "detail": "Five lines"
+              },
+              {
+                "id": "g",
                 "label": "kv-gitops",
                 "type": "actor",
-                "detail": "Owns WebApp spec",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cr",
-                "label": "WebApp m20-platform",
-                "type": "object",
-                "detail": "Original WebApp fields retained",
-                "x": 290,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "op",
-                "label": "kv-webapp-operator",
-                "type": "control",
-                "detail": "Owns child fields",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "children",
-                "label": "Deployment + ConfigMap",
-                "type": "object",
-                "detail": "Owner reference to WebApp UID",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "status",
-                "label": "WebApp status",
-                "type": "object",
-                "detail": "Operator observations",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "human",
-                "label": "kv-human",
-                "type": "actor",
-                "detail": "Conflicting parent declaration",
-                "x": 545,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "The file in Git"
               }
             ],
             "edges": [
               {
-                "to": "cr",
-                "label": "conflict: spec.message belongs to kv-gitops",
-                "state": "blocked",
-                "from": "human"
+                "from": "h",
+                "to": "w",
+                "label": "another message",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Conflict preserves the contract",
-            "narration": "The script expects rejection; forcing would intentionally change the ownership decision being tested.",
+            "title": "Conflict",
+            "narration": "The API server says whose field it is. The message stays as it was.",
             "nodes": [
               {
-                "id": "git",
-                "label": "kv-gitops",
-                "type": "actor",
-                "detail": "Owns WebApp spec",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cr",
-                "label": "WebApp m20-platform",
-                "type": "object",
-                "detail": "Original WebApp fields retained",
-                "x": 290,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "op",
-                "label": "kv-webapp-operator",
-                "type": "control",
-                "detail": "Owns child fields",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "children",
-                "label": "Deployment + ConfigMap",
-                "type": "object",
-                "detail": "Owner reference to WebApp UID",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "status",
-                "label": "WebApp status",
-                "type": "object",
-                "detail": "Operator observations",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "human",
+                "id": "h",
                 "label": "kv-human",
                 "type": "actor",
-                "detail": "Conflicting parent declaration",
-                "x": 545,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Wants another message"
+              },
+              {
+                "id": "w",
+                "label": "WebApp",
+                "type": "object",
+                "state": "ready",
+                "detail": "Five lines"
+              },
+              {
+                "id": "g",
+                "label": "kv-gitops",
+                "type": "actor",
+                "state": "ready",
+                "detail": "The file in Git"
               }
             ],
             "edges": [
               {
-                "to": "cr",
-                "label": "conflict: spec.message belongs to kv-gitops",
-                "state": "blocked",
-                "from": "human"
+                "from": "w",
+                "to": "h",
+                "label": "belongs to kv-gitops",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The right way",
+            "narration": "Change the order in Git, and the kitchen does the rest.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "kv-gitops",
+                "type": "actor",
+                "state": "active",
+                "detail": "The file in Git"
+              },
+              {
+                "id": "w",
+                "label": "WebApp",
+                "type": "object",
+                "state": "ready",
+                "detail": "Five lines"
+              },
+              {
+                "id": "o",
+                "label": "Operator",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "w",
+                "label": "new message",
+                "state": "active"
+              },
+              {
+                "from": "o",
+                "to": "w",
+                "label": "read",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l03-platform-ownership"
+    ]
   },
   {
-    "title": "Repeat, repair, then collect owned children",
+    "id": "m20-l03-platform-recovery",
+    "title": "Predict, then look",
     "kind": "lifecycle",
-    "description": "Removing the WebApp lets garbage collection remove its owned children; the operator does not recreate the absent parent.",
-    "assumption": "The teaching controller manages only Kubernetes resources and supplies no external cleanup finalizer or production HA machinery.",
+    "description": "Three things happen. What do you expect?",
+    "assumption": "The operator goes round when you start it.",
     "frames": [
       {
-        "title": "Repeat without replacement",
-        "narration": "Multiple passes preserve Deployment UID when the desired child identity remains valid.",
+        "title": "Nothing has changed",
+        "narration": "The operator goes round three times and does nothing. The UIDs stay the same.",
         "nodes": [
           {
-            "id": "cr",
-            "label": "WebApp parent",
+            "id": "w",
+            "label": "WebApp",
             "type": "object",
-            "detail": "Current UID and intent",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "op",
-            "label": "Reconcile passes",
+            "id": "o",
+            "label": "Operator",
             "type": "control",
-            "detail": "Stable naming + ownership checks",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "dep",
+            "id": "d",
             "label": "Deployment",
             "type": "object",
-            "detail": "UID stable on repeat",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "UID 31"
           },
           {
-            "id": "cm",
+            "id": "c",
             "label": "ConfigMap",
             "type": "object",
-            "detail": "Recreated after deletion",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "gc",
-            "label": "Garbage collector",
-            "type": "control",
-            "detail": "Deletes dependents after parent",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "UID 32"
           }
         ],
         "edges": [
           {
-            "to": "op",
-            "label": "desired state",
-            "state": "active",
-            "from": "cr"
+            "from": "o",
+            "to": "d",
+            "label": "all fine",
+            "state": "active"
           },
           {
-            "to": "dep",
-            "label": "repeat apply",
-            "state": "active",
-            "from": "op"
+            "from": "o",
+            "to": "c",
+            "label": "all fine",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Repair deleted configuration",
-        "narration": "Deleting the ConfigMap creates drift; another pass recreates current desired page content with a new child UID.",
+        "title": "The ConfigMap is gone",
+        "narration": "In the next round, the operator builds a new one. It has a new UID.",
         "nodes": [
           {
-            "id": "cr",
-            "label": "WebApp parent",
+            "id": "w",
+            "label": "WebApp",
             "type": "object",
-            "detail": "Current UID and intent",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "op",
-            "label": "Reconcile passes",
+            "id": "o",
+            "label": "Operator",
             "type": "control",
-            "detail": "Stable naming + ownership checks",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "dep",
-            "label": "Deployment",
-            "type": "object",
-            "detail": "UID stable on repeat",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cm",
+            "id": "c",
             "label": "ConfigMap",
             "type": "object",
-            "detail": "Recreated after deletion",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "UID 47, new"
           },
           {
-            "id": "gc",
-            "label": "Garbage collector",
-            "type": "control",
-            "detail": "Deletes dependents after parent",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "d",
+            "label": "Deployment",
+            "type": "object",
+            "state": "ready",
+            "detail": "UID 31"
           }
         ],
         "edges": [
           {
-            "to": "cm",
-            "label": "repair missing child",
-            "state": "active",
-            "from": "op"
+            "from": "o",
+            "to": "c",
+            "label": "create",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Delete the parent intention",
-        "narration": "Removing the WebApp lets garbage collection remove its owned children; the operator does not recreate the absent parent.",
+        "title": "The WebApp is gone",
+        "narration": "The operator is not even running. Kubernetes removes the children, because their owner is gone.",
         "nodes": [
           {
-            "id": "cr",
-            "label": "WebApp parent",
+            "id": "w",
+            "label": "WebApp",
             "type": "object",
-            "detail": "Current UID and intent",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "idle",
+            "detail": "Deleted"
           },
           {
-            "id": "op",
-            "label": "Reconcile passes",
+            "id": "o",
+            "label": "Operator",
             "type": "control",
-            "detail": "Stable naming + ownership checks",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "idle",
+            "detail": "Not running"
           },
           {
-            "id": "dep",
-            "label": "Deployment",
-            "type": "object",
-            "detail": "UID stable on repeat",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cm",
-            "label": "ConfigMap",
-            "type": "object",
-            "detail": "Recreated after deletion",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "gc",
+            "id": "g",
             "label": "Garbage collector",
             "type": "control",
-            "detail": "Deletes dependents after parent",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Deployment",
+            "type": "object",
+            "state": "idle",
+            "detail": "UID 31"
           }
         ],
         "edges": [
           {
-            "to": "gc",
-            "label": "owner deletion",
-            "state": "active",
-            "from": "cr"
+            "from": "g",
+            "to": "d",
+            "label": "clear up",
+            "state": "active"
           },
           {
-            "to": "dep",
-            "label": "collect",
-            "state": "active",
-            "from": "gc"
-          },
-          {
-            "to": "cm",
-            "label": "collect",
-            "state": "active",
-            "from": "gc"
+            "from": "o",
+            "to": "d",
+            "label": "",
+            "state": "blocked"
           }
         ]
       }
@@ -642,219 +420,122 @@
     "variants": [
       {
         "id": "failure",
-        "label": "GitOps also owns child fields",
-        "description": "Overlapping declarations undermine the parent-to-implementation boundary.",
+        "label": "Something outside the cluster",
+        "description": "The app also had a bucket in the cloud.",
         "frames": [
           {
-            "title": "Two sources declare the child",
-            "narration": "GitOps applies generated Deployment fields independently from the operator.",
+            "title": "The WebApp is deleted",
+            "narration": "Kubernetes tidies up in the cluster.",
             "nodes": [
               {
-                "id": "cr",
-                "label": "WebApp parent",
+                "id": "w",
+                "label": "WebApp",
                 "type": "object",
-                "detail": "Current UID and intent",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "idle",
+                "detail": "Deleted"
               },
               {
-                "id": "op",
-                "label": "Reconcile passes",
-                "type": "control",
-                "detail": "Stable naming + ownership checks",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "dep",
-                "label": "Deployment",
-                "type": "object",
-                "detail": "UID stable on repeat",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cm",
-                "label": "ConfigMap",
-                "type": "object",
-                "detail": "Recreated after deletion",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
+                "id": "g",
                 "label": "Garbage collector",
                 "type": "control",
-                "detail": "Deletes dependents after parent",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "gitops",
-                "label": "GitOps controller",
-                "detail": "Also declares generated fields",
-                "type": "control",
-                "state": "active",
-                "x": 545,
-                "y": 230
+                "id": "d",
+                "label": "Deployment",
+                "type": "object",
+                "state": "idle",
+                "detail": "UID 31"
+              },
+              {
+                "id": "b",
+                "label": "Bucket",
+                "type": "storage",
+                "state": "ready",
+                "detail": "In the cloud"
               }
             ],
             "edges": [
               {
-                "to": "dep",
-                "label": "competing child declaration",
-                "state": "active",
-                "from": "gitops"
+                "from": "g",
+                "to": "d",
+                "label": "clear up",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Reconciliation conflicts or oscillates",
-            "narration": "The managers disagree or repeatedly take fields from each other.",
+            "title": "The bucket stays",
+            "narration": "Kubernetes knows nothing about it. It costs money every month.",
             "nodes": [
               {
-                "id": "cr",
-                "label": "WebApp parent",
-                "type": "object",
-                "detail": "Current UID and intent",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "op",
-                "label": "Reconcile passes",
-                "type": "control",
-                "detail": "Stable naming + ownership checks",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "dep",
-                "label": "Deployment",
-                "type": "object",
-                "detail": "UID stable on repeat",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "cm",
-                "label": "ConfigMap",
-                "type": "object",
-                "detail": "Recreated after deletion",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
+                "id": "g",
                 "label": "Garbage collector",
                 "type": "control",
-                "detail": "Deletes dependents after parent",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "gitops",
-                "label": "GitOps controller",
-                "detail": "Also declares generated fields",
-                "type": "control",
-                "state": "active",
-                "x": 545,
-                "y": 230
+                "id": "b",
+                "label": "Bucket",
+                "type": "storage",
+                "state": "warning",
+                "detail": "In the cloud"
               }
             ],
             "edges": [
               {
-                "to": "dep",
-                "label": "competing write or field conflict",
-                "state": "blocked",
-                "from": "op"
-              },
-              {
-                "to": "dep",
-                "label": "competing child declaration",
-                "state": "active",
-                "from": "gitops"
+                "from": "g",
+                "to": "b",
+                "label": "does not know it",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Restore the boundary",
-            "narration": "Remove redundant child declarations and keep the parent API as the shared intention contract.",
+            "title": "A finalizer helps",
+            "narration": "It holds the WebApp back until the operator has deleted the bucket.",
             "nodes": [
               {
-                "id": "cr",
-                "label": "WebApp parent",
+                "id": "w",
+                "label": "WebApp",
                 "type": "object",
-                "detail": "Current UID and intent",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "state": "warning",
+                "detail": ""
               },
               {
-                "id": "op",
-                "label": "Reconcile passes",
+                "id": "o",
+                "label": "Operator",
                 "type": "control",
-                "detail": "Stable naming + ownership checks",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "dep",
-                "label": "Deployment",
-                "type": "object",
-                "detail": "Operator owns generated fields",
-                "x": 545,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "cm",
-                "label": "ConfigMap",
-                "type": "object",
-                "detail": "Recreated after deletion",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
-                "label": "Garbage collector",
-                "type": "control",
-                "detail": "Deletes dependents after parent",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "id": "b",
+                "label": "Bucket",
+                "type": "storage",
+                "state": "idle",
+                "detail": "In the cloud"
               }
             ],
             "edges": [
               {
-                "to": "op",
-                "label": "desired state",
-                "state": "active",
-                "from": "cr"
+                "from": "w",
+                "to": "o",
+                "label": "please clean up",
+                "state": "active"
               },
               {
-                "to": "dep",
-                "label": "apply derived fields",
-                "state": "active",
-                "from": "op"
+                "from": "o",
+                "to": "b",
+                "label": "delete",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l03-platform-recovery"
+    ]
   }
 ]

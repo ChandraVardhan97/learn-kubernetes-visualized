@@ -1,10 +1,10 @@
-# Resolve a field conflict and release a finalizer
+# Two people, one field, and an object that will not go
 
 Guided exercise
 
 ## Objective
 
-Observe two independent API mechanisms: field ownership during a write and a finalizer blocking deletion.
+See how the API server protects a field from a second writer, and how a finalizer holds back a deletion.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Observe two independent API mechanisms: field ownership during a write and a fin
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Only remove the teaching finalizer on this ConfigMap. It has no external state to clean up.
+- Only remove the finalizer of this ConfigMap by hand. Nothing outside the cluster belongs to it, so here it is safe.
 
 **Initial state**
 
-Field manager kv-gitops owns declared data on ConfigMap m14. A different manifest proposes a conflicting value.
+The field manager kv-gitops has written the data of ConfigMap m14. A second file wants another value for the same field.
 
 **Expected results**
 
-- An apply by kv-human fails with a field conflict.
-- After adding the teaching finalizer, deletion sets a timestamp. Removing the finalizer completes deletion.
+- The apply of kv-human is refused with a conflict.
+- With the finalizer, the object only gets a date when you delete it. Without the finalizer, it disappears.
 
 ## Setup
 
@@ -31,7 +31,7 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
    bash -c 'source ./_common.sh'
    ```
 
-2. Establish the original field ownership.
+2. Let kv-gitops write the ConfigMap first.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops -f resources.yaml
@@ -39,7 +39,7 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
 
 ## Diagnose
 
-1. Inspect field ownership and require a genuine conflict from the second manager.
+1. Look at who owns the field. Then let kv-human try to change it. This should be refused.
 
    ```bash
    (
@@ -57,9 +57,9 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
 <details>
 <summary>Reveal solution</summary>
 
-1. Resolve intent with the current owner. Keep the original writer and value for this exercise. The finalizer below demonstrates a separate deletion mechanism. Start with the clean teaching ConfigMap, before any finalizers have been added.
+1. The conflict asks who should decide. Here kv-gitops keeps its value, so there is nothing to change. Now comes the second part, about deleting.
 
-2. Request deletion with a finalizer present and inspect the timestamp. Remove the lab marker after confirming that this fixture has no external work.
+2. Add a finalizer, delete the object, and look at the date in it. Nobody will ever cross out this entry, so the last command does it by hand.
 
    ```bash
    (
@@ -77,7 +77,7 @@ Field manager kv-gitops owns declared data on ConfigMap m14. A different manifes
 
 ## Verify
 
-1. Wait for the ConfigMap to disappear from the API.
+1. Check that the ConfigMap has gone.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab wait --for=delete configmap/m14 --timeout=30s
