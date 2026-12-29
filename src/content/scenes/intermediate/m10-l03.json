@@ -1,53 +1,53 @@
 [
   {
-    "title": "Traffic removal and process shutdown share a deadline",
+    "title": "Closing time without angry guests",
     "kind": "lifecycle",
-    "description": "Trace deletion, endpoint readiness, preStop, stop signal and final process exit.",
-    "assumption": "One ordinary container and a normal deletion; precise propagation time depends on components.",
+    "description": "See what happens in the seconds between \"stop\" and \"stopped\".",
+    "assumption": "One container and a normal delete. How fast the news travels is different in every cluster.",
     "frames": [
       {
-        "title": "Deletion begins",
-        "narration": "The API records deletion and a grace period. Endpoint state and node shutdown react asynchronously to that transition.",
+        "title": "Two messages at once",
+        "narration": "The Pod is marked for deletion. It comes off the list of ready Pods, and the kubelet starts to shut it down. This happens at the same time.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pod",
-            "detail": "Handles active requests",
+            "detail": "Still has guests",
             "type": "pod",
             "state": "warning"
           },
           {
             "id": "1",
             "label": "EndpointSlice",
-            "detail": "Terminating / not ready",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "kubelet",
-            "detail": "Grace-period deadline",
+            "label": "Kubelet",
+            "detail": "Watches the clock",
             "type": "node",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "preStop hook",
-            "detail": "Runs within grace budget",
+            "label": "preStop",
+            "detail": "A step before closing",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application process",
-            "detail": "Handle stop signal and exit",
+            "label": "App",
+            "detail": "Finishes and closes",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Clients / proxy",
-            "detail": "Observe endpoint updates",
+            "label": "Callers",
+            "detail": "Need a moment to hear the news",
             "type": "service",
             "state": "idle"
           }
@@ -56,60 +56,60 @@
           {
             "from": "0",
             "to": "1",
-            "label": "termination state",
+            "label": "take it off the list",
             "state": "active"
           },
           {
             "from": "0",
             "to": "2",
-            "label": "deletion observed",
+            "label": "please stop",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Stop new traffic and run hook",
-        "narration": "Endpoint updates discourage new ordinary traffic, while preStop uses part of the same grace-period budget.",
+        "title": "No new guests",
+        "narration": "The callers slowly learn about the change. A short preStop step, such as waiting 5 seconds, gives them time.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pod",
-            "detail": "Handles active requests",
+            "detail": "Still has guests",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "EndpointSlice",
-            "detail": "Terminating / not ready",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "kubelet",
-            "detail": "Grace-period deadline",
+            "label": "Kubelet",
+            "detail": "Watches the clock",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "preStop hook",
-            "detail": "Runs within grace budget",
+            "label": "preStop",
+            "detail": "A step before closing",
             "type": "object",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Application process",
-            "detail": "Handle stop signal and exit",
+            "label": "App",
+            "detail": "Finishes and closes",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Clients / proxy",
-            "detail": "Observe endpoint updates",
+            "label": "Callers",
+            "detail": "Need a moment to hear the news",
             "type": "service",
             "state": "active"
           }
@@ -118,60 +118,60 @@
           {
             "from": "1",
             "to": "5",
-            "label": "remove ready choice",
+            "label": "no new calls",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "invoke hook",
+            "label": "run this first",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Signal the process",
-        "narration": "After the hook, the runtime sends the normal stop signal. The application should finish or hand off in-flight work and stop accepting new work.",
+        "title": "Please finish",
+        "narration": "Now the app gets the signal SIGTERM. It should finish open requests and take no new ones.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pod",
-            "detail": "Handles active requests",
+            "detail": "Still has guests",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "EndpointSlice",
-            "detail": "Terminating / not ready",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "kubelet",
-            "detail": "Grace-period deadline",
+            "label": "Kubelet",
+            "detail": "Watches the clock",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "preStop hook",
-            "detail": "Runs within grace budget",
+            "label": "preStop",
+            "detail": "A step before closing",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application process",
-            "detail": "Handle stop signal and exit",
+            "label": "App",
+            "detail": "Finishes and closes",
             "type": "actor",
             "state": "active"
           },
           {
             "id": "5",
-            "label": "Clients / proxy",
-            "detail": "Observe endpoint updates",
+            "label": "Callers",
+            "detail": "Need a moment to hear the news",
             "type": "service",
             "state": "idle"
           }
@@ -180,54 +180,54 @@
           {
             "from": "2",
             "to": "4",
-            "label": "stop signal",
+            "label": "please finish",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Exit before the deadline",
-        "narration": "A graceful process exit completes shutdown. Existing connections and upstream propagation must be considered in the application design.",
+        "title": "Closed in time",
+        "narration": "The app ends by itself. Everything has to fit into the grace period, which is 30 seconds by default.",
         "nodes": [
           {
             "id": "0",
             "label": "API Pod",
-            "detail": "Handles active requests",
+            "detail": "Still has guests",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "EndpointSlice",
-            "detail": "Terminating / not ready",
+            "detail": "List of ready Pods",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "kubelet",
-            "detail": "Grace-period deadline",
+            "label": "Kubelet",
+            "detail": "Watches the clock",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
-            "label": "preStop hook",
-            "detail": "Runs within grace budget",
+            "label": "preStop",
+            "detail": "A step before closing",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Application process",
-            "detail": "Handle stop signal and exit",
+            "label": "App",
+            "detail": "Finishes and closes",
             "type": "actor",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Clients / proxy",
-            "detail": "Observe endpoint updates",
+            "label": "Callers",
+            "detail": "Need a moment to hear the news",
             "type": "service",
             "state": "idle"
           }
@@ -236,7 +236,7 @@
           {
             "from": "4",
             "to": "2",
-            "label": "exited",
+            "label": "closed",
             "state": "active"
           }
         ],
@@ -246,52 +246,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Hook consumes the grace budget",
-        "description": "A long hook leaves insufficient time for application shutdown.",
+        "label": "When the first step takes too long",
+        "description": "The clock starts at the beginning, not after preStop.",
         "frames": [
           {
-            "title": "Slow preStop starts",
-            "narration": "The grace countdown is already running while the hook waits.",
+            "title": "A slow start",
+            "narration": "The preStop step waits for a long time, and the clock is already running.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pod",
-                "detail": "Handles active requests",
+                "detail": "Still has guests",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "EndpointSlice",
-                "detail": "Terminating / not ready",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "kubelet",
-                "detail": "Grace-period deadline",
+                "label": "Kubelet",
+                "detail": "Watches the clock",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "preStop hook",
-                "detail": "Runs within grace budget",
+                "label": "preStop",
+                "detail": "A step before closing",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Application process",
-                "detail": "Handle stop signal and exit",
+                "label": "App",
+                "detail": "Finishes and closes",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Clients / proxy",
-                "detail": "Observe endpoint updates",
+                "label": "Callers",
+                "detail": "Need a moment to hear the news",
                 "type": "service",
                 "state": "idle"
               }
@@ -300,54 +300,54 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "countdown running",
+                "label": "the clock is running",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Application receives little time",
-            "narration": "The hook consumes most of the budget before the process can finish active work.",
+            "title": "The app has almost no time",
+            "narration": "The signal comes late. The app cannot finish its open requests.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pod",
-                "detail": "Handles active requests",
+                "detail": "Still has guests",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "EndpointSlice",
-                "detail": "Terminating / not ready",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "kubelet",
-                "detail": "Grace-period deadline",
+                "label": "Kubelet",
+                "detail": "Watches the clock",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "preStop hook",
-                "detail": "Runs within grace budget",
+                "label": "preStop",
+                "detail": "A step before closing",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application process",
-                "detail": "Handle stop signal and exit",
+                "label": "App",
+                "detail": "Finishes and closes",
                 "type": "actor",
                 "state": "warning"
               },
               {
                 "id": "5",
-                "label": "Clients / proxy",
-                "detail": "Observe endpoint updates",
+                "label": "Callers",
+                "detail": "Need a moment to hear the news",
                 "type": "service",
                 "state": "idle"
               }
@@ -356,54 +356,54 @@
               {
                 "from": "2",
                 "to": "4",
-                "label": "late stop signal",
+                "label": "little time left",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Deadline forces termination",
-            "narration": "If shutdown does not complete within the available grace handling, the runtime can kill remaining processes. Increase budgets only with a measured shutdown protocol.",
+            "title": "Stopped by force",
+            "narration": "When the time is up, the app is killed. Make preStop shorter or give the Pod more time.",
             "nodes": [
               {
                 "id": "0",
                 "label": "API Pod",
-                "detail": "Handles active requests",
+                "detail": "Still has guests",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "EndpointSlice",
-                "detail": "Terminating / not ready",
+                "detail": "List of ready Pods",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "kubelet",
-                "detail": "Grace-period deadline",
+                "label": "Kubelet",
+                "detail": "Watches the clock",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "preStop hook",
-                "detail": "Runs within grace budget",
+                "label": "preStop",
+                "detail": "A step before closing",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Application process",
-                "detail": "Handle stop signal and exit",
+                "label": "App",
+                "detail": "Finishes and closes",
                 "type": "actor",
                 "state": "failed"
               },
               {
                 "id": "5",
-                "label": "Clients / proxy",
-                "detail": "Observe endpoint updates",
+                "label": "Callers",
+                "detail": "Need a moment to hear the news",
                 "type": "service",
                 "state": "idle"
               }
@@ -412,7 +412,7 @@
               {
                 "from": "2",
                 "to": "4",
-                "label": "force stop",
+                "label": "time is up",
                 "state": "active"
               }
             ]
@@ -423,33 +423,33 @@
     "id": "m10-l03-termination"
   },
   {
-    "title": "Eviction asks permission from the current health budget",
+    "title": "Closing one kitchen for repairs",
     "kind": "policy",
-    "description": "Follow cordon, PDB health evaluation, eviction and replacement during maintenance.",
-    "assumption": "Three selected replicas with minAvailable=2; ordinary Eviction API path and a controller-managed workload.",
+    "description": "See how a node is emptied without closing the restaurant.",
+    "assumption": "Three copies, and at least two must stay healthy. A Deployment looks after the copies.",
     "frames": [
       {
-        "title": "Cordon the worker",
-        "narration": "The node becomes unschedulable for ordinary new Pods. Existing workloads do not move merely because it is cordoned.",
+        "title": "No new guests in this kitchen",
+        "narration": "Drain first marks the node, so that no new Pods come. This is called cordon. Pods that run here do not move yet.",
         "nodes": [
           {
             "id": "0",
             "label": "Worker A",
-            "detail": "Node to maintain",
+            "detail": "Needs repairs",
             "type": "node",
             "state": "warning"
           },
           {
             "id": "1",
-            "label": "Drain",
-            "detail": "Cordon then eviction requests",
+            "label": "kubectl drain",
+            "detail": "Empties the node",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PDB",
-            "detail": "minAvailable=2; healthy=3",
+            "label": "Disruption budget",
+            "detail": "At least 2 healthy, now 3",
             "type": "object",
             "state": "idle"
           },
@@ -462,15 +462,15 @@
           },
           {
             "id": "4",
-            "label": "Replica controller",
-            "detail": "Maintains desired count",
+            "label": "Deployment",
+            "detail": "Wants 3 copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Worker B",
-            "detail": "Has replacement capacity",
+            "detail": "Has room",
             "type": "node",
             "state": "idle"
           }
@@ -479,33 +479,33 @@
           {
             "from": "1",
             "to": "0",
-            "label": "unschedulable",
+            "label": "no new Pods here",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Ask for an eviction",
-        "narration": "Drain requests voluntary eviction. With three healthy replicas and minimum two, the PDB can permit one disruption.",
+        "title": "Ask before you move someone",
+        "narration": "Drain asks if one Pod may go. Three copies are healthy and two are needed, so one may go.",
         "nodes": [
           {
             "id": "0",
             "label": "Worker A",
-            "detail": "Node to maintain",
+            "detail": "Needs repairs",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Drain",
-            "detail": "Cordon then eviction requests",
+            "label": "kubectl drain",
+            "detail": "Empties the node",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PDB",
-            "detail": "minAvailable=2; healthy=3",
+            "label": "Disruption budget",
+            "detail": "At least 2 healthy, now 3",
             "type": "object",
             "state": "active"
           },
@@ -518,15 +518,15 @@
           },
           {
             "id": "4",
-            "label": "Replica controller",
-            "detail": "Maintains desired count",
+            "label": "Deployment",
+            "detail": "Wants 3 copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Worker B",
-            "detail": "Has replacement capacity",
+            "detail": "Has room",
             "type": "node",
             "state": "idle"
           }
@@ -535,39 +535,39 @@
           {
             "from": "1",
             "to": "2",
-            "label": "Eviction API",
+            "label": "may this one go?",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "one allowed",
+            "label": "yes, one",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Replace the removed replica",
-        "narration": "The controller sees fewer current replicas than desired and creates a replacement, which still needs suitable scheduling and storage.",
+        "title": "A new copy on another node",
+        "narration": "The Deployment sees that one copy is missing and starts a new one on Worker B.",
         "nodes": [
           {
             "id": "0",
             "label": "Worker A",
-            "detail": "Node to maintain",
+            "detail": "Needs repairs",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Drain",
-            "detail": "Cordon then eviction requests",
+            "label": "kubectl drain",
+            "detail": "Empties the node",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PDB",
-            "detail": "minAvailable=2; healthy=3",
+            "label": "Disruption budget",
+            "detail": "At least 2 healthy, now 3",
             "type": "object",
             "state": "idle"
           },
@@ -580,15 +580,15 @@
           },
           {
             "id": "4",
-            "label": "Replica controller",
-            "detail": "Maintains desired count",
+            "label": "Deployment",
+            "detail": "Wants 3 copies",
             "type": "control",
             "state": "active"
           },
           {
             "id": "5",
             "label": "Worker B",
-            "detail": "Has replacement capacity",
+            "detail": "Has room",
             "type": "node",
             "state": "active"
           }
@@ -597,39 +597,39 @@
           {
             "from": "3",
             "to": "4",
-            "label": "replica missing",
+            "label": "one is missing",
             "state": "active"
           },
           {
             "from": "4",
             "to": "5",
-            "label": "new Pod",
+            "label": "new copy",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Wait for health before more removal",
-        "narration": "The replacement must become healthy before the next covered disruption can use a renewed budget.",
+        "title": "Wait until it is healthy",
+        "narration": "Only when the new copy is healthy may the next one go.",
         "nodes": [
           {
             "id": "0",
             "label": "Worker A",
-            "detail": "Node to maintain",
+            "detail": "Needs repairs",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Drain",
-            "detail": "Cordon then eviction requests",
+            "label": "kubectl drain",
+            "detail": "Empties the node",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PDB",
-            "detail": "minAvailable=2; healthy=3",
+            "label": "Disruption budget",
+            "detail": "At least 2 healthy, now 3",
             "type": "object",
             "state": "ready"
           },
@@ -642,15 +642,15 @@
           },
           {
             "id": "4",
-            "label": "Replica controller",
-            "detail": "Maintains desired count",
+            "label": "Deployment",
+            "detail": "Wants 3 copies",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "5",
             "label": "Worker B",
-            "detail": "Has replacement capacity",
+            "detail": "Has room",
             "type": "node",
             "state": "ready"
           }
@@ -659,7 +659,7 @@
           {
             "from": "5",
             "to": "2",
-            "label": "healthy count restored",
+            "label": "healthy again",
             "state": "active"
           }
         ]
@@ -668,31 +668,31 @@
     "variants": [
       {
         "id": "failure",
-        "label": "A replica was already unready",
-        "description": "Only two selected replicas are healthy before drain begins.",
+        "label": "When one copy was already sick",
+        "description": "Only two copies are healthy, and two are needed.",
         "frames": [
           {
-            "title": "Health budget exhausted",
-            "narration": "minAvailable=2 and healthy=2 leave no room for another covered healthy eviction.",
+            "title": "No room for more",
+            "narration": "Two are healthy, and two must stay healthy. Nobody may go.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Worker A",
-                "detail": "Node to maintain",
+                "detail": "Needs repairs",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Drain",
-                "detail": "Cordon then eviction requests",
+                "label": "kubectl drain",
+                "detail": "Empties the node",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PDB",
-                "detail": "minAvailable=2; healthy=2",
+                "label": "Disruption budget",
+                "detail": "At least 2 healthy, now 2",
                 "type": "object",
                 "state": "warning"
               },
@@ -705,15 +705,15 @@
               },
               {
                 "id": "4",
-                "label": "Replica controller",
-                "detail": "Maintains desired count",
+                "label": "Deployment",
+                "detail": "Wants 3 copies",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "5",
                 "label": "Worker B",
-                "detail": "Has replacement capacity",
+                "detail": "Has room",
                 "type": "node",
                 "state": "idle"
               }
@@ -721,27 +721,27 @@
             "edges": []
           },
           {
-            "title": "Eviction waits",
-            "narration": "The PDB rejects the voluntary removal that would reduce healthy availability below the budget.",
+            "title": "Drain waits",
+            "narration": "The question gets the answer \"not now\", and drain asks again and again.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Worker A",
-                "detail": "Node to maintain",
+                "detail": "Needs repairs",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Drain",
-                "detail": "Cordon then eviction requests",
+                "label": "kubectl drain",
+                "detail": "Empties the node",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PDB",
-                "detail": "minAvailable=2; healthy=2",
+                "label": "Disruption budget",
+                "detail": "At least 2 healthy, now 2",
                 "type": "object",
                 "state": "idle"
               },
@@ -754,15 +754,15 @@
               },
               {
                 "id": "4",
-                "label": "Replica controller",
-                "detail": "Maintains desired count",
+                "label": "Deployment",
+                "detail": "Wants 3 copies",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "5",
                 "label": "Worker B",
-                "detail": "Has replacement capacity",
+                "detail": "Has room",
                 "type": "node",
                 "state": "idle"
               }
@@ -771,39 +771,39 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "no disruption allowed",
+                "label": "no, not now",
                 "state": "blocked"
               },
               {
                 "from": "2",
                 "to": "3",
-                "label": "keep healthy Pod",
+                "label": "must stay",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Repair health or plan capacity",
-            "narration": "Recover the unhealthy replica or add a viable replacement. A PDB cannot prevent node crashes or create capacity by itself.",
+            "title": "Make a copy healthy",
+            "narration": "Repair the third copy or add a node for it. A budget protects against planned work, not against a node that breaks.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Worker A",
-                "detail": "Node to maintain",
+                "detail": "Needs repairs",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Drain",
-                "detail": "Cordon then eviction requests",
+                "label": "kubectl drain",
+                "detail": "Empties the node",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PDB",
-                "detail": "minAvailable=2; healthy=2",
+                "label": "Disruption budget",
+                "detail": "At least 2 healthy, now 2",
                 "type": "object",
                 "state": "idle"
               },
@@ -816,15 +816,15 @@
               },
               {
                 "id": "4",
-                "label": "Replica controller",
-                "detail": "Maintains desired count",
+                "label": "Deployment",
+                "detail": "Wants 3 copies",
                 "type": "control",
                 "state": "active"
               },
               {
                 "id": "5",
                 "label": "Worker B",
-                "detail": "Has replacement capacity",
+                "detail": "Has room",
                 "type": "node",
                 "state": "active"
               }
@@ -833,7 +833,7 @@
               {
                 "from": "4",
                 "to": "5",
-                "label": "restore healthy capacity",
+                "label": "get one healthy again",
                 "state": "active"
               }
             ],

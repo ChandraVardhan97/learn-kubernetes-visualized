@@ -1,46 +1,46 @@
 [
   {
-    "title": "Constrain the process without hiding its required writes",
+    "title": "Only the keys this cook needs",
     "kind": "policy",
-    "description": "Connect UID, capability, seccomp and filesystem choices to a non-root writable-path example.",
-    "assumption": "Linux node with RuntimeDefault seccomp and an emptyDir volume; not a complete hostile-code sandbox.",
+    "description": "Take away rights step by step, and leave the one folder that the app needs.",
+    "assumption": "A Linux node. These settings help a lot, but they are not a perfect wall.",
     "frames": [
       {
-        "title": "Choose process identity",
-        "narration": "The process runs as UID 1000. runAsNonRoot checks that it is not configured to execute as root.",
+        "title": "Not the boss",
+        "narration": "The app runs as user 1000. With runAsNonRoot, Kubernetes refuses to start it as root.",
         "nodes": [
           {
             "id": "0",
-            "label": "Container process",
-            "detail": "UID/GID 1000; non-root",
+            "label": "App",
+            "detail": "User 1000, not root",
             "type": "actor",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "Kernel privileges",
-            "detail": "drop ALL; no privilege escalation",
+            "label": "Special powers",
+            "detail": "All removed",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Seccomp profile",
-            "detail": "RuntimeDefault syscall filter",
+            "label": "seccomp",
+            "detail": "Allows only normal requests to Linux",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Root filesystem",
-            "detail": "Mounted read-only",
+            "label": "Files of the image",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Work volume",
-            "detail": "/work; group-accessible emptyDir",
+            "label": "Folder /work",
+            "detail": "The app may write here",
             "type": "storage",
             "state": "idle"
           }
@@ -49,41 +49,41 @@
         "code": "runAsNonRoot: true\nrunAsUser: 1000"
       },
       {
-        "title": "Reduce kernel powers",
-        "narration": "Dropping capabilities and disabling privilege escalation reduce privilege paths independently of the UID choice.",
+        "title": "No special powers",
+        "narration": "Linux has special rights called capabilities. This app needs none, so they are all removed. seccomp blocks unusual requests.",
         "nodes": [
           {
             "id": "0",
-            "label": "Container process",
-            "detail": "UID/GID 1000; non-root",
+            "label": "App",
+            "detail": "User 1000, not root",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Kernel privileges",
-            "detail": "drop ALL; no privilege escalation",
+            "label": "Special powers",
+            "detail": "All removed",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "2",
-            "label": "Seccomp profile",
-            "detail": "RuntimeDefault syscall filter",
+            "label": "seccomp",
+            "detail": "Allows only normal requests to Linux",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "3",
-            "label": "Root filesystem",
-            "detail": "Mounted read-only",
+            "label": "Files of the image",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Work volume",
-            "detail": "/work; group-accessible emptyDir",
+            "label": "Folder /work",
+            "detail": "The app may write here",
             "type": "storage",
             "state": "idle"
           }
@@ -92,53 +92,53 @@
           {
             "from": "0",
             "to": "1",
-            "label": "restricted powers",
+            "label": "fewer powers",
             "state": "active"
           },
           {
             "from": "0",
             "to": "2",
-            "label": "filtered syscalls",
+            "label": "fewer requests",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Protect the image filesystem",
-        "narration": "The root filesystem is read-only, so an application writing there should receive an error rather than mutate its executable environment.",
+        "title": "Hands off the kitchen walls",
+        "narration": "The files of the image are read only. An attacker cannot change the program.",
         "nodes": [
           {
             "id": "0",
-            "label": "Container process",
-            "detail": "UID/GID 1000; non-root",
+            "label": "App",
+            "detail": "User 1000, not root",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Kernel privileges",
-            "detail": "drop ALL; no privilege escalation",
+            "label": "Special powers",
+            "detail": "All removed",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Seccomp profile",
-            "detail": "RuntimeDefault syscall filter",
+            "label": "seccomp",
+            "detail": "Allows only normal requests to Linux",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Root filesystem",
-            "detail": "Mounted read-only",
+            "label": "Files of the image",
+            "detail": "Read only",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Work volume",
-            "detail": "/work; group-accessible emptyDir",
+            "label": "Folder /work",
+            "detail": "The app may write here",
             "type": "storage",
             "state": "idle"
           }
@@ -147,48 +147,48 @@
           {
             "from": "0",
             "to": "3",
-            "label": "write rejected",
+            "label": "may not write",
             "state": "blocked"
           }
         ],
         "code": "readOnlyRootFilesystem: true"
       },
       {
-        "title": "Allow a deliberate writable path",
-        "narration": "A separately mounted emptyDir provides /work with suitable group permissions; read-only root does not override this mount.",
+        "title": "One table to work on",
+        "narration": "The app may write in /work, a separate folder. Everything else stays locked.",
         "nodes": [
           {
             "id": "0",
-            "label": "Container process",
-            "detail": "UID/GID 1000; non-root",
+            "label": "App",
+            "detail": "User 1000, not root",
             "type": "actor",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Kernel privileges",
-            "detail": "drop ALL; no privilege escalation",
+            "label": "Special powers",
+            "detail": "All removed",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Seccomp profile",
-            "detail": "RuntimeDefault syscall filter",
+            "label": "seccomp",
+            "detail": "Allows only normal requests to Linux",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Root filesystem",
-            "detail": "Mounted read-only",
+            "label": "Files of the image",
+            "detail": "Read only",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Work volume",
-            "detail": "/work; group-accessible emptyDir",
+            "label": "Folder /work",
+            "detail": "The app may write here",
             "type": "storage",
             "state": "ready"
           }
@@ -197,7 +197,7 @@
           {
             "from": "0",
             "to": "4",
-            "label": "write /work/status",
+            "label": "writes /work/status",
             "state": "active"
           }
         ]
@@ -206,45 +206,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Application writes to the wrong path",
-        "description": "The process tries to write to its read-only root filesystem.",
+        "label": "The app writes in the wrong place",
+        "description": "The settings are right, but the app does not know them.",
         "frames": [
           {
-            "title": "Pod is admitted",
-            "narration": "The security settings are valid and the application process can start.",
+            "title": "The Pod starts",
+            "narration": "Kubernetes accepts all the settings, and the app begins to run.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Container process",
-                "detail": "UID/GID 1000; non-root",
+                "label": "App",
+                "detail": "User 1000, not root",
                 "type": "actor",
                 "state": "ready"
               },
               {
                 "id": "1",
-                "label": "Kernel privileges",
-                "detail": "drop ALL; no privilege escalation",
+                "label": "Special powers",
+                "detail": "All removed",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Seccomp profile",
-                "detail": "RuntimeDefault syscall filter",
+                "label": "seccomp",
+                "detail": "Allows only normal requests to Linux",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Root filesystem",
-                "detail": "Mounted read-only",
+                "label": "Files of the image",
+                "detail": "Read only",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Work volume",
-                "detail": "/work; group-accessible emptyDir",
+                "label": "Folder /work",
+                "detail": "The app may write here",
                 "type": "storage",
                 "state": "idle"
               }
@@ -252,41 +252,41 @@
             "edges": []
           },
           {
-            "title": "Write fails at runtime",
-            "narration": "Writing outside /work fails because that path belongs to the read-only root filesystem.",
+            "title": "Writing fails",
+            "narration": "The app wants to save a file outside /work and gets \"Read-only file system\".",
             "nodes": [
               {
                 "id": "0",
-                "label": "Container process",
-                "detail": "UID/GID 1000; non-root",
+                "label": "App",
+                "detail": "User 1000, not root",
                 "type": "actor",
                 "state": "warning"
               },
               {
                 "id": "1",
-                "label": "Kernel privileges",
-                "detail": "drop ALL; no privilege escalation",
+                "label": "Special powers",
+                "detail": "All removed",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Seccomp profile",
-                "detail": "RuntimeDefault syscall filter",
+                "label": "seccomp",
+                "detail": "Allows only normal requests to Linux",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Root filesystem",
-                "detail": "Mounted read-only",
+                "label": "Files of the image",
+                "detail": "Read only",
                 "type": "storage",
                 "state": "ready"
               },
               {
                 "id": "4",
-                "label": "Work volume",
-                "detail": "/work; group-accessible emptyDir",
+                "label": "Folder /work",
+                "detail": "The app may write here",
                 "type": "storage",
                 "state": "idle"
               }
@@ -295,47 +295,47 @@
               {
                 "from": "0",
                 "to": "3",
-                "label": "read-only filesystem",
+                "label": "read-only file system",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Fix application paths",
-            "narration": "Configure temporary and state paths or add a narrowly scoped writable mount; do not enable privileged mode to bypass a filesystem design mistake.",
+            "title": "Show it the right folder",
+            "narration": "Tell the app to use /work, or add a folder where it needs one. Do not give it all rights to make the error go away.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Container process",
-                "detail": "UID/GID 1000; non-root",
+                "label": "App",
+                "detail": "User 1000, not root",
                 "type": "actor",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Kernel privileges",
-                "detail": "drop ALL; no privilege escalation",
+                "label": "Special powers",
+                "detail": "All removed",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Seccomp profile",
-                "detail": "RuntimeDefault syscall filter",
+                "label": "seccomp",
+                "detail": "Allows only normal requests to Linux",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Root filesystem",
-                "detail": "Mounted read-only",
+                "label": "Files of the image",
+                "detail": "Read only",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Work volume",
-                "detail": "/work; group-accessible emptyDir",
+                "label": "Folder /work",
+                "detail": "The app may write here",
                 "type": "storage",
                 "state": "ready"
               }
@@ -344,7 +344,7 @@
               {
                 "from": "0",
                 "to": "4",
-                "label": "use intended mount",
+                "label": "the right folder",
                 "state": "active"
               }
             ]
@@ -355,47 +355,47 @@
     "id": "m11-l02-process-boundary"
   },
   {
-    "title": "Reject an unsafe Pod before node execution",
+    "title": "The inspector at the door",
     "kind": "policy",
-    "description": "Trace namespace policy labels through PSA evaluation and distinguish warning from enforcement.",
-    "assumption": "Pod Security Admission is enabled with no exemption for the training namespace or identity.",
+    "description": "See how a namespace refuses an unsafe Pod before it runs.",
+    "assumption": "The check called Pod Security Admission is on, and nobody has an exception.",
     "frames": [
       {
-        "title": "Select a policy version",
-        "narration": "Namespace labels choose the Restricted standard and version for enforcement; the labels themselves require controlled ownership.",
+        "title": "The house rules",
+        "narration": "Labels on the namespace say which rules count here. \"restricted\" is the strictest set.",
         "nodes": [
           {
             "id": "0",
             "label": "Namespace",
-            "detail": "enforce=restricted; version=v1.37",
+            "detail": "enforce=restricted",
             "type": "object",
             "state": "active"
           },
           {
             "id": "1",
-            "label": "Pod proposal",
+            "label": "Pod",
             "detail": "privileged: true",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PSA",
-            "detail": "Evaluate configured standard",
+            "label": "Inspector",
+            "detail": "Pod Security Admission",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "API storage",
-            "detail": "Only admitted Pod is persisted",
+            "label": "Saved in the cluster",
+            "detail": "Only accepted Pods",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Node runtime",
-            "detail": "Executes admitted configuration",
+            "label": "Node",
+            "detail": "Starts accepted Pods",
             "type": "node",
             "state": "idle"
           }
@@ -404,47 +404,47 @@
           {
             "from": "0",
             "to": "2",
-            "label": "policy selection",
+            "label": "these rules",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Evaluate the proposal",
-        "narration": "The privileged container violates Restricted requirements. Authentication and RBAC can succeed before this separate admission rejection.",
+        "title": "Check the Pod",
+        "narration": "This Pod wants all rights on the node. That is against the rules, even if you are allowed to create Pods.",
         "nodes": [
           {
             "id": "0",
             "label": "Namespace",
-            "detail": "enforce=restricted; version=v1.37",
+            "detail": "enforce=restricted",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Pod proposal",
+            "label": "Pod",
             "detail": "privileged: true",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "2",
-            "label": "PSA",
-            "detail": "Evaluate configured standard",
+            "label": "Inspector",
+            "detail": "Pod Security Admission",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "API storage",
-            "detail": "Only admitted Pod is persisted",
+            "label": "Saved in the cluster",
+            "detail": "Only accepted Pods",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Node runtime",
-            "detail": "Executes admitted configuration",
+            "label": "Node",
+            "detail": "Starts accepted Pods",
             "type": "node",
             "state": "idle"
           }
@@ -453,47 +453,47 @@
           {
             "from": "1",
             "to": "2",
-            "label": "validate settings",
+            "label": "please check",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Reject before persistence",
-        "narration": "Enforcement rejects the violating Pod, so this Pod never becomes a node execution request.",
+        "title": "Refused at the door",
+        "narration": "The Pod is not saved, and no node ever sees it. You get the reason at once.",
         "nodes": [
           {
             "id": "0",
             "label": "Namespace",
-            "detail": "enforce=restricted; version=v1.37",
+            "detail": "enforce=restricted",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Pod proposal",
+            "label": "Pod",
             "detail": "privileged: true",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PSA",
-            "detail": "Evaluate configured standard",
+            "label": "Inspector",
+            "detail": "Pod Security Admission",
             "type": "control",
             "state": "failed"
           },
           {
             "id": "3",
-            "label": "API storage",
-            "detail": "Only admitted Pod is persisted",
+            "label": "Saved in the cluster",
+            "detail": "Only accepted Pods",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Node runtime",
-            "detail": "Executes admitted configuration",
+            "label": "Node",
+            "detail": "Starts accepted Pods",
             "type": "node",
             "state": "idle"
           }
@@ -502,47 +502,47 @@
           {
             "from": "2",
             "to": "3",
-            "label": "admission denied",
+            "label": "refused",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Admit a compliant configuration",
-        "narration": "After using compliant fields, a new proposal can persist and reach the node. Runtime permissions still need actual testing.",
+        "title": "A safe Pod may come in",
+        "narration": "The Pod now runs as a normal user without extra powers. It is accepted and starts.",
         "nodes": [
           {
             "id": "0",
             "label": "Namespace",
-            "detail": "enforce=restricted; version=v1.37",
+            "detail": "enforce=restricted",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Pod proposal",
-            "detail": "Compliant non-root configuration; privileged unset/false",
+            "label": "Pod",
+            "detail": "A normal user, no extra powers",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "PSA",
-            "detail": "Evaluate configured standard",
+            "label": "Inspector",
+            "detail": "Pod Security Admission",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API storage",
-            "detail": "Only admitted Pod is persisted",
+            "label": "Saved in the cluster",
+            "detail": "Only accepted Pods",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Node runtime",
-            "detail": "Executes admitted configuration",
+            "label": "Node",
+            "detail": "Starts accepted Pods",
             "type": "node",
             "state": "active"
           }
@@ -551,13 +551,13 @@
           {
             "from": "2",
             "to": "3",
-            "label": "compliant Pod",
+            "label": "accepted",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "schedule + start",
+            "label": "start",
             "state": "active"
           }
         ]
@@ -566,45 +566,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Only warn mode is configured",
-        "description": "The policy emits warnings but does not reject the unsafe proposal through that mode.",
+        "label": "Only a warning",
+        "description": "The label says warn, not enforce.",
         "frames": [
           {
-            "title": "Warning policy selected",
-            "narration": "Warn is feedback about violations rather than the enforcement action.",
+            "title": "A friendly rule",
+            "narration": "With warn, the inspector only tells you what is wrong.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Namespace",
-                "detail": "warn=restricted; no enforcing rejection in this scenario",
+                "detail": "warn=restricted, nothing is enforced",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "1",
-                "label": "Pod proposal",
+                "label": "Pod",
                 "detail": "privileged: true",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PSA",
-                "detail": "Evaluate configured standard",
+                "label": "Inspector",
+                "detail": "Pod Security Admission",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API storage",
-                "detail": "Only admitted Pod is persisted",
+                "label": "Saved in the cluster",
+                "detail": "Only accepted Pods",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Node runtime",
-                "detail": "Executes admitted configuration",
+                "label": "Node",
+                "detail": "Starts accepted Pods",
                 "type": "node",
                 "state": "idle"
               }
@@ -613,41 +613,41 @@
             "code": "pod-security.kubernetes.io/warn: restricted"
           },
           {
-            "title": "Violation is reported",
-            "narration": "The API response warns about privileged settings, but warn alone does not reject the object.",
+            "title": "You see a warning",
+            "narration": "kubectl prints it, but nothing is stopped.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Namespace",
-                "detail": "warn=restricted; no enforcing rejection in this scenario",
+                "detail": "warn=restricted, nothing is enforced",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Pod proposal",
+                "label": "Pod",
                 "detail": "privileged: true",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PSA",
-                "detail": "Evaluate configured standard",
+                "label": "Inspector",
+                "detail": "Pod Security Admission",
                 "type": "control",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "API storage",
-                "detail": "Only admitted Pod is persisted",
+                "label": "Saved in the cluster",
+                "detail": "Only accepted Pods",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Node runtime",
-                "detail": "Executes admitted configuration",
+                "label": "Node",
+                "detail": "Starts accepted Pods",
                 "type": "node",
                 "state": "idle"
               }
@@ -656,47 +656,47 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "warning",
+                "label": "only a warning",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Unsafe Pod may persist",
-            "narration": "Without an enforcing rule or another rejecting admission control, the Pod can reach the node despite the warning.",
+            "title": "The unsafe Pod runs",
+            "narration": "The Pod is saved and starts. Use enforce when it must be stopped.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Namespace",
-                "detail": "warn=restricted; no enforcing rejection in this scenario",
+                "detail": "warn=restricted, nothing is enforced",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Pod proposal",
+                "label": "Pod",
                 "detail": "privileged: true",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "PSA",
-                "detail": "Evaluate configured standard",
+                "label": "Inspector",
+                "detail": "Pod Security Admission",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API storage",
-                "detail": "Only admitted Pod is persisted",
+                "label": "Saved in the cluster",
+                "detail": "Only accepted Pods",
                 "type": "storage",
                 "state": "warning"
               },
               {
                 "id": "4",
-                "label": "Node runtime",
-                "detail": "Executes admitted configuration",
+                "label": "Node",
+                "detail": "Starts accepted Pods",
                 "type": "node",
                 "state": "warning"
               }
@@ -705,13 +705,13 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "allowed with warning",
+                "label": "accepted with a warning",
                 "state": "active"
               },
               {
                 "from": "3",
                 "to": "4",
-                "label": "execution requested",
+                "label": "starts anyway",
                 "state": "active"
               }
             ]

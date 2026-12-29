@@ -1,39 +1,39 @@
 [
   {
-    "title": "Count domains before choosing the next placement",
+    "title": "Do not put all eggs in one basket",
     "kind": "scheduling",
-    "description": "Compare two zone counts as a fourth replica is scheduled and explain a hard-skew failure.",
-    "assumption": "Two eligible zones with consistent labels; examples omit advanced minDomains and inclusion-policy settings.",
+    "description": "Count the copies in each zone, and see where the next one may go.",
+    "assumption": "Two zones that both can be used, with correct labels.",
     "frames": [
       {
-        "title": "Count matching replicas",
-        "narration": "The selector counts api Pods, not every Pod in the namespace. The current eligible zone counts are east=2 and west=1.",
+        "title": "Count first",
+        "narration": "The rule counts only Pods with the label app=api. Zone east has two and zone west has one.",
         "nodes": [
           {
             "id": "0",
-            "label": "New api Pod",
-            "detail": "Selector counts app=api replicas",
+            "label": "New copy of the app",
+            "detail": "app=api",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Zone east",
-            "detail": "Two matching Pods",
+            "detail": "2 copies",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Zone west",
-            "detail": "One matching Pod",
+            "detail": "1 copy",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "maxSkew=1; DoNotSchedule",
+            "detail": "The difference may be 1 at most",
             "type": "control",
             "state": "active"
           }
@@ -42,46 +42,46 @@
           {
             "from": "1",
             "to": "3",
-            "label": "count 2",
+            "label": "2 copies",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "count 1",
+            "label": "1 copy",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Test the crowded zone",
-        "narration": "Putting the new replica in east creates counts 3 and 1. Skew 2 exceeds the configured maximum 1.",
+        "title": "Try the full zone",
+        "narration": "One more in east would make 3 and 1. The difference is 2, but only 1 is allowed.",
         "nodes": [
           {
             "id": "0",
-            "label": "New api Pod",
-            "detail": "Selector counts app=api replicas",
+            "label": "New copy of the app",
+            "detail": "app=api",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
             "label": "Zone east",
-            "detail": "Two matching Pods",
+            "detail": "2 copies",
             "type": "node",
             "state": "warning"
           },
           {
             "id": "2",
             "label": "Zone west",
-            "detail": "One matching Pod",
+            "detail": "1 copy",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "maxSkew=1; DoNotSchedule",
+            "detail": "The difference may be 1 at most",
             "type": "control",
             "state": "idle"
           }
@@ -90,40 +90,40 @@
           {
             "from": "0",
             "to": "1",
-            "label": "3 versus 1",
+            "label": "would be 3 and 1",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Test the less crowded zone",
-        "narration": "Putting it in west creates counts 2 and 2, so this topology constraint allows the placement.",
+        "title": "Try the other zone",
+        "narration": "One more in west makes 2 and 2. That is fine.",
         "nodes": [
           {
             "id": "0",
-            "label": "New api Pod",
-            "detail": "Selector counts app=api replicas",
+            "label": "New copy of the app",
+            "detail": "app=api",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "1",
             "label": "Zone east",
-            "detail": "Two matching Pods",
+            "detail": "2 copies",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Zone west",
-            "detail": "One matching Pod",
+            "detail": "1 copy",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "maxSkew=1; DoNotSchedule",
+            "detail": "The difference may be 1 at most",
             "type": "control",
             "state": "idle"
           }
@@ -132,40 +132,40 @@
           {
             "from": "0",
             "to": "2",
-            "label": "2 versus 2",
+            "label": "would be 2 and 2",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Bind after other filters",
-        "narration": "The scheduler can choose a fitting west node after all other resource and placement rules pass. Existing Pods do not move merely because this rule exists.",
+        "title": "Place it",
+        "narration": "The scheduler picks a node in west that has room. Copies that already run do not move.",
         "nodes": [
           {
             "id": "0",
-            "label": "New api Pod",
-            "detail": "Selector counts app=api replicas",
+            "label": "New copy of the app",
+            "detail": "app=api",
             "type": "pod",
             "state": "ready"
           },
           {
             "id": "1",
             "label": "Zone east",
-            "detail": "Two matching Pods",
+            "detail": "2 copies",
             "type": "node",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "Zone west",
-            "detail": "One matching Pod",
+            "detail": "1 copy",
             "type": "node",
             "state": "ready"
           },
           {
             "id": "3",
             "label": "Scheduler",
-            "detail": "maxSkew=1; DoNotSchedule",
+            "detail": "The difference may be 1 at most",
             "type": "control",
             "state": "idle"
           }
@@ -174,7 +174,7 @@
           {
             "from": "3",
             "to": "2",
-            "label": "bind new Pod",
+            "label": "place it here",
             "state": "active"
           }
         ]
@@ -183,38 +183,38 @@
     "variants": [
       {
         "id": "failure",
-        "label": "West has no fitting capacity",
-        "description": "West remains an eligible domain for counting but its nodes cannot fit this Pod.",
+        "label": "When west has no room",
+        "description": "The rule says west, but west is full.",
         "frames": [
           {
-            "title": "East would violate skew",
-            "narration": "Placing in the already crowded east zone violates the hard spread constraint.",
+            "title": "East breaks the rule",
+            "narration": "One more copy in east makes the difference too big.",
             "nodes": [
               {
                 "id": "0",
-                "label": "New api Pod",
-                "detail": "Selector counts app=api replicas",
+                "label": "New copy of the app",
+                "detail": "app=api",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Zone east",
-                "detail": "Two matching Pods",
+                "detail": "2 copies",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "2",
                 "label": "Zone west",
-                "detail": "One matching Pod",
+                "detail": "1 copy",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "maxSkew=1; DoNotSchedule",
+                "detail": "The difference may be 1 at most",
                 "type": "control",
                 "state": "idle"
               }
@@ -223,40 +223,40 @@
               {
                 "from": "0",
                 "to": "1",
-                "label": "skew too large",
+                "label": "difference too big",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "West fails resources",
-            "narration": "The preferred balancing domain exists but has insufficient resources for this Pod.",
+            "title": "West is full",
+            "narration": "The nodes in west do not have enough memory for this Pod, so it waits.",
             "nodes": [
               {
                 "id": "0",
-                "label": "New api Pod",
-                "detail": "Selector counts app=api replicas",
+                "label": "New copy of the app",
+                "detail": "app=api",
                 "type": "pod",
                 "state": "warning"
               },
               {
                 "id": "1",
                 "label": "Zone east",
-                "detail": "Two matching Pods",
+                "detail": "2 copies",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Zone west",
-                "detail": "One matching Pod",
+                "detail": "1 copy",
                 "type": "node",
                 "state": "warning"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "maxSkew=1; DoNotSchedule",
+                "detail": "The difference may be 1 at most",
                 "type": "control",
                 "state": "idle"
               }
@@ -265,40 +265,40 @@
               {
                 "from": "0",
                 "to": "2",
-                "label": "insufficient memory",
+                "label": "not enough memory",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Choose capacity or a softer rule",
-            "narration": "Add fitting capacity in west or deliberately choose ScheduleAnyway when temporary imbalance is acceptable.",
+            "title": "Add room, or relax the rule",
+            "narration": "Add a node in west. If a short time out of balance is fine, use ScheduleAnyway.",
             "nodes": [
               {
                 "id": "0",
-                "label": "New api Pod",
-                "detail": "Selector counts app=api replicas",
+                "label": "New copy of the app",
+                "detail": "app=api",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Zone east",
-                "detail": "Two matching Pods",
+                "detail": "2 copies",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "Zone west",
-                "detail": "One matching Pod",
+                "detail": "1 copy",
                 "type": "node",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Scheduler",
-                "detail": "maxSkew=1; DoNotSchedule",
+                "detail": "The difference may be 1 at most",
                 "type": "control",
                 "state": "active"
               }
@@ -307,7 +307,7 @@
               {
                 "from": "0",
                 "to": "3",
-                "label": "policy decision",
+                "label": "your choice",
                 "state": "active"
               }
             ],
@@ -319,47 +319,47 @@
     "id": "m07-l03-spread"
   },
   {
-    "title": "Admission budget precedes placement",
+    "title": "The budget is checked before the kitchen",
     "kind": "policy",
-    "description": "Follow LimitRange mutation into ResourceQuota accounting and then scheduler placement.",
-    "assumption": "One namespace and one CPU request budget; real quotas can track many resources.",
+    "description": "See how a namespace gives a Pod default values and then checks its budget.",
+    "assumption": "One namespace with a budget for CPU requests only.",
     "frames": [
       {
-        "title": "Submit incomplete resources",
-        "narration": "The submitted Pod has no CPU request, but admission has not yet completed.",
+        "title": "A Pod without numbers",
+        "narration": "The Pod does not say how much CPU it needs.",
         "nodes": [
           {
             "id": "0",
-            "label": "Submitted Pod",
-            "detail": "CPU request omitted",
+            "label": "New Pod",
+            "detail": "Did not say how much CPU it needs",
             "type": "object",
             "state": "active"
           },
           {
             "id": "1",
             "label": "LimitRange",
-            "detail": "Default CPU request 100m",
+            "detail": "Default request: 100m",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "ResourceQuota",
-            "detail": "1 CPU hard; 950m already used",
+            "detail": "Budget 1000m, 950m used",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API admission",
-            "detail": "Mutate, validate, persist",
+            "label": "API server",
+            "detail": "Fills in, checks, saves",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Uses admitted requests",
+            "detail": "Looks for a node after that",
             "type": "control",
             "state": "idle"
           }
@@ -368,47 +368,47 @@
           {
             "from": "0",
             "to": "3",
-            "label": "create request",
+            "label": "create",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Apply defaults",
-        "narration": "LimitRange supplies a 100m CPU request, changing the amount quota and scheduling must account for.",
+        "title": "The default is filled in",
+        "narration": "The LimitRange adds a request of 100m. From now on this number counts.",
         "nodes": [
           {
             "id": "0",
-            "label": "Defaulted Pod",
-            "detail": "CPU request now 100m",
+            "label": "New Pod",
+            "detail": "Now asks for 100m",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "LimitRange",
-            "detail": "Default CPU request 100m",
+            "detail": "Default request: 100m",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
             "label": "ResourceQuota",
-            "detail": "1 CPU hard; 950m already used",
+            "detail": "Budget 1000m, 950m used",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API admission",
-            "detail": "Mutate, validate, persist",
+            "label": "API server",
+            "detail": "Fills in, checks, saves",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Uses admitted requests",
+            "detail": "Looks for a node after that",
             "type": "control",
             "state": "idle"
           }
@@ -417,48 +417,48 @@
           {
             "from": "1",
             "to": "3",
-            "label": "default 100m",
+            "label": "fill in 100m",
             "state": "active"
           }
         ],
         "code": "defaultRequest:\n  cpu: 100m"
       },
       {
-        "title": "Reject an over-budget create",
-        "narration": "950m plus 100m exceeds the 1 CPU namespace quota. Admission rejects the Pod rather than leaving that Pod Pending.",
+        "title": "Over the budget",
+        "narration": "950m plus 100m is more than 1000m. The API server refuses the Pod. It is not Pending, because it does not exist.",
         "nodes": [
           {
             "id": "0",
-            "label": "Rejected proposal",
-            "detail": "Defaulted CPU request 100m; not persisted",
+            "label": "Refused Pod",
+            "detail": "Asked for 100m, was not saved",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "LimitRange",
-            "detail": "Default CPU request 100m",
+            "detail": "Default request: 100m",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "ResourceQuota",
-            "detail": "1 CPU hard; 950m already used",
+            "detail": "Budget 1000m, 950m used",
             "type": "object",
             "state": "warning"
           },
           {
             "id": "3",
-            "label": "API admission",
-            "detail": "Mutate, validate, persist",
+            "label": "API server",
+            "detail": "Fills in, checks, saves",
             "type": "control",
             "state": "failed"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Uses admitted requests",
+            "detail": "Looks for a node after that",
             "type": "control",
             "state": "idle"
           }
@@ -467,47 +467,47 @@
           {
             "from": "3",
             "to": "2",
-            "label": "1050m > 1000m",
+            "label": "1050m is over 1000m",
             "state": "blocked"
           }
         ]
       },
       {
-        "title": "Free budget then place",
-        "narration": "After accounted requests fall sufficiently, a new create can pass quota. The scheduler still independently checks node capacity.",
+        "title": "When the budget has room",
+        "narration": "After another Pod is gone, a new one can pass. Then the scheduler still has to find a node with room.",
         "nodes": [
           {
             "id": "0",
-            "label": "New Pod create",
-            "detail": "CPU request 100m; admitted after budget is freed",
+            "label": "New Pod",
+            "detail": "Asks for 100m, and the budget has room",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "LimitRange",
-            "detail": "Default CPU request 100m",
+            "detail": "Default request: 100m",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
             "label": "ResourceQuota",
-            "detail": "1 CPU hard; 800m already used before this create",
+            "detail": "Budget 1000m, 800m used",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "3",
-            "label": "API admission",
-            "detail": "Mutate, validate, persist",
+            "label": "API server",
+            "detail": "Fills in, checks, saves",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
             "label": "Scheduler",
-            "detail": "Uses admitted requests",
+            "detail": "Looks for a node after that",
             "type": "control",
             "state": "active"
           }
@@ -516,7 +516,7 @@
           {
             "from": "3",
             "to": "4",
-            "label": "persisted Pod",
+            "label": "saved, find a node",
             "state": "active"
           }
         ],
@@ -526,45 +526,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Surge exceeds a fitting final state",
-        "description": "A rollout needs temporary additional Pods that exceed quota.",
+        "label": "An update needs more for a short time",
+        "description": "The old and the new copies run side by side.",
         "frames": [
           {
-            "title": "Final state would fit",
-            "narration": "Eight replicas at 100m request total 800m, below the 1 CPU budget.",
+            "title": "Eight copies fit",
+            "narration": "Eight copies with 100m each need 800m. That is within the budget.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Eight desired replicas",
-                "detail": "100m each; final total 800m",
+                "label": "Eight copies",
+                "detail": "100m each, 800m together",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "LimitRange",
-                "detail": "Default CPU request 100m",
+                "detail": "Default request: 100m",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "ResourceQuota",
-                "detail": "1 CPU hard; final 800m; proposed overlap 1100m",
+                "detail": "Budget 1000m, 1100m needed during the update",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "3",
-                "label": "API admission",
-                "detail": "Mutate, validate, persist",
+                "label": "API server",
+                "detail": "Fills in, checks, saves",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Uses admitted requests",
+                "detail": "Looks for a node after that",
                 "type": "control",
                 "state": "idle"
               }
@@ -572,41 +572,41 @@
             "edges": []
           },
           {
-            "title": "Overlap exceeds quota",
-            "narration": "Three surge replicas would raise requests to 1100m. The ReplicaSet receives creation failures for the excess.",
+            "title": "Eleven copies do not",
+            "narration": "During the update three more copies should start. That makes 1100m, so some of them are refused.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Eight desired replicas",
-                "detail": "100m each; final total 800m",
+                "label": "Eight copies",
+                "detail": "100m each, 800m together",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "LimitRange",
-                "detail": "Default CPU request 100m",
+                "detail": "Default request: 100m",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "ResourceQuota",
-                "detail": "1 CPU hard; final 800m; proposed overlap 1100m",
+                "detail": "Budget 1000m, 1100m needed during the update",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "API admission",
-                "detail": "Mutate, validate, persist",
+                "label": "API server",
+                "detail": "Fills in, checks, saves",
                 "type": "control",
                 "state": "failed"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Uses admitted requests",
+                "detail": "Looks for a node after that",
                 "type": "control",
                 "state": "idle"
               }
@@ -615,47 +615,47 @@
               {
                 "from": "3",
                 "to": "2",
-                "label": "surge rejected",
+                "label": "extra copies refused",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Inspect the controller events",
-            "narration": "Describe the ReplicaSet and adjust surge, budget or resource settings with the intended availability trade-off.",
+            "title": "Look at the ReplicaSet",
+            "narration": "kubectl describe on the ReplicaSet shows \"exceeded quota\". Allow fewer extra copies or raise the budget.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Eight desired replicas",
-                "detail": "100m each; final total 800m",
+                "label": "Eight copies",
+                "detail": "100m each, 800m together",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "LimitRange",
-                "detail": "Default CPU request 100m",
+                "detail": "Default request: 100m",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
                 "label": "ResourceQuota",
-                "detail": "1 CPU hard; final 800m; proposed overlap 1100m",
+                "detail": "Budget 1000m, 1100m needed during the update",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API admission",
-                "detail": "Mutate, validate, persist",
+                "label": "API server",
+                "detail": "Fills in, checks, saves",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
                 "label": "Scheduler",
-                "detail": "Uses admitted requests",
+                "detail": "Looks for a node after that",
                 "type": "control",
                 "state": "idle"
               }
@@ -664,7 +664,7 @@
               {
                 "from": "3",
                 "to": "4",
-                "label": "no new Pod yet",
+                "label": "nothing to place",
                 "state": "blocked"
               }
             ],

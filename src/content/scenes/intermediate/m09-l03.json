@@ -1,53 +1,53 @@
 [
   {
-    "title": "A supported driver turns a snapshot request into a recovery point",
+    "title": "A photo of a disk",
     "kind": "storage",
-    "description": "Trace snapshot request, class, controller, content binding and application consistency boundaries.",
-    "assumption": "A snapshot-capable CSI driver and snapshot CRDs/controller are installed; one source volume only.",
+    "description": "See how a snapshot is made, and what the app has to do first.",
+    "assumption": "The storage can make snapshots, and the extra parts for it are installed.",
     "frames": [
       {
-        "title": "Choose the application boundary",
-        "narration": "The application decides whether to checkpoint or quiesce. Storage alone cannot infer transaction completion across memory and disks.",
+        "title": "First, hold still",
+        "narration": "If the app is writing, the photo is blurred. Ask the database to write everything down first.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC app-data",
-            "detail": "Live application storage",
+            "detail": "The disk in use",
             "type": "storage",
             "state": "active"
           },
           {
             "id": "1",
             "label": "VolumeSnapshot",
-            "detail": "Names source PVC",
+            "detail": "\"Take a photo of this claim\"",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "SnapshotClass",
-            "detail": "Driver + deletion policy",
+            "label": "VolumeSnapshotClass",
+            "detail": "Which storage takes it",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Snapshot controller",
-            "detail": "Coordinates driver operation",
+            "detail": "Does the work",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "SnapshotContent",
-            "detail": "Backend snapshot handle",
+            "label": "The photo itself",
+            "detail": "Kept by the storage system",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Application",
-            "detail": "Flush/checkpoint responsibility",
+            "label": "App",
+            "detail": "Finishes writing first",
             "type": "pod",
             "state": "active"
           }
@@ -56,54 +56,54 @@
           {
             "from": "5",
             "to": "0",
-            "label": "checkpoint if required",
+            "label": "finish writing",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Submit a snapshot request",
-        "narration": "VolumeSnapshot references the source PVC and a compatible class; the class identifies the driver and lifecycle policy.",
+        "title": "Order the photo",
+        "narration": "The VolumeSnapshot names the claim. The class says which storage takes the photo.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC app-data",
-            "detail": "Live application storage",
+            "detail": "The disk in use",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VolumeSnapshot",
-            "detail": "Names source PVC",
+            "detail": "\"Take a photo of this claim\"",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "SnapshotClass",
-            "detail": "Driver + deletion policy",
+            "label": "VolumeSnapshotClass",
+            "detail": "Which storage takes it",
             "type": "object",
             "state": "active"
           },
           {
             "id": "3",
             "label": "Snapshot controller",
-            "detail": "Coordinates driver operation",
+            "detail": "Does the work",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "SnapshotContent",
-            "detail": "Backend snapshot handle",
+            "label": "The photo itself",
+            "detail": "Kept by the storage system",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "Application",
-            "detail": "Flush/checkpoint responsibility",
+            "label": "App",
+            "detail": "Finishes writing first",
             "type": "pod",
             "state": "idle"
           }
@@ -112,60 +112,60 @@
           {
             "from": "1",
             "to": "0",
-            "label": "source",
+            "label": "of this disk",
             "state": "active"
           },
           {
             "from": "1",
             "to": "2",
-            "label": "class",
+            "label": "with this class",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Create and bind backend state",
-        "narration": "The controller and driver create a snapshot handle represented by SnapshotContent and bind it to the request.",
+        "title": "Take it",
+        "narration": "The controller asks the storage for the snapshot and connects it with your order.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC app-data",
-            "detail": "Live application storage",
+            "detail": "The disk in use",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VolumeSnapshot",
-            "detail": "Names source PVC",
+            "detail": "\"Take a photo of this claim\"",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "SnapshotClass",
-            "detail": "Driver + deletion policy",
+            "label": "VolumeSnapshotClass",
+            "detail": "Which storage takes it",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Snapshot controller",
-            "detail": "Coordinates driver operation",
+            "detail": "Does the work",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "SnapshotContent",
-            "detail": "Backend snapshot handle",
+            "label": "The photo itself",
+            "detail": "Kept by the storage system",
             "type": "storage",
             "state": "active"
           },
           {
             "id": "5",
-            "label": "Application",
-            "detail": "Flush/checkpoint responsibility",
+            "label": "App",
+            "detail": "Finishes writing first",
             "type": "pod",
             "state": "idle"
           }
@@ -174,66 +174,66 @@
           {
             "from": "2",
             "to": "3",
-            "label": "driver",
+            "label": "storage driver",
             "state": "active"
           },
           {
             "from": "3",
             "to": "4",
-            "label": "snapshot handle",
+            "label": "take the photo",
             "state": "active"
           },
           {
             "from": "4",
             "to": "1",
-            "label": "bind content",
+            "label": "belongs together",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Observe readyToUse",
-        "narration": "Readiness confirms the snapshot operation checkpoint, while application consistency still depends on the chosen capture procedure.",
+        "title": "Check the photo",
+        "narration": "readyToUse: true means that the storage finished. It does not say that the app data in it is complete.",
         "nodes": [
           {
             "id": "0",
             "label": "PVC app-data",
-            "detail": "Live application storage",
+            "detail": "The disk in use",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "VolumeSnapshot",
-            "detail": "Names source PVC",
+            "detail": "\"Take a photo of this claim\"",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "2",
-            "label": "SnapshotClass",
-            "detail": "Driver + deletion policy",
+            "label": "VolumeSnapshotClass",
+            "detail": "Which storage takes it",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
             "label": "Snapshot controller",
-            "detail": "Coordinates driver operation",
+            "detail": "Does the work",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "SnapshotContent",
-            "detail": "Backend snapshot handle",
+            "label": "The photo itself",
+            "detail": "Kept by the storage system",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "5",
-            "label": "Application",
-            "detail": "Flush/checkpoint responsibility",
+            "label": "App",
+            "detail": "Finishes writing first",
             "type": "pod",
             "state": "idle"
           }
@@ -242,7 +242,7 @@
           {
             "from": "4",
             "to": "1",
-            "label": "readyToUse",
+            "label": "ready to use",
             "state": "active"
           }
         ],
@@ -252,52 +252,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "No snapshot capability",
-        "description": "PVC storage works but the backend is not a snapshot-capable CSI implementation.",
+        "label": "When the storage has no camera",
+        "description": "Not every storage can make snapshots.",
         "frames": [
           {
-            "title": "Source volume is healthy",
-            "narration": "A working mounted PVC does not prove its provisioner supports the snapshot API.",
+            "title": "The disk works fine",
+            "narration": "Reading and writing are no problem. That does not mean that snapshots work.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC app-data",
-                "detail": "Live application storage",
+                "detail": "The disk in use",
                 "type": "storage",
                 "state": "ready"
               },
               {
                 "id": "1",
                 "label": "VolumeSnapshot",
-                "detail": "Names source PVC",
+                "detail": "\"Take a photo of this claim\"",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "SnapshotClass",
-                "detail": "Driver + deletion policy",
+                "label": "VolumeSnapshotClass",
+                "detail": "Which storage takes it",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Snapshot controller",
-                "detail": "Coordinates driver operation",
+                "detail": "Does the work",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "SnapshotContent",
-                "detail": "Backend snapshot handle",
+                "label": "The photo itself",
+                "detail": "Kept by the storage system",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Application",
-                "detail": "Flush/checkpoint responsibility",
+                "label": "App",
+                "detail": "Finishes writing first",
                 "type": "pod",
                 "state": "idle"
               }
@@ -305,48 +305,48 @@
             "edges": []
           },
           {
-            "title": "Snapshot cannot be realized",
-            "narration": "Missing CRDs, controller or driver capability prevents a valid recovery point from being produced.",
+            "title": "No photo comes",
+            "narration": "The extra parts are missing, or the storage cannot do it. The snapshot is never ready.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC app-data",
-                "detail": "Live application storage",
+                "detail": "The disk in use",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "VolumeSnapshot",
-                "detail": "Names source PVC",
+                "detail": "\"Take a photo of this claim\"",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "2",
-                "label": "SnapshotClass",
-                "detail": "Driver + deletion policy",
+                "label": "VolumeSnapshotClass",
+                "detail": "Which storage takes it",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Snapshot controller",
-                "detail": "Coordinates driver operation",
+                "detail": "Does the work",
                 "type": "control",
                 "state": "failed"
               },
               {
                 "id": "4",
-                "label": "SnapshotContent",
-                "detail": "Backend snapshot handle",
+                "label": "The photo itself",
+                "detail": "Kept by the storage system",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Application",
-                "detail": "Flush/checkpoint responsibility",
+                "label": "App",
+                "detail": "Finishes writing first",
                 "type": "pod",
                 "state": "idle"
               }
@@ -355,54 +355,54 @@
               {
                 "from": "1",
                 "to": "3",
-                "label": "missing capability",
+                "label": "cannot do it",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Use a supported recovery method",
-            "narration": "Inspect capabilities and choose a supported driver or an application-native backup procedure; do not label a file copy as a CSI snapshot.",
+            "title": "Use another way",
+            "narration": "Use the backup tool of the app, such as pg_dump for PostgreSQL, or a storage that can make snapshots.",
             "nodes": [
               {
                 "id": "0",
                 "label": "PVC app-data",
-                "detail": "Live application storage",
+                "detail": "The disk in use",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "VolumeSnapshot",
-                "detail": "Names source PVC",
+                "detail": "\"Take a photo of this claim\"",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "SnapshotClass",
-                "detail": "Driver + deletion policy",
+                "label": "VolumeSnapshotClass",
+                "detail": "Which storage takes it",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
                 "label": "Snapshot controller",
-                "detail": "Coordinates driver operation",
+                "detail": "Does the work",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "SnapshotContent",
-                "detail": "Backend snapshot handle",
+                "label": "The photo itself",
+                "detail": "Kept by the storage system",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "Application",
-                "detail": "Flush/checkpoint responsibility",
+                "label": "App",
+                "detail": "Finishes writing first",
                 "type": "pod",
                 "state": "active"
               }
@@ -411,7 +411,7 @@
               {
                 "from": "5",
                 "to": "0",
-                "label": "application export",
+                "label": "export the data",
                 "state": "active"
               }
             ],
@@ -423,47 +423,47 @@
     "id": "m09-l03-snapshot"
   },
   {
-    "title": "Restore into a new claim before trusting a recovery point",
+    "title": "Hang the copy next to the original",
     "kind": "storage",
-    "description": "Follow snapshot dataSource provisioning and then application-level recovery checks.",
-    "assumption": "A compatible StorageClass supports restoring the ready snapshot and the requested size is sufficient.",
+    "description": "Bring data back from a snapshot without touching the original disk.",
+    "assumption": "The storage can make a new disk from a snapshot, and the new disk is big enough.",
     "frames": [
       {
-        "title": "Request an independent destination",
-        "narration": "The new PVC uses the snapshot as its dataSource instead of editing the original volume in place.",
+        "title": "Ask for a new disk",
+        "narration": "The new claim says: start from this snapshot. The original disk is not touched.",
         "nodes": [
           {
             "id": "0",
-            "label": "Ready snapshot",
-            "detail": "Known point in time",
+            "label": "Snapshot",
+            "detail": "From a known time",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "1",
-            "label": "New PVC",
-            "detail": "app-restored dataSource",
+            "label": "New claim",
+            "detail": "app-restored",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Provisioner",
-            "detail": "Restore-compatible driver",
+            "label": "Storage driver",
+            "detail": "Makes disks from snapshots",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "New volume",
-            "detail": "Independent restored storage",
+            "label": "New disk",
+            "detail": "A copy of its own",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Recovery Pod",
-            "detail": "Isolated integrity check",
+            "label": "Test Pod",
+            "detail": "Looks at the data",
             "type": "pod",
             "state": "idle"
           }
@@ -472,47 +472,47 @@
           {
             "from": "1",
             "to": "0",
-            "label": "dataSource",
+            "label": "made from",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Provision from the snapshot",
-        "narration": "The compatible driver creates a restored volume and binds the destination claim after satisfying class and size requirements.",
+        "title": "The storage makes a copy",
+        "narration": "A new disk is made with the files from the snapshot.",
         "nodes": [
           {
             "id": "0",
-            "label": "Ready snapshot",
-            "detail": "Known point in time",
+            "label": "Snapshot",
+            "detail": "From a known time",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "New PVC",
-            "detail": "app-restored dataSource",
+            "label": "New claim",
+            "detail": "app-restored",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Provisioner",
-            "detail": "Restore-compatible driver",
+            "label": "Storage driver",
+            "detail": "Makes disks from snapshots",
             "type": "control",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "New volume",
-            "detail": "Independent restored storage",
+            "label": "New disk",
+            "detail": "A copy of its own",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Recovery Pod",
-            "detail": "Isolated integrity check",
+            "label": "Test Pod",
+            "detail": "Looks at the data",
             "type": "pod",
             "state": "idle"
           }
@@ -521,53 +521,53 @@
           {
             "from": "1",
             "to": "2",
-            "label": "restore request",
+            "label": "please make a copy",
             "state": "active"
           },
           {
             "from": "2",
             "to": "3",
-            "label": "new volume",
+            "label": "new disk",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Mount without production traffic",
-        "narration": "A recovery Pod mounts the new claim in an isolated environment. The source remains available during verification.",
+        "title": "Look at it in private",
+        "narration": "A test Pod opens the copy. No customer is connected, and the original is still there.",
         "nodes": [
           {
             "id": "0",
-            "label": "Ready snapshot",
-            "detail": "Known point in time",
+            "label": "Snapshot",
+            "detail": "From a known time",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "New PVC",
-            "detail": "app-restored dataSource",
+            "label": "New claim",
+            "detail": "app-restored",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Provisioner",
-            "detail": "Restore-compatible driver",
+            "label": "Storage driver",
+            "detail": "Makes disks from snapshots",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "New volume",
-            "detail": "Independent restored storage",
+            "label": "New disk",
+            "detail": "A copy of its own",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Recovery Pod",
-            "detail": "Isolated integrity check",
+            "label": "Test Pod",
+            "detail": "Looks at the data",
             "type": "pod",
             "state": "active"
           }
@@ -576,47 +576,47 @@
           {
             "from": "3",
             "to": "4",
-            "label": "mount restored claim",
+            "label": "open the copy",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Verify application usability",
-        "narration": "Check markers, integrity and a real application read. Snapshot readiness alone did not prove that the database can recover.",
+        "title": "Does the app understand it?",
+        "narration": "Start the database on the copy and read real data. Only then do you know that the backup works.",
         "nodes": [
           {
             "id": "0",
-            "label": "Ready snapshot",
-            "detail": "Known point in time",
+            "label": "Snapshot",
+            "detail": "From a known time",
             "type": "storage",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "New PVC",
-            "detail": "app-restored dataSource",
+            "label": "New claim",
+            "detail": "app-restored",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Provisioner",
-            "detail": "Restore-compatible driver",
+            "label": "Storage driver",
+            "detail": "Makes disks from snapshots",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "New volume",
-            "detail": "Independent restored storage",
+            "label": "New disk",
+            "detail": "A copy of its own",
             "type": "storage",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Recovery Pod",
-            "detail": "Isolated integrity check",
+            "label": "Test Pod",
+            "detail": "Looks at the data",
             "type": "pod",
             "state": "ready"
           }
@@ -625,7 +625,7 @@
           {
             "from": "4",
             "to": "3",
-            "label": "integrity + read",
+            "label": "read and check",
             "state": "active"
           }
         ]
@@ -634,45 +634,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Files exist but transactions do not recover",
-        "description": "The snapshot captured incompatible application state.",
+        "label": "The files are there, but the database does not start",
+        "description": "The snapshot was taken in the middle of writing.",
         "frames": [
           {
-            "title": "Storage restore succeeds",
-            "narration": "The destination claim binds and the restored filesystem is readable.",
+            "title": "The copy worked",
+            "narration": "The new claim is Bound, and you can see the files.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Ready snapshot",
-                "detail": "Known point in time",
+                "label": "Snapshot",
+                "detail": "From a known time",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "New PVC",
-                "detail": "app-restored dataSource",
+                "label": "New claim",
+                "detail": "app-restored",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Provisioner",
-                "detail": "Restore-compatible driver",
+                "label": "Storage driver",
+                "detail": "Makes disks from snapshots",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "New volume",
-                "detail": "Independent restored storage",
+                "label": "New disk",
+                "detail": "A copy of its own",
                 "type": "storage",
                 "state": "ready"
               },
               {
                 "id": "4",
-                "label": "Recovery Pod",
-                "detail": "Isolated integrity check",
+                "label": "Test Pod",
+                "detail": "Looks at the data",
                 "type": "pod",
                 "state": "idle"
               }
@@ -681,47 +681,47 @@
               {
                 "from": "2",
                 "to": "3",
-                "label": "restore complete",
+                "label": "copy is there",
                 "state": "active"
               }
             ]
           },
           {
-            "title": "Integrity check fails",
-            "narration": "Application logs or integrity checks show that files do not represent a recoverable transaction boundary.",
+            "title": "The database refuses",
+            "narration": "It finds half-written data. For the storage everything is fine. For the app it is not.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Ready snapshot",
-                "detail": "Known point in time",
+                "label": "Snapshot",
+                "detail": "From a known time",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "New PVC",
-                "detail": "app-restored dataSource",
+                "label": "New claim",
+                "detail": "app-restored",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Provisioner",
-                "detail": "Restore-compatible driver",
+                "label": "Storage driver",
+                "detail": "Makes disks from snapshots",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "New volume",
-                "detail": "Independent restored storage",
+                "label": "New disk",
+                "detail": "A copy of its own",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Recovery Pod",
-                "detail": "Isolated integrity check",
+                "label": "Test Pod",
+                "detail": "Looks at the data",
                 "type": "pod",
                 "state": "failed"
               }
@@ -730,47 +730,47 @@
               {
                 "from": "4",
                 "to": "3",
-                "label": "invalid state",
+                "label": "data is broken",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Improve the capture procedure",
-            "narration": "Use an application-native backup or coordinated checkpoint and repeat restoration; do not promote failed recovery data.",
+            "title": "Take the next one better",
+            "narration": "Let the app write everything down first, or use its own backup tool. Then test the restore again.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Ready snapshot",
-                "detail": "Known point in time",
+                "label": "Snapshot",
+                "detail": "From a known time",
                 "type": "storage",
                 "state": "warning"
               },
               {
                 "id": "1",
-                "label": "New PVC",
-                "detail": "app-restored dataSource",
+                "label": "New claim",
+                "detail": "app-restored",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Provisioner",
-                "detail": "Restore-compatible driver",
+                "label": "Storage driver",
+                "detail": "Makes disks from snapshots",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "New volume",
-                "detail": "Independent restored storage",
+                "label": "New disk",
+                "detail": "A copy of its own",
                 "type": "storage",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Recovery Pod",
-                "detail": "Isolated integrity check",
+                "label": "Test Pod",
+                "detail": "Looks at the data",
                 "type": "pod",
                 "state": "idle"
               }
@@ -779,7 +779,7 @@
               {
                 "from": "4",
                 "to": "0",
-                "label": "revisit capture",
+                "label": "take a better snapshot",
                 "state": "active"
               }
             ]

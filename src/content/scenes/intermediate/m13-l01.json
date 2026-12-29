@@ -1,46 +1,46 @@
 [
   {
-    "title": "Review the overlay output that the API will receive",
+    "title": "One recipe, small changes for each branch",
     "kind": "ownership",
-    "description": "Follow a reusable base through structured transformations, rendering and server validation.",
-    "assumption": "The base already contains a Deployment with a replicas field and a matching Service.",
+    "description": "See how Kustomize makes the final YAML from a base and a few changes.",
+    "assumption": "The base has a Deployment and a Service.",
     "frames": [
       {
-        "title": "Start from a known base",
-        "narration": "The base holds ordinary Kubernetes objects. Its selector and port relationships remain important after reuse.",
+        "title": "Start with the recipe",
+        "narration": "The base has the normal files for the app. You do not copy them.",
         "nodes": [
           {
             "id": "0",
-            "label": "Base resources",
-            "detail": "Deployment + Service",
+            "label": "Base",
+            "detail": "The recipe for everybody",
             "type": "object",
             "state": "ready"
           },
           {
             "id": "1",
-            "label": "Training overlay",
-            "detail": "Namespace, image and replica patch",
+            "label": "Overlay",
+            "detail": "Changes for this place",
             "type": "object",
             "state": "active"
           },
           {
             "id": "2",
-            "label": "Rendered manifests",
-            "detail": "Actual objects after transforms",
+            "label": "Final YAML",
+            "detail": "What Kubernetes gets",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API dry-run",
-            "detail": "Schema + admission checks",
+            "label": "Test run",
+            "detail": "Checked, but not applied",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Cluster controllers",
-            "detail": "Reconcile admitted objects",
+            "label": "Cluster",
+            "detail": "Runs it",
             "type": "control",
             "state": "idle"
           }
@@ -49,47 +49,47 @@
           {
             "from": "0",
             "to": "1",
-            "label": "resources reference",
+            "label": "starts from",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Apply focused transformations",
-        "narration": "The overlay changes only intended fields, producing a concrete rendered artifact that can be reviewed.",
+        "title": "Add the small changes",
+        "narration": "The overlay changes only a few things, such as the number of copies. The result is normal YAML that you can read.",
         "nodes": [
           {
             "id": "0",
-            "label": "Base resources",
-            "detail": "Deployment + Service",
+            "label": "Base",
+            "detail": "The recipe for everybody",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Training overlay",
-            "detail": "Namespace, image and replica patch",
+            "label": "Overlay",
+            "detail": "Changes for this place",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered manifests",
-            "detail": "Actual objects after transforms",
+            "label": "Final YAML",
+            "detail": "What Kubernetes gets",
             "type": "object",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "API dry-run",
-            "detail": "Schema + admission checks",
+            "label": "Test run",
+            "detail": "Checked, but not applied",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Cluster controllers",
-            "detail": "Reconcile admitted objects",
+            "label": "Cluster",
+            "detail": "Runs it",
             "type": "control",
             "state": "idle"
           }
@@ -98,48 +98,48 @@
           {
             "from": "1",
             "to": "2",
-            "label": "render",
+            "label": "mix",
             "state": "active"
           }
         ],
         "code": "kubectl kustomize overlays/training"
       },
       {
-        "title": "Validate and diff the result",
-        "narration": "Server dry-run tests API validation and admission without running the application; diff exposes live changes.",
+        "title": "Look before you apply",
+        "narration": "kubectl diff shows what would change. A server dry run checks the YAML without starting anything.",
         "nodes": [
           {
             "id": "0",
-            "label": "Base resources",
-            "detail": "Deployment + Service",
+            "label": "Base",
+            "detail": "The recipe for everybody",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Training overlay",
-            "detail": "Namespace, image and replica patch",
+            "label": "Overlay",
+            "detail": "Changes for this place",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered manifests",
-            "detail": "Actual objects after transforms",
+            "label": "Final YAML",
+            "detail": "What Kubernetes gets",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API dry-run",
-            "detail": "Schema + admission checks",
+            "label": "Test run",
+            "detail": "Checked, but not applied",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Cluster controllers",
-            "detail": "Reconcile admitted objects",
+            "label": "Cluster",
+            "detail": "Runs it",
             "type": "control",
             "state": "idle"
           }
@@ -148,48 +148,48 @@
           {
             "from": "2",
             "to": "3",
-            "label": "dry-run + diff",
+            "label": "check and compare",
             "state": "active"
           }
         ],
         "code": "kubectl apply --dry-run=server -f rendered.yaml"
       },
       {
-        "title": "Apply then verify behavior",
-        "narration": "Controllers see the rendered resources. A rollout check and a real request test are still required after apply.",
+        "title": "Apply and check",
+        "narration": "Now the cluster gets the YAML. Watch the rollout and open the app.",
         "nodes": [
           {
             "id": "0",
-            "label": "Base resources",
-            "detail": "Deployment + Service",
+            "label": "Base",
+            "detail": "The recipe for everybody",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
-            "label": "Training overlay",
-            "detail": "Namespace, image and replica patch",
+            "label": "Overlay",
+            "detail": "Changes for this place",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered manifests",
-            "detail": "Actual objects after transforms",
+            "label": "Final YAML",
+            "detail": "What Kubernetes gets",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "API dry-run",
-            "detail": "Schema + admission checks",
+            "label": "Test run",
+            "detail": "Checked, but not applied",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Cluster controllers",
-            "detail": "Reconcile admitted objects",
+            "label": "Cluster",
+            "detail": "Runs it",
             "type": "control",
             "state": "ready"
           }
@@ -207,45 +207,45 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Patch targets the wrong resource",
-        "description": "The intended replica change is absent or rendering fails.",
+        "label": "The change does not fit",
+        "description": "The overlay looks for an object that does not exist.",
         "frames": [
           {
-            "title": "Target name differs",
-            "narration": "The overlay expects api while the base uses another Deployment name.",
+            "title": "A wrong name",
+            "narration": "The overlay wants to change \"api\", but the Deployment in the base has another name.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Base resources",
-                "detail": "Deployment + Service",
+                "label": "Base",
+                "detail": "The recipe for everybody",
                 "type": "object",
                 "state": "ready"
               },
               {
                 "id": "1",
-                "label": "Training overlay",
-                "detail": "Namespace, image and replica patch",
+                "label": "Overlay",
+                "detail": "Changes for this place",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "2",
-                "label": "Rendered manifests",
-                "detail": "Actual objects after transforms",
+                "label": "Final YAML",
+                "detail": "What Kubernetes gets",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API dry-run",
-                "detail": "Schema + admission checks",
+                "label": "Test run",
+                "detail": "Checked, but not applied",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster controllers",
-                "detail": "Reconcile admitted objects",
+                "label": "Cluster",
+                "detail": "Runs it",
                 "type": "control",
                 "state": "idle"
               }
@@ -253,41 +253,41 @@
             "edges": []
           },
           {
-            "title": "Rendering reveals the mismatch",
-            "narration": "Depending on patch form and matching, the change can fail or not affect the intended object. Inspect the concrete output before applying.",
+            "title": "You see it in the result",
+            "narration": "Kustomize stops with an error, or the change is missing in the YAML. That is why you read it first.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Base resources",
-                "detail": "Deployment + Service",
+                "label": "Base",
+                "detail": "The recipe for everybody",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Training overlay",
-                "detail": "Namespace, image and replica patch",
+                "label": "Overlay",
+                "detail": "Changes for this place",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Rendered manifests",
-                "detail": "Actual objects after transforms",
+                "label": "Final YAML",
+                "detail": "What Kubernetes gets",
                 "type": "object",
                 "state": "warning"
               },
               {
                 "id": "3",
-                "label": "API dry-run",
-                "detail": "Schema + admission checks",
+                "label": "Test run",
+                "detail": "Checked, but not applied",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster controllers",
-                "detail": "Reconcile admitted objects",
+                "label": "Cluster",
+                "detail": "Runs it",
                 "type": "control",
                 "state": "idle"
               }
@@ -296,47 +296,47 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "wrong or missing change",
+                "label": "change not found",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Correct the source target",
-            "narration": "Repair the overlay target and re-render; do not manually edit the live Deployment as the only lasting fix.",
+            "title": "Fix the overlay",
+            "narration": "Correct the name in the overlay and make the YAML again. Do not repair it by hand in the cluster.",
             "nodes": [
               {
                 "id": "0",
-                "label": "Base resources",
-                "detail": "Deployment + Service",
+                "label": "Base",
+                "detail": "The recipe for everybody",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
-                "label": "Training overlay",
-                "detail": "Namespace, image and replica patch",
+                "label": "Overlay",
+                "detail": "Changes for this place",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "2",
-                "label": "Rendered manifests",
-                "detail": "Actual objects after transforms",
+                "label": "Final YAML",
+                "detail": "What Kubernetes gets",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "API dry-run",
-                "detail": "Schema + admission checks",
+                "label": "Test run",
+                "detail": "Checked, but not applied",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster controllers",
-                "detail": "Reconcile admitted objects",
+                "label": "Cluster",
+                "detail": "Runs it",
                 "type": "control",
                 "state": "idle"
               }
@@ -345,7 +345,7 @@
               {
                 "from": "1",
                 "to": "2",
-                "label": "correct target",
+                "label": "right name",
                 "state": "active"
               }
             ]
@@ -356,54 +356,54 @@
     "id": "m13-l01-overlay"
   },
   {
-    "title": "A chart produces resources and a named release history",
+    "title": "A form that fills in itself",
     "kind": "ownership",
-    "description": "Follow chart templates and values into release application, verification and later rollback limits.",
-    "assumption": "Local chart and values are already reviewed; external business state is outside Helm resource rollback.",
+    "description": "See how Helm makes YAML from a chart and your values, and remembers each version.",
+    "assumption": "The chart and the values are checked. Data in a database is not part of Helm.",
     "frames": [
       {
-        "title": "Combine templates and values",
-        "narration": "The chart defines the configuration interface; final values select the manifest details. Package version and application image version are different identifiers.",
+        "title": "Fill in the form",
+        "narration": "A chart has templates with blanks. Your values fill them in. The result is normal YAML.",
         "nodes": [
           {
             "id": "0",
             "label": "Chart",
-            "detail": "Templates + package version",
+            "detail": "A form with blanks",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Values",
-            "detail": "Defaults plus explicit overrides",
+            "detail": "What you fill in",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered resources",
-            "detail": "Concrete Kubernetes objects",
+            "label": "YAML",
+            "detail": "The filled-in form",
             "type": "object",
             "state": "active"
           },
           {
             "id": "3",
-            "label": "Helm release api",
-            "detail": "Revision history in namespace",
+            "label": "Release api",
+            "detail": "Helm remembers each version",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Cluster workload",
-            "detail": "Readiness and customer behavior",
+            "label": "App",
+            "detail": "Runs in the cluster",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "External database",
-            "detail": "Migration side effects",
+            "label": "Database",
+            "detail": "Helm does not know it",
             "type": "storage",
             "state": "idle"
           }
@@ -412,60 +412,60 @@
           {
             "from": "0",
             "to": "2",
-            "label": "template structure",
+            "label": "the form",
             "state": "active"
           },
           {
             "from": "1",
             "to": "2",
-            "label": "effective values",
+            "label": "your answers",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Inspect before install",
-        "narration": "Lint and template make output reviewable, including selectors, privileges and configuration references.",
+        "title": "Read before you install",
+        "narration": "helm template shows the YAML without installing it.",
         "nodes": [
           {
             "id": "0",
             "label": "Chart",
-            "detail": "Templates + package version",
+            "detail": "A form with blanks",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Values",
-            "detail": "Defaults plus explicit overrides",
+            "detail": "What you fill in",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered resources",
-            "detail": "Concrete Kubernetes objects",
+            "label": "YAML",
+            "detail": "The filled-in form",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Helm release api",
-            "detail": "Revision history in namespace",
+            "label": "Release api",
+            "detail": "Helm remembers each version",
             "type": "control",
             "state": "active"
           },
           {
             "id": "4",
-            "label": "Cluster workload",
-            "detail": "Readiness and customer behavior",
+            "label": "App",
+            "detail": "Runs in the cluster",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "External database",
-            "detail": "Migration side effects",
+            "label": "Database",
+            "detail": "Helm does not know it",
             "type": "storage",
             "state": "idle"
           }
@@ -474,55 +474,55 @@
           {
             "from": "2",
             "to": "3",
-            "label": "reviewed artifact",
+            "label": "read it first",
             "state": "active"
           }
         ],
         "code": "helm template api ./chart -n learning -f values-training.yaml"
       },
       {
-        "title": "Apply a release revision",
-        "narration": "Helm tracks a named release while Kubernetes reconciles its objects. Wait settings do not prove every business request works.",
+        "title": "Install and remember",
+        "narration": "Helm sends the YAML to the cluster and saves this version with a number.",
         "nodes": [
           {
             "id": "0",
             "label": "Chart",
-            "detail": "Templates + package version",
+            "detail": "A form with blanks",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Values",
-            "detail": "Defaults plus explicit overrides",
+            "detail": "What you fill in",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered resources",
-            "detail": "Concrete Kubernetes objects",
+            "label": "YAML",
+            "detail": "The filled-in form",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Helm release api",
-            "detail": "Revision history in namespace",
+            "label": "Release api",
+            "detail": "Helm remembers each version",
             "type": "control",
             "state": "idle"
           },
           {
             "id": "4",
-            "label": "Cluster workload",
-            "detail": "Readiness and customer behavior",
+            "label": "App",
+            "detail": "Runs in the cluster",
             "type": "pod",
             "state": "active"
           },
           {
             "id": "5",
-            "label": "External database",
-            "detail": "Migration side effects",
+            "label": "Database",
+            "detail": "Helm does not know it",
             "type": "storage",
             "state": "idle"
           }
@@ -531,54 +531,54 @@
           {
             "from": "3",
             "to": "4",
-            "label": "install / upgrade",
+            "label": "install or upgrade",
             "state": "active"
           }
         ]
       },
       {
-        "title": "Separate resource rollback from data",
-        "narration": "A historical manifest revision can be reapplied, but external migrations or messages may be irreversible or incompatible with old code.",
+        "title": "The way back",
+        "narration": "helm rollback brings back an older version of the YAML. It cannot undo changes in a database.",
         "nodes": [
           {
             "id": "0",
             "label": "Chart",
-            "detail": "Templates + package version",
+            "detail": "A form with blanks",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "1",
             "label": "Values",
-            "detail": "Defaults plus explicit overrides",
+            "detail": "What you fill in",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "2",
-            "label": "Rendered resources",
-            "detail": "Concrete Kubernetes objects",
+            "label": "YAML",
+            "detail": "The filled-in form",
             "type": "object",
             "state": "idle"
           },
           {
             "id": "3",
-            "label": "Helm release api",
-            "detail": "Revision history in namespace",
+            "label": "Release api",
+            "detail": "Helm remembers each version",
             "type": "control",
             "state": "ready"
           },
           {
             "id": "4",
-            "label": "Cluster workload",
-            "detail": "Readiness and customer behavior",
+            "label": "App",
+            "detail": "Runs in the cluster",
             "type": "pod",
             "state": "idle"
           },
           {
             "id": "5",
-            "label": "External database",
-            "detail": "Migration side effects",
+            "label": "Database",
+            "detail": "Helm does not know it",
             "type": "storage",
             "state": "warning"
           }
@@ -587,7 +587,7 @@
           {
             "from": "3",
             "to": "5",
-            "label": "outside rollback boundary",
+            "label": "not part of the way back",
             "state": "blocked"
           }
         ],
@@ -597,52 +597,52 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Resource readiness hides a semantic defect",
-        "description": "All Pods are ready but the configured external backend is wrong.",
+        "label": "Ready, but wrong",
+        "description": "All Pods are ready, and customers still see errors.",
         "frames": [
           {
-            "title": "Release checks pass",
-            "narration": "The configured readiness checks complete and the release command can report success.",
+            "title": "Helm says it worked",
+            "narration": "The Pods passed their readiness checks.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Chart",
-                "detail": "Templates + package version",
+                "detail": "A form with blanks",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Values",
-                "detail": "Defaults plus explicit overrides",
+                "detail": "What you fill in",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Rendered resources",
-                "detail": "Concrete Kubernetes objects",
+                "label": "YAML",
+                "detail": "The filled-in form",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Helm release api",
-                "detail": "Revision history in namespace",
+                "label": "Release api",
+                "detail": "Helm remembers each version",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster workload",
-                "detail": "Readiness and customer behavior",
+                "label": "App",
+                "detail": "Runs in the cluster",
                 "type": "pod",
                 "state": "ready"
               },
               {
                 "id": "5",
-                "label": "External database",
-                "detail": "Migration side effects",
+                "label": "Database",
+                "detail": "Helm does not know it",
                 "type": "storage",
                 "state": "idle"
               }
@@ -657,48 +657,48 @@
             ]
           },
           {
-            "title": "Customer path fails",
-            "narration": "The application targets an incorrect external database or endpoint that the readiness check did not exercise.",
+            "title": "The app calls the wrong database",
+            "narration": "A value was wrong. The readiness check did not test this.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Chart",
-                "detail": "Templates + package version",
+                "detail": "A form with blanks",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Values",
-                "detail": "Defaults plus explicit overrides",
+                "detail": "What you fill in",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "2",
-                "label": "Rendered resources",
-                "detail": "Concrete Kubernetes objects",
+                "label": "YAML",
+                "detail": "The filled-in form",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Helm release api",
-                "detail": "Revision history in namespace",
+                "label": "Release api",
+                "detail": "Helm remembers each version",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster workload",
-                "detail": "Readiness and customer behavior",
+                "label": "App",
+                "detail": "Runs in the cluster",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "External database",
-                "detail": "Migration side effects",
+                "label": "Database",
+                "detail": "Helm does not know it",
                 "type": "storage",
                 "state": "failed"
               }
@@ -707,54 +707,54 @@
               {
                 "from": "4",
                 "to": "5",
-                "label": "wrong configuration",
+                "label": "wrong address",
                 "state": "blocked"
               }
             ]
           },
           {
-            "title": "Use flow-specific verification",
-            "narration": "Run a safe customer-path smoke test, compare effective values and choose a compatible correction or rollback.",
+            "title": "Test what customers do",
+            "narration": "Open the app and try a real order. Compare the values and fix them, or go back.",
             "nodes": [
               {
                 "id": "0",
                 "label": "Chart",
-                "detail": "Templates + package version",
+                "detail": "A form with blanks",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "1",
                 "label": "Values",
-                "detail": "Defaults plus explicit overrides",
+                "detail": "What you fill in",
                 "type": "object",
                 "state": "active"
               },
               {
                 "id": "2",
-                "label": "Rendered resources",
-                "detail": "Concrete Kubernetes objects",
+                "label": "YAML",
+                "detail": "The filled-in form",
                 "type": "object",
                 "state": "idle"
               },
               {
                 "id": "3",
-                "label": "Helm release api",
-                "detail": "Revision history in namespace",
+                "label": "Release api",
+                "detail": "Helm remembers each version",
                 "type": "control",
                 "state": "idle"
               },
               {
                 "id": "4",
-                "label": "Cluster workload",
-                "detail": "Readiness and customer behavior",
+                "label": "App",
+                "detail": "Runs in the cluster",
                 "type": "pod",
                 "state": "idle"
               },
               {
                 "id": "5",
-                "label": "External database",
-                "detail": "Migration side effects",
+                "label": "Database",
+                "detail": "Helm does not know it",
                 "type": "storage",
                 "state": "idle"
               }
@@ -763,7 +763,7 @@
               {
                 "from": "1",
                 "to": "4",
-                "label": "review effective config",
+                "label": "look at the values",
                 "state": "active"
               }
             ],
