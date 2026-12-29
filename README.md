@@ -56,6 +56,7 @@ npm run preview
 
 - 26 modules with three lessons each, in the order you should take them. The foundations and intermediate lessons explain every idea with an example from daily life.
 - An [exam map](https://learn-k8s.chandubodduluri.com/exams/) that shows which lessons prepare you for the KCNA, CKAD, CKA and CKS exams, and what is still missing.
+- [All resources](https://learn-k8s.chandubodduluri.com/resources/): 92 kinds in plain words, each with a comparison and an example file.
 - Foundations, intermediate operations, and advanced internals.
 - **Going further**: six more lessons on running models, and on securing and repairing a cluster.
 - Ten puzzles: broken clusters you repair in the browser, one kubectl command at a time.
