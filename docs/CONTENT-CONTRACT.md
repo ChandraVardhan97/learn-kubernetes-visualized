@@ -46,6 +46,10 @@ Positions are optional. Default renderer lays out up to 6 nodes in a 3-column 2-
 
 The labels and texts in a drawing follow the same rules for plain wording as the lesson.
 
+## The page of all resources
+
+`/resources/` is built from `src/data/resources.ts` and one YAML file for each kind in `src/data/manifests/`. Before you change an example, let a cluster check it: `kubectl apply --dry-run=server --validate=strict -f src/data/manifests/deployment.yaml`. Kinds that Kubernetes makes itself have shortened real output.
+
 ## Share pictures
 
 Every page has a picture for LinkedIn, X and Slack in `public/share`, made from its title and first drawing. After adding a lesson or lab, or changing its title, run `npm run build`, start `npm run preview -- --port 4322`, run `npm run build:share -- <lesson or lab-id>`, and build again. The build fails if a page has no picture.

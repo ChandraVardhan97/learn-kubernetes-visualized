@@ -88,7 +88,7 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
   test.setTimeout(150000);
-  const pages = ['/', '/curriculum/', '/concepts/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
+  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
@@ -175,4 +175,13 @@ test('the header fits from the smallest phone to a tablet held sideways', async 
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(extra, `at ${width}`).toBeLessThanOrEqual(0);
   }
+});
+
+test('a resource opens from its link and can be found by what it does', async ({ page }) => {
+  await page.goto('/resources/#kind-gateway');
+  const gateway = page.locator('#kind-gateway');
+  await expect(gateway.getByText('kind: Gateway', { exact: false }).first()).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Filter resources' }).fill('passwords');
+  await expect(page.locator('#kind-secret')).toBeVisible();
+  await expect(gateway).toBeHidden();
 });

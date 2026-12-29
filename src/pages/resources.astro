@@ -1,0 +1,72 @@
+---
+import { Code } from 'astro:components';
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { resourceGroups, unfinishedKinds, type Resource } from '../data/resources';
+import { getLessons, lessonHref } from '../lib/content';
+import '../styles/reference-pages.css';
+
+const files = import.meta.glob<string>('../data/manifests/*.yaml', { eager: true, query: '?raw', import: 'default' });
+const yamlOf = (item: Resource) => files[`../data/manifests/${item.id}.yaml`];
+const lessons = new Map((await getLessons()).map(lesson => [lesson.data.lessonId, { title: lesson.data.title, href: lessonHref(lesson) }]));
+const total = resourceGroups.reduce((sum, group) => sum + group.items.length, 0);
+const howTo = (item: Resource) => item.output ? 'What it looks like (shortened)' : item.question ? 'Save it as question.yaml and run kubectl create -f question.yaml -o yaml' : item.madeBy ? 'Example' : 'Example you can change';
+---
+<Base title="All resources with YAML" description={`Every kind of Kubernetes resource in plain words, with a tested YAML example for each one: Deployment, Service, Gateway, NetworkPolicy and ${total - 4} more.`} share="lessons"><div class="page-pad">
+ <header class="page-header"><h1>Every Kubernetes resource, with YAML</h1><p>{total} kinds in plain words. Open one to see what it does, what it is like in real life, and an example file. The names in the files are only examples, so change them to fit your app.</p></header>
+ <div class="concept-toolbar">
+  <label class="concept-search"><Icon name="search" size={20}/><span class="sr-only">Filter resources</span><input id="kind-filter" type="search" placeholder="Try deployment, disk or password" autocomplete="off"/></label>
+  <p id="kind-results" role="status"></p>
+ </div>
+ <nav class="level-tabs" aria-label="Groups">{resourceGroups.map(group => <a href={`#${group.id}`}>{group.title}</a>)}</nav>
+ <p class="concept-empty" id="kind-empty" hidden>Nothing matches. Try another word, such as network or storage.</p>
+
+ {resourceGroups.map(group => (
+  <section id={group.id} class="kind-group" aria-labelledby={`${group.id}-title`}>
+   <header><h2 id={`${group.id}-title`}>{group.title}</h2><p>{group.intro}</p></header>
+   {group.items.map(item => (
+    <details class="kind" id={`kind-${item.id}`} data-filter={`${item.kind} ${item.what} ${group.title}`.toLowerCase()}>
+     <summary><h3>{item.kind}</h3><span>{item.what}</span></summary>
+     <div class="kind-body">
+      <div class="kind-text">
+       <p><strong>In real life:</strong> {item.like}</p>
+       {item.madeBy && <p><strong>Who makes it:</strong> {item.madeBy}. You only read it.</p>}
+       {item.note && <p><strong>Good to know:</strong> {item.note}</p>}
+       <p><strong>Command:</strong> <code>{item.command}</code></p>
+       <p class="kind-links">{item.lessons.map(id => <a href={lessons.get(id)!.href}>Lesson: {lessons.get(id)!.title}</a>)}<a href={item.docs}>Official documentation</a></p>
+      </div>
+      {yamlOf(item) && <div class="kind-yaml"><p>{howTo(item)}</p><code-snippet><Code code={yamlOf(item).trimEnd()} lang="yaml" themes={{ light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' }} /></code-snippet></div>}
+     </div>
+    </details>
+   ))}
+  </section>
+ ))}
+ <p class="exam-note">A practice cluster with Kubernetes 1.37 accepted every example that you can apply. Add-ons such as Gateway API and snapshots need their own controller before anything happens. These kinds are still being built and are switched off in a normal cluster, so they are not on this page: {unfinishedKinds}. Istio's VirtualService is not part of Kubernetes. Its counterpart here is HTTPRoute.</p>
+</div>
+<script>
+ const input = document.querySelector<HTMLInputElement>('#kind-filter')!;
+ const kinds = [...document.querySelectorAll<HTMLDetailsElement>('.kind')];
+ const groups = [...document.querySelectorAll<HTMLElement>('.kind-group')];
+
+ function filter() {
+  const words = input.value.trim().toLowerCase();
+  for (const kind of kinds) kind.hidden = !kind.dataset.filter!.includes(words);
+  for (const group of groups) group.hidden = !group.querySelector('.kind:not([hidden])');
+  const shown = kinds.filter(kind => !kind.hidden).length;
+  document.querySelector('#kind-results')!.textContent = words ? `${shown} of ${kinds.length} shown` : '';
+  document.querySelector<HTMLElement>('#kind-empty')!.hidden = shown > 0;
+ }
+ function openLinked() {
+  const kind = kinds.find(item => `#${item.id}` === location.hash);
+  if (!kind) return;
+  kind.open = true;
+  kind.scrollIntoView();
+ }
+ // The address bar always names the kind that was opened last, so it can be shared.
+ for (const kind of kinds) kind.addEventListener('toggle', () => { if (kind.open) history.replaceState(history.state, '', `#${kind.id}`); });
+ input.addEventListener('input', filter);
+ window.addEventListener('hashchange', openLinked);
+ filter();
+ openLinked();
+</script>
+</Base>
