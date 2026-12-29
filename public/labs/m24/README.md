@@ -69,7 +69,7 @@ You have a Dockerfile and a page. No image and no app exist yet.
      set -euo pipefail
      folder=$(mktemp -d)
      cp Dockerfile "$folder"
-     echo 'Menu 2: mango curry' > "$folder/index.html"
+     echo 'Menu 2: mango curry' > "$folder/menu.html"
      docker build -t kv-m24:2.0 "$folder"
      kind load docker-image kv-m24:2.0 --name kv-lab
      kubectl --context kind-kv-lab -n kv-lab apply -f green.yaml

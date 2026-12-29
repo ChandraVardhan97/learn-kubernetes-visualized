@@ -55,7 +55,7 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "README.md",
     "_common.sh",
     "Dockerfile",
-    "index.html",
+    "menu.html",
     "blue.yaml",
     "green.yaml",
     "cleanup.sh"

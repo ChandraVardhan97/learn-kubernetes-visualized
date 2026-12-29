@@ -59,7 +59,7 @@ test('the expanded curriculum preserves visible results and interactive model de
   const volume = page.locator('#scene-m09-l02-csi-path');
   // The written sequence stays available beneath the drawing.
   await volume.getByText('Read all the steps as text', { exact: true }).click();
-  await expect(volume.getByText('The application can open files at its mount path.')).toBeVisible();
+  await expect(volume.getByText('A helper on the node turns the disk into a folder and gives it to the Pod.')).toBeVisible();
 
   await page.goto('/learn/advanced/m17-l02/#scene-m17-l02-hpa-formula');
   const hpa = page.getByRole('region', { name: 'HPA estimate' });

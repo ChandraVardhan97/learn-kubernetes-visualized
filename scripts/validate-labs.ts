@@ -11,6 +11,7 @@ import { labReadme } from '../src/lib/lab-readme';
 const root = 'public/labs';
 assert.deepEqual([...new Set(labs.map(lab => lab.moduleId))].sort(), modules.map(module => module.id).sort(), 'Each module needs a lab');
 assert.equal(new Set(labDownloadPaths).size, labDownloadPaths.length, 'Duplicate download paths');
+assert(!labDownloadPaths.some(path => path.endsWith('/index.html')), 'index.html would replace the page of the lab');
 const exerciseIds = new Set<string>();
 const diagnosticSignatures = new Set<string>();
 let manifests = 0;
