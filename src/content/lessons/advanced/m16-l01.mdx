@@ -1,76 +1,238 @@
 ---
-lessonId: "m16-l01"
-title: "CRDs, schemas, and conversion"
-description: "Add a WebApp resource to the Kubernetes API and see which rules are enforced before a controller is running."
-level: "advanced"
-module: "m16"
-order: 1
-minutes: 16
-prerequisites: ["m14-l03", "m15-l01"]
-objectives: ["Distinguish a CustomResourceDefinition from an instance of the type it defines.", "Predict whether an object will be accepted under the example schema.", "Explain served versions, storage versions, and how a controller reports observed generation."]
-concepts: [{"id": "m16-l01-crd-registration", "title": "API registration precedes reconciliation", "scene": "m16-l01-crd-registration"}, {"id": "m16-l01-crd-version-status", "title": "Representation, storage, and observed generation", "scene": "m16-l01-crd-version-status"}]
-sources: [{"title": "Custom resource definitions", "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/"}, {"title": "CRD versioning and conversion", "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/"}]
-lab: "m16"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m16-l01",
+  "title": "Teach Kubernetes a new word",
+  "description": "Add your own kind of object with a CustomResourceDefinition, check what people write into it, and change it later without breaking anything.",
+  "level": "advanced",
+  "module": "m16",
+  "order": 1,
+  "minutes": 11,
+  "prerequisites": [
+    "m14-l03",
+    "m15-l01"
+  ],
+  "objectives": [
+    "Create a new kind and an object of it.",
+    "Refuse wrong input with a schema.",
+    "Explain why an accepted object does not do anything yet."
+  ],
+  "concepts": [
+    {
+      "id": "m16-l01-crd-registration",
+      "title": "API registration precedes reconciliation",
+      "scene": "m16-l01-crd-registration"
+    },
+    {
+      "id": "m16-l01-crd-version-status",
+      "title": "Representation, storage, and observed generation",
+      "scene": "m16-l01-crd-version-status"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Custom resource definitions",
+      "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/"
+    },
+    {
+      "title": "Versions in CustomResourceDefinitions",
+      "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/"
+    }
+  ],
+  "lab": "m16",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-adding-an-api-does-not-add-behavior" aria-hidden="true" />Add a new object type to the API
+## Everybody copies the same three files
 
-A platform team wants app authors to ask for a web app with a message and replica count. The lab reconciler supplies a Deployment and a ConfigMap for the page content. A **CustomResourceDefinition (CRD)** registers a new type with the Kubernetes API. After registering `WebApp`, clients can create and watch WebApp objects. Each saved WebApp is an instance of that custom type. A separate controller has to read the object and create the application resources.
+At the Mango Tree, every new web page needs a Deployment, a Service and a ConfigMap. People copy the files from the last page, forget to change one name, and ask you for help.
 
-Register the type, apply the WebApp, and start the demo reconciler in the scene. Before registration, the API cannot find that resource endpoint. Afterwards, the API can validate and store a WebApp even if no Deployment is created yet. This lets you diagnose the API definition and the controller independently.
+What if they could write only this?
+
+```yaml
+kind: WebApp
+spec:
+  replicas: 2
+  message: Welcome to the Mango Tree
+```
+
+Kubernetes does not know the word `WebApp`. But you can teach it.
+
+<RealLife title="a new form at the office">
+
+An office accepts holiday forms and sick notes. If you bring a note that says "please give me a new chair", they send you away. There is no form for that.
+
+Then the office prints a **new form**: "Request for furniture". It has boxes: which item, how many (1 to 5), for which room. Now they accept your request, check that all boxes are filled in, and put it in a folder.
+
+Do you have a chair now? No. You have a form in a folder. Somebody must **read the folder** and order chairs.
+
+</RealLife>
+
+- The new form is a **CustomResourceDefinition**, or CRD.
+- A form that somebody has filled in is a **custom resource**.
+- The person who reads the folder is a **controller**. Together with its new kind, it is called an **operator**. That is the next lesson.
 
 <Scene id="m16-l01-crd-registration" />
 
-## <span id="walkthrough-a-schema-is-a-compatibility-contract" aria-hidden="true" />Validate input and manage API versions
+## Try it: print the form
 
-The CRD has a schema specifying the fields, types, and validation rules it accepts. The example WebApp requests one replica and a string message. The teaching CRD accepts values from one to five. In a CRD schema, marking fields inside `spec` as required checks them when `spec` exists. To require `spec` itself, add that requirement at the object root. Try an out-of-range replica count using server-side dry run and look for the field the API rejects.
+Save this as `page-crd.yaml`:
 
 ```yaml
-apiVersion: labs.kv.example/v1alpha1
-kind: WebApp
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
 metadata:
-  name: m16
-  namespace: kv-lab
-  labels:
-    lab: m16
+  name: pages.mangotree.example   # always <plural>.<group>
 spec:
-  replicas: 1 # CRD accepts 1 through 5 in this teaching API.
-  message: hello-from-webapp
+  group: mangotree.example
+  scope: Namespaced
+  names:
+    kind: Page
+    plural: pages
+    singular: page
+    shortNames: [pg]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Copies
+          type: integer
+          jsonPath: .spec.replicas
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  maxLength: 200
+                replicas:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 1
+            status:
+              type: object
+              properties:
+                observedGeneration:
+                  type: integer
 ```
 
-A CRD can serve multiple API versions while choosing one as the storage version. Conversion translates different served representations. When representations meaningfully differ, the conversion must preserve the data clients need. Before retiring an old storage version, migrate stored objects and verify the supported versions.
+Most of it is the **schema**: the boxes of the form, and what may be written in them. Without the word, this fails:
 
-Controllers write **status** to describe what they observed. The API’s `metadata.generation` changes when desired state changes for the resource. A controller can report an `observedGeneration` in status or conditions to indicate which spec it evaluated. Look at the scene and ask whether a previously healthy condition describes the most recent edit.
+```bash
+kubectl get pages || true
+kubectl apply -f page-crd.yaml
+kubectl wait --for=condition=Established crd/pages.mangotree.example --timeout=30s
+kubectl explain page.spec
+```
+
+The first command says that it does not know the resource. After that, even `kubectl explain` knows it. Now fill in a form. Save it as `page.yaml`:
+
+```yaml
+apiVersion: mangotree.example/v1alpha1
+kind: Page
+metadata:
+  name: welcome
+spec:
+  message: Welcome to the Mango Tree
+```
+
+```bash
+kubectl apply -f page.yaml
+kubectl get pages
+kubectl get pods
+```
+
+There is the page, and you did not write `replicas`, so the default is 1. But there is no Pod. The form is in the folder, and nobody reads it.
+
+And what if somebody writes nonsense?
+
+```bash
+sed 's/^spec:/spec:\n  replicas: 50/' page.yaml | kubectl apply -f - || true
+```
+
+`spec.replicas in body should be less than or equal to 5`. The API server refuses it before any controller sees it. A good schema saves you a lot of questions.
+
+## Has the controller seen my change?
+
+Whenever somebody changes the `spec`, Kubernetes raises a counter: `metadata.generation`. When the controller has dealt with it, it writes the same number into `status.observedGeneration`.
+
+If generation is 4 and observedGeneration is 3, then the status still talks about yesterday's version. "Ready" does not mean anything yet.
 
 <Scene id="m16-l01-crd-version-status" />
 
-## <span id="practice-test-the-api-before-the-controller" aria-hidden="true" />Test acceptance before running the controller
+That is also why `status` is separate in the CRD (`subresources`). People write the spec, and the controller writes the status. Neither can overwrite the other by mistake.
 
-Run the commands from the downloaded module directory in the disposable cluster. The `Established` condition means the CRD has been registered. `kubectl explain` reads schema information, and `get` confirms an instance was stored. Verify both successful and rejected dry-run payloads in the [custom resource lab](/labs/m16/) before moving on to the reconciler.
+## Change the form later
+
+Your first form will not be perfect. A CRD can have several versions at the same time:
+
+- `served: true` means that people may use this version.
+- `storage: true` means that objects are saved in this version. Exactly one can have it.
+
+If the versions differ in more than new, optional boxes, you need a **conversion webhook**: a program that translates between them. And before you remove an old version, save all objects again in the new one. Otherwise old forms are still lying at the bottom of the folder. `status.storedVersions` in the CRD lists what might still be there.
 
 ```bash
-# Run from the downloaded m16 directory.
-kubectl --context kind-kv-lab apply -f crd.yaml
-kubectl --context kind-kv-lab wait --for=condition=Established crd/webapps.labs.kv.example --timeout=60s
-kubectl --context kind-kv-lab -n kv-lab apply -f resources.yaml
-kubectl --context kind-kv-lab explain webapp.spec
-kubectl --context kind-kv-lab -n kv-lab get webapp m16 -o yaml
+kubectl get crd pages.mangotree.example -o jsonpath='{.status.storedVersions}{"\n"}'
+kubectl delete -f page-crd.yaml
+kubectl get pages || true
 ```
 
-## <span id="pitfalls-api-deletion-is-data-deletion" aria-hidden="true" />Protect stored data when changing an API
+Look at what the second command did. You deleted the *form*, and all filled-in pages are gone with it.
 
-Deleting a CRD deletes the custom objects it manages. For a real API, plan migration and document its data ownership before replacing or retiring it. When making a schema change, test both existing objects and new inputs.
+## Mistakes people make
+
+**Deleting a CRD to reinstall an add-on.** All objects of this kind are deleted too, in every namespace. If the kind was `Database`, that can be the end of your databases.
+
+**Thinking that `created` means that it works.** It means that the form was filled in correctly.
+
+**A schema without limits.** Then the mistakes only show up deep inside the controller.
+
+**Using a CRD as a database.** etcd is made for a modest number of small objects, not for orders or logs.
+
+<KeyPoints>
+
+- A CRD teaches the API server a new kind. A custom resource is one object of that kind.
+- The schema refuses wrong input early.
+- Without a controller, the object is saved and nothing happens.
+- Compare `generation` with `observedGeneration` before you believe the status.
+- Deleting a CRD deletes all of its objects.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Typical task: "List the custom resources of this cluster, and write the documentation of one field into a file." Use `kubectl get crd`, then `kubectl explain certificate.spec.subject`. With `kubectl api-resources --api-group=mangotree.example` you find all kinds of a group.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>WebApp generation is 4 and status still reports Ready from observedGeneration 3. What can you conclude about generation 4?</summary>
+<summary>You installed a CRD and created a `Database` object. `kubectl get databases` shows it, but no Pod starts. What is missing?</summary>
 
-The older condition describes the controller’s observation of generation 3. Wait for or investigate a report that covers generation 4 before calling its new configuration ready.
+The operator that reads these objects, or it is not running. The CRD only makes sure that the object can be saved.
 
 </details>
+
+<details>
+
+<summary>generation is 4, observedGeneration is 3, and the status says Ready. Is your last change live?</summary>
+
+Nobody has said so yet. Ready belongs to generation 3. Wait until the numbers are equal. If that does not happen, look at the logs of the controller.
+
+</details>
+
+Practise in the [operator lab](/labs/m16/). Next: somebody starts to read the folder.

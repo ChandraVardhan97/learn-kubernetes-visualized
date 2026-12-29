@@ -1,157 +1,99 @@
 [
   {
-    "title": "Persistence preserves deletion as well as data",
+    "id": "m20-l02-stateful-loss",
+    "title": "The locker keeps mistakes too",
     "kind": "storage",
-    "description": "The script removes the file from the mounted PVC and verifies absence; a Pod restart cannot undo this deletion.",
-    "assumption": "The CSV is quiescent during copy; this does not model concurrent database transaction consistency.",
+    "description": "See why a new Pod does not bring a deleted file back.",
+    "assumption": "One Pod with one volume.",
     "frames": [
       {
-        "title": "Write then quiesce",
-        "narration": "The single writer finishes the CSV record before a backup is captured.",
+        "title": "The Pod may go",
+        "narration": "The volume keeps the file, even if the Pod is replaced.",
         "nodes": [
           {
-            "id": "writer",
-            "label": "m20-data Pod",
+            "id": "a",
+            "label": "Pod",
             "type": "pod",
-            "detail": "Single quiescent writer",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "UID 11"
           },
           {
-            "id": "pvc",
-            "label": "PVC m20",
+            "id": "v",
+            "label": "Volume",
             "type": "storage",
-            "detail": "Mounted /data",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "backup",
-            "label": "Private host backup",
-            "type": "storage",
-            "detail": "Outside cluster",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "delete",
-            "label": "Logical deletion",
-            "type": "actor",
-            "detail": "Removes orders.csv",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "orders.csv"
           }
         ],
         "edges": [
           {
-            "to": "pvc",
-            "label": "write complete record",
-            "state": "active",
-            "from": "writer"
+            "from": "a",
+            "to": "v",
+            "label": "write",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Keep an external copy",
-        "narration": "The script captures the bounded file in a private host directory and verifies its exact bytes before deleting the live file.",
+        "title": "Somebody deletes the file",
+        "narration": "The volume keeps that as well. Now it is empty.",
         "nodes": [
           {
-            "id": "writer",
-            "label": "m20-data Pod",
-            "type": "pod",
-            "detail": "Single quiescent writer",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pvc",
-            "label": "PVC m20",
-            "type": "storage",
-            "detail": "Mounted /data",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "backup",
-            "label": "Private host backup",
-            "type": "storage",
-            "detail": "Outside cluster",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "delete",
-            "label": "Logical deletion",
+            "id": "y",
+            "label": "Somebody",
             "type": "actor",
-            "detail": "Removes orders.csv",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "UID 11"
+          },
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "failed",
+            "detail": "Empty"
           }
         ],
         "edges": [
           {
-            "to": "backup",
-            "label": "stream quiescent file",
-            "state": "active",
-            "from": "pvc"
+            "from": "y",
+            "to": "v",
+            "label": "rm orders.csv",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Delete the actual record",
-        "narration": "The script removes the file from the mounted PVC and verifies absence; a Pod restart cannot undo this deletion.",
+        "title": "A new Pod",
+        "narration": "It gets the same volume, and the file is still gone.",
         "nodes": [
           {
-            "id": "writer",
-            "label": "m20-data Pod",
+            "id": "b",
+            "label": "Pod",
             "type": "pod",
-            "detail": "Single quiescent writer",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "UID 22, new"
           },
           {
-            "id": "pvc",
-            "label": "PVC m20",
+            "id": "v",
+            "label": "Volume",
             "type": "storage",
-            "detail": "Mounted /data",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "backup",
-            "label": "Private host backup",
-            "type": "storage",
-            "detail": "Outside cluster",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "delete",
-            "label": "Logical deletion",
-            "type": "actor",
-            "detail": "Removes orders.csv",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "state": "failed",
+            "detail": "Empty"
           }
         ],
         "edges": [
           {
-            "to": "pvc",
-            "label": "remove current file",
-            "state": "active",
-            "from": "delete"
+            "from": "b",
+            "to": "v",
+            "label": "where is it?",
+            "state": "active"
           }
         ]
       }
@@ -159,356 +101,286 @@
     "variants": [
       {
         "id": "failure",
-        "label": "No retained copy",
-        "description": "Restarting a consumer cannot recover bytes no longer present in its volume.",
+        "label": "What helps?",
+        "description": "Not everything that sounds safe is a backup.",
         "frames": [
           {
-            "title": "File is removed",
-            "narration": "The current persistent filesystem no longer contains orders.csv.",
+            "title": "A replica does not help",
+            "narration": "It copies the deletion too, within milliseconds.",
             "nodes": [
               {
-                "id": "writer",
-                "label": "m20-data Pod",
+                "id": "a",
+                "label": "Pod",
                 "type": "pod",
-                "detail": "Single quiescent writer",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "UID 11"
               },
               {
-                "id": "pvc",
-                "label": "PVC m20",
+                "id": "v",
+                "label": "Volume",
                 "type": "storage",
-                "detail": "File is missing from retained volume",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "failed",
+                "detail": "Empty"
               },
               {
-                "id": "backup",
-                "label": "Prior backup",
-                "type": "storage",
-                "detail": "No retained copy in this scenario",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
+                "id": "b",
+                "label": "Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": "UID 22, new"
+              }
+            ],
+            "edges": [
               {
-                "id": "delete",
-                "label": "Logical deletion",
-                "type": "actor",
-                "detail": "Removes orders.csv",
-                "x": 35,
-                "y": 230,
+                "from": "v",
+                "to": "b",
+                "label": "deleted here too",
                 "state": "active"
               }
+            ]
+          },
+          {
+            "title": "A restart does not help",
+            "narration": "The Pod was never the problem.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": "UID 22, new"
+              },
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Empty"
+              }
             ],
             "edges": [
               {
-                "to": "pvc",
-                "label": "remove current file",
-                "state": "active",
-                "from": "delete"
+                "from": "b",
+                "to": "v",
+                "label": "still gone",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Pod is recreated",
-            "narration": "The new Pod mounts the same claim and sees the same missing file.",
+            "title": "Only a copy helps",
+            "narration": "It lies in another place, and nobody has deleted it there.",
             "nodes": [
               {
-                "id": "writer",
-                "label": "Replacement Pod",
-                "type": "pod",
-                "detail": "Mounts the same claim",
-                "x": 35,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "pvc",
-                "label": "PVC m20",
+                "id": "k",
+                "label": "Copy",
                 "type": "storage",
-                "detail": "File is missing from retained volume",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "ready",
+                "detail": "In another place"
               },
               {
-                "id": "backup",
-                "label": "Prior backup",
+                "id": "v",
+                "label": "Volume",
                 "type": "storage",
-                "detail": "No retained copy in this scenario",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "delete",
-                "label": "Logical deletion",
-                "type": "actor",
-                "detail": "Removes orders.csv",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "orders.csv"
               }
             ],
             "edges": [
               {
-                "to": "writer",
-                "label": "same volume, still missing file",
-                "state": "active",
-                "from": "pvc"
-              }
-            ]
-          },
-          {
-            "title": "Recovery source is absent",
-            "narration": "Without a retained backup or application recovery history, persistence alone provides no earlier record.",
-            "nodes": [
-              {
-                "id": "writer",
-                "label": "m20-data Pod",
-                "type": "pod",
-                "detail": "Single quiescent writer",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "pvc",
-                "label": "PVC m20",
-                "type": "storage",
-                "detail": "Mounted /data",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "backup",
-                "label": "Prior backup",
-                "type": "storage",
-                "detail": "No retained copy in this scenario",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "delete",
-                "label": "Logical deletion",
-                "type": "actor",
-                "detail": "Removes orders.csv",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "backup",
-                "label": "no earlier copy available",
-                "state": "blocked",
-                "from": "pvc"
+                "from": "k",
+                "to": "v",
+                "label": "bring it back",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l02-stateful-loss"
+    ]
   },
   {
-    "title": "Restore bytes, then prove a new Pod sees them",
+    "id": "m20-l02-stateful-restore",
+    "title": "Copy, check, restore, check again",
     "kind": "lifecycle",
-    "description": "A new Pod UID mounts the same PVC and reads the restored content, demonstrating persistence after recovery.",
-    "assumption": "The actual lab has one completed CSV write and tests file restoration, not database recovery or node-loss resilience.",
+    "description": "Bring the file back and prove that it is the right one.",
+    "assumption": "The fingerprint is a SHA-256 checksum.",
     "frames": [
       {
-        "title": "Restore the record",
-        "narration": "kubectl cp restores /data/orders.csv in the existing volume; byte counts and SHA-256 digests must match the private host backup.",
+        "title": "Before: copy and compare",
+        "narration": "Both have the same fingerprint, so the copy is good.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Host CSV backup",
-            "type": "storage",
-            "detail": "Retained original record",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "restore",
-            "label": "Restore file copy",
-            "type": "actor",
-            "detail": "kubectl cp; tar in image",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "pvc",
-            "label": "Existing PVC",
-            "type": "storage",
-            "detail": "Same bound storage",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "newpod",
-            "label": "Replacement Pod",
+            "id": "a",
+            "label": "Pod",
             "type": "pod",
-            "detail": "New UID, same claim",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "UID 11"
           },
           {
-            "id": "verify",
-            "label": "Content assertion",
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "orders.csv"
+          },
+          {
+            "id": "k",
+            "label": "Copy",
+            "type": "storage",
+            "state": "active",
+            "detail": "On your computer"
+          },
+          {
+            "id": "f",
+            "label": "Fingerprint",
             "type": "object",
-            "detail": "order-42,confirmed",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "9c1f"
           }
         ],
         "edges": [
           {
-            "to": "restore",
-            "label": "read retained copy",
-            "state": "active",
-            "from": "backup"
+            "from": "v",
+            "to": "k",
+            "label": "copy",
+            "state": "active"
           },
           {
-            "to": "pvc",
-            "label": "write recovered bytes",
-            "state": "active",
-            "from": "restore"
+            "from": "k",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "f",
+            "label": "the same",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Verify before replacement",
-        "narration": "The script checks exact expected content so a successful write command alone is insufficient.",
+        "title": "The file is gone",
+        "narration": "Stop writing, and stay calm.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Host CSV backup",
-            "type": "storage",
-            "detail": "Retained original record",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "restore",
-            "label": "Restore file copy",
-            "type": "actor",
-            "detail": "kubectl cp; tar in image",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pvc",
-            "label": "Existing PVC",
-            "type": "storage",
-            "detail": "Same bound storage",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "newpod",
-            "label": "Replacement Pod",
+            "id": "a",
+            "label": "Pod",
             "type": "pod",
-            "detail": "New UID, same claim",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "idle",
+            "detail": "UID 11"
           },
           {
-            "id": "verify",
-            "label": "Content assertion",
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "failed",
+            "detail": "Empty"
+          },
+          {
+            "id": "k",
+            "label": "Copy",
+            "type": "storage",
+            "state": "ready",
+            "detail": "On your computer"
+          },
+          {
+            "id": "f",
+            "label": "Fingerprint",
             "type": "object",
-            "detail": "order-42,confirmed",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "ready",
+            "detail": "9c1f"
           }
         ],
         "edges": [
           {
-            "to": "verify",
-            "label": "read exact record",
-            "state": "active",
-            "from": "newpod"
+            "from": "a",
+            "to": "v",
+            "label": "do not write now",
+            "state": "blocked"
           }
         ]
       },
       {
-        "title": "Verify after replacement",
-        "narration": "A new Pod UID mounts the same PVC and reads the restored content, demonstrating persistence after recovery.",
+        "title": "Bring it back",
+        "narration": "Copy it to the volume, and compare the fingerprint again.",
         "nodes": [
           {
-            "id": "backup",
-            "label": "Host CSV backup",
+            "id": "k",
+            "label": "Copy",
             "type": "storage",
-            "detail": "Retained original record",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "On your computer"
           },
           {
-            "id": "restore",
-            "label": "Restore file copy",
-            "type": "actor",
-            "detail": "kubectl cp; tar in image",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pvc",
-            "label": "Existing PVC",
+            "id": "v",
+            "label": "Volume",
             "type": "storage",
-            "detail": "Same bound storage",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "orders.csv"
           },
           {
-            "id": "newpod",
-            "label": "Replacement Pod",
-            "type": "pod",
-            "detail": "New UID, same claim",
-            "x": 35,
-            "y": 230,
-            "state": "active"
-          },
-          {
-            "id": "verify",
-            "label": "Content assertion",
+            "id": "f",
+            "label": "Fingerprint",
             "type": "object",
-            "detail": "order-42,confirmed",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "9c1f"
           }
         ],
         "edges": [
           {
-            "to": "newpod",
-            "label": "mount same claim",
-            "state": "active",
-            "from": "pvc"
+            "from": "k",
+            "to": "v",
+            "label": "restore",
+            "state": "active"
           },
           {
-            "to": "verify",
-            "label": "read exact record",
-            "state": "active",
-            "from": "newpod"
+            "from": "v",
+            "to": "f",
+            "label": "the same",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One more time, with a new Pod",
+        "narration": "The Pod has a new UID, the volume is the same, and the file is still right.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": "UID 22, new"
+          },
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "ready",
+            "detail": "orders.csv"
+          },
+          {
+            "id": "f",
+            "label": "Fingerprint",
+            "type": "object",
+            "state": "ready",
+            "detail": "9c1f"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "v",
+            "label": "read",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "f",
+            "label": "the same",
+            "state": "active"
           }
         ]
       }
@@ -516,195 +388,115 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Backup captured during database writes",
-        "description": "A byte copy can be nonempty yet fail application consistency requirements.",
+        "label": "The copy was never checked",
+        "description": "\"We have a backup, no problem.\"",
         "frames": [
           {
-            "title": "Concurrent writers remain active",
-            "narration": "A hypothetical database changes related files while capture is in progress.",
+            "title": "It was cut off",
+            "narration": "The copy stopped in the middle, and nobody noticed.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Unquiesced database copy",
+                "id": "v",
+                "label": "Volume",
                 "type": "storage",
-                "detail": "Hypothetical multi-file database capture",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "orders.csv"
               },
               {
-                "id": "restore",
-                "label": "Restore file copy",
-                "type": "actor",
-                "detail": "kubectl cp; tar in image",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "pvc",
-                "label": "Existing PVC",
+                "id": "k",
+                "label": "Copy",
                 "type": "storage",
-                "detail": "Same bound storage",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "newpod",
-                "label": "Replacement Pod",
-                "type": "pod",
-                "detail": "New UID, same claim",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "verify",
-                "label": "Content assertion",
-                "type": "object",
-                "detail": "order-42,confirmed",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "On your computer"
               }
             ],
             "edges": [
               {
-                "to": "restore",
-                "label": "read retained copy",
-                "state": "active",
-                "from": "backup"
+                "from": "v",
+                "to": "k",
+                "label": "half of it",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Restore returns bytes",
-            "narration": "The files copy successfully, but their relationships may reflect different transaction points.",
+            "title": "You notice it too late",
+            "narration": "The original is gone, and the fingerprint is another one.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Unquiesced database copy",
+                "id": "v",
+                "label": "Volume",
                 "type": "storage",
-                "detail": "Hypothetical multi-file database capture",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "state": "failed",
+                "detail": "Empty"
               },
               {
-                "id": "restore",
-                "label": "Restore file copy",
-                "type": "actor",
-                "detail": "Bytes copied successfully",
-                "x": 290,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "pvc",
-                "label": "Existing PVC",
+                "id": "k",
+                "label": "Copy",
                 "type": "storage",
-                "detail": "Same bound storage",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "failed",
+                "detail": "On your computer"
               },
               {
-                "id": "newpod",
-                "label": "Replacement Pod",
-                "type": "pod",
-                "detail": "New UID, same claim",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "verify",
-                "label": "Content assertion",
+                "id": "g",
+                "label": "Fingerprint",
                 "type": "object",
-                "detail": "order-42,confirmed",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "failed",
+                "detail": "0000, not the same"
               }
             ],
             "edges": [
               {
-                "to": "restore",
-                "label": "read retained copy",
-                "state": "active",
-                "from": "backup"
-              },
-              {
-                "to": "pvc",
-                "label": "write recovered bytes",
-                "state": "active",
-                "from": "restore"
+                "from": "k",
+                "to": "g",
+                "label": "not the same",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Integrity is unproven",
-            "narration": "Use application-native backup or validated quiescing and verify transaction-level invariants.",
+            "title": "Check it on the day you make it",
+            "narration": "A backup that nobody has tested is only a hope.",
             "nodes": [
               {
-                "id": "backup",
-                "label": "Unquiesced database copy",
-                "type": "storage",
-                "detail": "Hypothetical multi-file database capture",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "restore",
-                "label": "Restore file copy",
+                "id": "y",
+                "label": "You",
                 "type": "actor",
-                "detail": "kubectl cp; tar in image",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "pvc",
-                "label": "Existing PVC",
+                "id": "k",
+                "label": "Copy",
                 "type": "storage",
-                "detail": "Same bound storage",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "On your computer"
               },
               {
-                "id": "newpod",
-                "label": "Replacement Pod",
-                "type": "pod",
-                "detail": "New UID, same claim",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "verify",
-                "label": "Content assertion",
+                "id": "f",
+                "label": "Fingerprint",
                 "type": "object",
-                "detail": "Transaction consistency unverified",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "state": "ready",
+                "detail": "9c1f"
               }
             ],
             "edges": [
               {
-                "to": "verify",
-                "label": "bytes alone cannot prove consistency",
-                "state": "blocked",
-                "from": "newpod"
+                "from": "y",
+                "to": "k",
+                "label": "test it",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "f",
+                "label": "the same",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m20-l02-stateful-restore"
+    ]
   }
 ]

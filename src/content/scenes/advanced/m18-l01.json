@@ -1,207 +1,164 @@
 [
   {
-    "title": "Quorum counts configured voters",
+    "id": "m18-l01-etcd-quorum",
+    "title": "More than half must agree",
     "kind": "cluster",
-    "description": "Writes can commit only with the required healthy agreement; extra API servers do not replace votes.",
-    "assumption": "Voters are simplified to three members; learners, read consistency modes and detailed Raft messages are omitted.",
+    "description": "See when etcd can write, and when it cannot.",
+    "assumption": "Three members, so two must agree.",
     "frames": [
       {
-        "title": "Three configured voters",
-        "narration": "The voting membership contains A, B and C, so quorum is two.",
+        "title": "Three out of three",
+        "narration": "The leader writes the change down and asks the others. Two votes are enough.",
         "nodes": [
           {
-            "id": "api",
-            "label": "API servers",
-            "type": "control",
-            "detail": "Read/write API boundary",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
             "id": "a",
-            "label": "etcd voter A",
-            "type": "storage",
-            "detail": "Configured member",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "b",
-            "label": "etcd voter B",
-            "type": "storage",
-            "detail": "Configured member",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "c",
-            "label": "etcd voter C",
-            "type": "storage",
-            "detail": "Configured member",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "commit",
-            "label": "Committed state",
-            "type": "object",
-            "detail": "Majority required",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
-          }
-        ],
-        "edges": [
-          {
-            "to": "a",
-            "label": "request",
-            "state": "active",
-            "from": "api"
-          },
-          {
-            "to": "b",
-            "label": "replication",
-            "state": "active",
-            "from": "a"
-          },
-          {
-            "to": "c",
-            "label": "replication",
-            "state": "active",
-            "from": "a"
-          }
-        ]
-      },
-      {
-        "title": "One voter unavailable",
-        "narration": "A and B can still form the configured majority while C is unavailable.",
-        "nodes": [
-          {
-            "id": "api",
-            "label": "API servers",
+            "label": "API server",
             "type": "control",
-            "detail": "Read/write API boundary",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "a",
-            "label": "etcd voter A",
-            "type": "storage",
-            "detail": "Configured member",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "b",
-            "label": "etcd voter B",
-            "type": "storage",
-            "detail": "Configured member",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "c",
-            "label": "etcd voter C",
-            "type": "storage",
-            "detail": "Voter unavailable",
-            "x": 35,
-            "y": 230,
-            "state": "failed"
-          },
-          {
-            "id": "commit",
-            "label": "Committed state",
-            "type": "object",
-            "detail": "Majority required",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
-          }
-        ],
-        "edges": [
-          {
-            "to": "b",
-            "label": "replication",
             "state": "active",
-            "from": "a"
+            "detail": "Wants to save a change"
           },
           {
-            "to": "c",
-            "label": "replication",
-            "state": "blocked",
-            "from": "a"
-          }
-        ]
-      },
-      {
-        "title": "Commit with majority",
-        "narration": "Writes can commit only with the required healthy agreement; extra API servers do not replace votes.",
-        "nodes": [
-          {
-            "id": "api",
-            "label": "API servers",
-            "type": "control",
-            "detail": "Read/write API boundary",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "a",
-            "label": "etcd voter A",
+            "id": "x",
+            "label": "Member 1",
             "type": "storage",
-            "detail": "Configured member",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Leader"
           },
           {
-            "id": "b",
-            "label": "etcd voter B",
+            "id": "y",
+            "label": "Member 2",
             "type": "storage",
-            "detail": "Configured member",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "c",
-            "label": "etcd voter C",
+            "id": "z",
+            "label": "Member 3",
             "type": "storage",
-            "detail": "Configured member",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "commit",
-            "label": "Committed state",
-            "type": "object",
-            "detail": "Majority required",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
             "from": "a",
-            "to": "commit",
-            "label": "leader has the entry",
+            "to": "x",
+            "label": "please save",
             "state": "active"
           },
           {
-            "from": "b",
-            "to": "commit",
-            "label": "follower acknowledges; 2 of 3",
+            "from": "x",
+            "to": "y",
+            "label": "agree?",
+            "state": "active"
+          },
+          {
+            "from": "x",
+            "to": "z",
+            "label": "agree?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One has failed",
+        "narration": "Two are left. That is still more than half of three.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Wants to save a change"
+          },
+          {
+            "id": "x",
+            "label": "Member 1",
+            "type": "storage",
+            "state": "active",
+            "detail": "Leader"
+          },
+          {
+            "id": "y",
+            "label": "Member 2",
+            "type": "storage",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "z",
+            "label": "Member 3",
+            "type": "storage",
+            "state": "failed",
+            "detail": "Failed"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "y",
+            "label": "agree?",
+            "state": "active"
+          },
+          {
+            "from": "x",
+            "to": "z",
+            "label": "no answer",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The change counts",
+        "narration": "It is saved. Nobody outside notices that one member is missing.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Wants to save a change"
+          },
+          {
+            "id": "x",
+            "label": "Member 1",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Leader"
+          },
+          {
+            "id": "y",
+            "label": "Member 2",
+            "type": "storage",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "z",
+            "label": "Member 3",
+            "type": "storage",
+            "state": "failed",
+            "detail": "Failed"
+          },
+          {
+            "id": "s",
+            "label": "Change",
+            "type": "object",
+            "state": "active",
+            "detail": "Written down"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "s",
+            "label": "yes",
+            "state": "active"
+          },
+          {
+            "from": "y",
+            "to": "s",
+            "label": "yes, 2 of 3",
             "state": "active"
           }
         ]
@@ -210,570 +167,513 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Two voters lost",
-        "description": "A lone survivor cannot declare itself the majority of a three-voter cluster.",
+        "label": "Two have failed",
+        "description": "One member is left.",
         "frames": [
           {
-            "title": "B and C unavailable",
-            "narration": "The configured voting membership still contains all three until valid membership changes commit.",
+            "title": "Two are gone",
+            "narration": "The third is healthy and has all the data.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API servers",
-                "type": "control",
-                "detail": "Read/write API boundary",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
                 "id": "a",
-                "label": "etcd voter A",
-                "type": "storage",
-                "detail": "Configured member",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "label": "API server",
+                "type": "control",
+                "state": "active",
+                "detail": "Wants to save a change"
               },
               {
-                "id": "b",
-                "label": "etcd voter B",
+                "id": "x",
+                "label": "Member 1",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "warning",
+                "detail": "Healthy, but alone"
               },
               {
-                "id": "c",
-                "label": "etcd voter C",
+                "id": "y",
+                "label": "Member 2",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 35,
-                "y": 230,
-                "state": "failed"
+                "state": "failed",
+                "detail": "Failed"
               },
               {
-                "id": "commit",
-                "label": "New commits",
-                "type": "object",
-                "detail": "1 of 3 available; needs a majority of 2",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "id": "z",
+                "label": "Member 3",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Failed"
               }
             ],
             "edges": [
               {
-                "to": "b",
-                "label": "replication",
-                "state": "blocked",
-                "from": "a"
+                "from": "a",
+                "to": "x",
+                "label": "please save",
+                "state": "active"
               },
               {
-                "to": "c",
-                "label": "replication",
-                "state": "blocked",
-                "from": "a"
+                "from": "x",
+                "to": "y",
+                "label": "no answer",
+                "state": "blocked"
+              },
+              {
+                "from": "x",
+                "to": "z",
+                "label": "no answer",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Only A remains",
-            "narration": "One vote is less than the required two, so normal consensus writes cannot proceed.",
+            "title": "Alone it may not decide",
+            "narration": "It cannot know whether the other two are really gone or are writing something else right now.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API servers",
-                "type": "control",
-                "detail": "Read/write API boundary",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
                 "id": "a",
-                "label": "etcd voter A",
-                "type": "storage",
-                "detail": "Reachable, but cannot form a majority",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "label": "API server",
+                "type": "control",
+                "state": "warning",
+                "detail": "Wants to save a change"
               },
               {
-                "id": "b",
-                "label": "etcd voter B",
+                "id": "x",
+                "label": "Member 1",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "failed",
+                "detail": "Healthy, but alone"
               },
               {
-                "id": "c",
-                "label": "etcd voter C",
+                "id": "y",
+                "label": "Member 2",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 35,
-                "y": 230,
-                "state": "failed"
+                "state": "failed",
+                "detail": "Failed"
               },
               {
-                "id": "commit",
-                "label": "New commits",
-                "type": "object",
-                "detail": "1 of 3 available; needs a majority of 2",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "id": "z",
+                "label": "Member 3",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Failed"
               }
             ],
             "edges": [
               {
-                "to": "commit",
-                "label": "no quorum for writes",
-                "state": "blocked",
-                "from": "a"
+                "from": "a",
+                "to": "x",
+                "label": "no majority, no change",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Plan recovery deliberately",
-            "narration": "Recover members or follow verified disaster recovery; do not count only surviving processes.",
+            "title": "Bring one back",
+            "narration": "With two members, everything works again. You do not have to repair anything else.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API servers",
-                "type": "control",
-                "detail": "Read/write API boundary",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
                 "id": "a",
-                "label": "etcd voter A",
-                "type": "storage",
-                "detail": "Configured member",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Wants to save a change"
               },
               {
-                "id": "b",
-                "label": "etcd voter B",
+                "id": "x",
+                "label": "Member 1",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "ready",
+                "detail": "Leader"
               },
               {
-                "id": "c",
-                "label": "etcd voter C",
+                "id": "y",
+                "label": "Member 2",
                 "type": "storage",
-                "detail": "Voter unavailable",
-                "x": 35,
-                "y": 230,
-                "state": "failed"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "commit",
-                "label": "New commits",
+                "id": "z",
+                "label": "Member 3",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Failed"
+              },
+              {
+                "id": "s",
+                "label": "Change",
                 "type": "object",
-                "detail": "1 of 3 available; needs a majority of 2",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "state": "ready",
+                "detail": "Written down"
               }
             ],
-            "edges": []
+            "edges": [
+              {
+                "from": "x",
+                "to": "y",
+                "label": "agree?",
+                "state": "active"
+              },
+              {
+                "from": "x",
+                "to": "s",
+                "label": "yes",
+                "state": "active"
+              },
+              {
+                "from": "y",
+                "to": "s",
+                "label": "yes, 2 of 3",
+                "state": "active"
+              }
+            ]
           }
         ]
       }
-    ],
-    "id": "m18-l01-etcd-quorum"
+    ]
   },
   {
-    "title": "Redundancy requires independent failure domains",
+    "id": "m18-l01-failure-domains",
+    "title": "Two of them were in the same building",
     "kind": "cluster",
-    "description": "Existing Pods may serve during an API outage, while scheduling and reconciliation are impaired.",
-    "assumption": "The figure illustrates correlated dependencies rather than prescribing one universal cloud topology.",
+    "description": "Count places, not machines.",
+    "assumption": "Three control plane machines.",
     "frames": [
       {
-        "title": "Count domains, not icons",
-        "narration": "Two replicas in one failure domain can disappear in the same infrastructure incident.",
+        "title": "One building each",
+        "narration": "Every machine has its own power, so one failure takes only one of them.",
         "nodes": [
           {
-            "id": "domain",
-            "label": "Shared host / zone",
-            "type": "node",
-            "detail": "Possible correlated failure",
-            "x": 35,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "a",
-            "label": "Control plane A",
-            "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
             "id": "b",
-            "label": "Control plane B",
+            "label": "Building A",
+            "type": "node",
+            "state": "ready",
+            "detail": "Power for two machines"
+          },
+          {
+            "id": "c",
+            "label": "Building B",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Building C",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Machine 1",
             "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "disk",
-            "label": "Disk and network",
-            "type": "storage",
-            "detail": "Consensus latency path",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "y",
+            "label": "Machine 2",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "workers",
-            "label": "Existing workloads",
-            "type": "pod",
-            "detail": "May continue without API",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "z",
+            "label": "Machine 3",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "a",
-            "label": "correlated placement",
-            "state": "active",
-            "from": "domain"
+            "from": "b",
+            "to": "x",
+            "label": "power",
+            "state": "active"
           },
           {
-            "to": "b",
-            "label": "correlated placement",
-            "state": "active",
-            "from": "domain"
+            "from": "c",
+            "to": "y",
+            "label": "power",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "z",
+            "label": "power",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Measure the commit path",
-        "narration": "Network and disk latency affect consensus and election behavior even when processes remain Running.",
+        "title": "Building A goes dark",
+        "narration": "One machine is gone. Two are left, and two are a majority.",
         "nodes": [
           {
-            "id": "domain",
-            "label": "Shared host / zone",
-            "type": "node",
-            "detail": "Possible correlated failure",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "a",
-            "label": "Control plane A",
-            "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
             "id": "b",
-            "label": "Control plane B",
+            "label": "Building A",
+            "type": "node",
+            "state": "failed",
+            "detail": "No power"
+          },
+          {
+            "id": "c",
+            "label": "Building B",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Building C",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Machine 1",
             "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "failed",
+            "detail": ""
           },
           {
-            "id": "disk",
-            "label": "Disk and network",
-            "type": "storage",
-            "detail": "Consensus latency path",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "id": "y",
+            "label": "Machine 2",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "workers",
-            "label": "Existing workloads",
-            "type": "pod",
-            "detail": "May continue without API",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "z",
+            "label": "Machine 3",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "disk",
-            "label": "durable replication",
-            "state": "active",
-            "from": "a"
+            "from": "b",
+            "to": "x",
+            "label": "no power",
+            "state": "blocked"
           },
           {
-            "to": "disk",
-            "label": "durable replication",
-            "state": "active",
-            "from": "b"
+            "from": "c",
+            "to": "y",
+            "label": "power",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "z",
+            "label": "power",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Separate service health",
-        "narration": "Existing Pods may serve during an API outage, while scheduling and reconciliation are impaired.",
+        "title": "Life goes on",
+        "narration": "The control plane works, and nobody was woken up.",
         "nodes": [
           {
-            "id": "domain",
-            "label": "Shared host / zone",
-            "type": "node",
-            "detail": "Possible correlated failure",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "a",
-            "label": "Control plane A",
+            "id": "y",
+            "label": "Machine 2",
             "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "b",
-            "label": "Control plane B",
+            "id": "z",
+            "label": "Machine 3",
             "type": "control",
-            "detail": "API + stacked etcd",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "disk",
-            "label": "Disk and network",
-            "type": "storage",
-            "detail": "Consensus latency path",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "workers",
-            "label": "Existing workloads",
+            "id": "w",
+            "label": "Your apps",
             "type": "pod",
-            "detail": "May continue without API",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "ready",
+            "detail": "On the workers"
           }
         ],
-        "edges": []
+        "edges": [
+          {
+            "from": "y",
+            "to": "w",
+            "label": "works",
+            "state": "active"
+          },
+          {
+            "from": "z",
+            "to": "w",
+            "label": "works",
+            "state": "active"
+          }
+        ]
       }
     ],
     "variants": [
       {
         "id": "failure",
-        "label": "Correlated outage",
-        "description": "All apparent replicas rely on one shared failure source.",
+        "label": "Two in one building",
+        "description": "Somebody put machines 1 and 2 in building A.",
         "frames": [
           {
-            "title": "Shared infrastructure fails",
-            "narration": "A host, zone or storage dependency removes multiple colocated members together.",
+            "title": "It looks safe",
+            "narration": "There are three machines, just as you should have.",
             "nodes": [
               {
-                "id": "domain",
-                "label": "Shared host / zone",
-                "type": "node",
-                "detail": "Possible correlated failure",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "a",
-                "label": "Control plane A",
-                "type": "control",
-                "detail": "Lost in the same failure domain",
-                "x": 290,
-                "y": 45,
-                "state": "failed"
-              },
-              {
                 "id": "b",
-                "label": "Control plane B",
+                "label": "Building A",
+                "type": "node",
+                "state": "ready",
+                "detail": "Power for two machines"
+              },
+              {
+                "id": "c",
+                "label": "Building B",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "Machine 1",
                 "type": "control",
-                "detail": "Lost in the same failure domain",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "disk",
-                "label": "Disk and network",
-                "type": "storage",
-                "detail": "Consensus latency path",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "id": "y",
+                "label": "Machine 2",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "workers",
-                "label": "Existing workloads",
-                "type": "pod",
-                "detail": "May continue without API",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "id": "z",
+                "label": "Machine 3",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "to": "a",
-                "label": "correlated placement",
-                "state": "blocked",
-                "from": "domain"
+                "from": "b",
+                "to": "x",
+                "label": "power",
+                "state": "active"
               },
               {
-                "to": "b",
-                "label": "correlated placement",
-                "state": "blocked",
-                "from": "domain"
+                "from": "b",
+                "to": "y",
+                "label": "power",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "z",
+                "label": "power",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Replica count was misleading",
-            "narration": "Multiple control-plane processes did not provide independent failure tolerance.",
+            "title": "Building A goes dark",
+            "narration": "One failure, and two machines are gone. The third may not decide alone.",
             "nodes": [
               {
-                "id": "domain",
-                "label": "Shared host / zone",
-                "type": "node",
-                "detail": "Possible correlated failure",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "a",
-                "label": "Control plane A",
-                "type": "control",
-                "detail": "Lost in the same failure domain",
-                "x": 290,
-                "y": 45,
-                "state": "failed"
-              },
-              {
                 "id": "b",
-                "label": "Control plane B",
+                "label": "Building A",
+                "type": "node",
+                "state": "failed",
+                "detail": "No power"
+              },
+              {
+                "id": "c",
+                "label": "Building B",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "Machine 1",
                 "type": "control",
-                "detail": "Lost in the same failure domain",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "failed",
+                "detail": ""
               },
               {
-                "id": "disk",
-                "label": "Disk and network",
-                "type": "storage",
-                "detail": "Consensus latency path",
-                "x": 35,
-                "y": 230,
-                "state": "warning"
+                "id": "y",
+                "label": "Machine 2",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
               },
               {
-                "id": "workers",
-                "label": "Existing workloads",
-                "type": "pod",
-                "detail": "May continue without API",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "id": "z",
+                "label": "Machine 3",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "to": "disk",
-                "label": "durable replication",
-                "state": "blocked",
-                "from": "a"
+                "from": "b",
+                "to": "x",
+                "label": "no power",
+                "state": "blocked"
               },
               {
-                "to": "disk",
-                "label": "durable replication",
-                "state": "blocked",
-                "from": "b"
+                "from": "b",
+                "to": "y",
+                "label": "no power",
+                "state": "blocked"
+              },
+              {
+                "from": "c",
+                "to": "z",
+                "label": "power",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Workload continuity is conditional",
-            "narration": "Some existing traffic can continue, but this does not prove a healthy control plane or guaranteed service survival.",
+            "title": "The apps still run",
+            "narration": "But nobody can change or repair anything until building A is back.",
             "nodes": [
               {
-                "id": "domain",
-                "label": "Shared host / zone",
-                "type": "node",
-                "detail": "Possible correlated failure",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "a",
-                "label": "Control plane A",
+                "id": "z",
+                "label": "Machine 3",
                 "type": "control",
-                "detail": "API + stacked etcd",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": ""
               },
               {
-                "id": "b",
-                "label": "Control plane B",
-                "type": "control",
-                "detail": "API + stacked etcd",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "disk",
-                "label": "Disk and network",
-                "type": "storage",
-                "detail": "Consensus latency path",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "workers",
-                "label": "Existing workloads",
+                "id": "w",
+                "label": "Your apps",
                 "type": "pod",
-                "detail": "Existing traffic may continue",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "state": "warning",
+                "detail": "On the workers"
               }
             ],
-            "edges": []
+            "edges": [
+              {
+                "from": "z",
+                "to": "w",
+                "label": "no changes",
+                "state": "blocked"
+              }
+            ]
           }
         ]
       }
-    ],
-    "id": "m18-l01-failure-domains"
+    ]
   }
 ]

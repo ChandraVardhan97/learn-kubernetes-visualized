@@ -1,0 +1,263 @@
+[
+  {
+    "id": "m30-l02-watch",
+    "title": "Who sees what?",
+    "kind": "flow",
+    "description": "Three helpers look at three different places.",
+    "assumption": "A strange program is running in a container.",
+    "frames": [
+      {
+        "title": "Before the start",
+        "narration": "The scanner knows holes that are already known. This image was clean.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Scanner",
+            "type": "service",
+            "state": "active",
+            "detail": "Looks at the image"
+          },
+          {
+            "id": "p",
+            "label": "Pod cache",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Normally does one thing"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "p",
+            "label": "nothing found",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "At the front door",
+        "narration": "The audit log sees requests to the API. There were none.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "active",
+            "detail": "Looks at the API"
+          },
+          {
+            "id": "p",
+            "label": "Pod cache",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Starts /tmp/kworker"
+          },
+          {
+            "id": "i",
+            "label": "Scanner",
+            "type": "service",
+            "state": "ready",
+            "detail": "Looks at the image"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "a",
+            "label": "does not ask",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Inside the container",
+        "narration": "A strange program starts. It has to ask the kernel, and Falco listens there.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Pod cache",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Starts /tmp/kworker"
+          },
+          {
+            "id": "k",
+            "label": "Kernel",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "Falco",
+            "type": "control",
+            "state": "active",
+            "detail": "Listens to the kernel"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "k",
+            "label": "start /tmp/kworker",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "f",
+            "label": "heard it",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The alarm",
+        "narration": "It says which Pod, which program and when. Now you can look.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "Falco",
+            "type": "control",
+            "state": "ready",
+            "detail": "Listens to the kernel"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Pod cache",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Starts /tmp/kworker"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "y",
+            "label": "a new program in cache",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The cat in the house",
+        "description": "The first day with a detector.",
+        "frames": [
+          {
+            "title": "It rings all the time",
+            "narration": "A backup starts a shell every night, and that is normal here.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Colleague",
+                "type": "actor",
+                "state": "active",
+                "detail": "Backup at two o'clock"
+              },
+              {
+                "id": "p",
+                "label": "Pod cache",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Normally does one thing"
+              },
+              {
+                "id": "f",
+                "label": "Falco",
+                "type": "control",
+                "state": "warning",
+                "detail": "Listens to the kernel"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "p",
+                "label": "sh backup.sh",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "f",
+                "label": "heard it",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Do not switch it off",
+            "narration": "\"Never ring in this namespace\" is what a burglar would like most.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "Falco",
+                "type": "control",
+                "state": "failed",
+                "detail": "Listens to the kernel"
+              },
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "y",
+                "label": "silence",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "One narrow exception",
+            "narration": "This command, in this image. Everything else still rings.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "Falco",
+                "type": "control",
+                "state": "ready",
+                "detail": "Listens to the kernel"
+              },
+              {
+                "id": "m",
+                "label": "Colleague",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Backup at two o'clock"
+              },
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "y",
+                "label": "only strange things",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

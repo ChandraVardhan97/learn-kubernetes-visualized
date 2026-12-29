@@ -1,0 +1,200 @@
+---
+{
+  "lessonId": "m30-l01",
+  "title": "Think like a burglar",
+  "description": "Follow an attack from the first small mistake to the whole cluster, and see where you could have stopped it.",
+  "level": "advanced",
+  "module": "m30",
+  "order": 1,
+  "minutes": 12,
+  "prerequisites": [
+    "m29-l03",
+    "m22-l03"
+  ],
+  "objectives": [
+    "Describe the phases of a typical attack.",
+    "Find the weak places of an application on a simple map.",
+    "Name for each phase a protection that you already know."
+  ],
+  "concepts": [
+    {
+      "id": "m30-l01-phases",
+      "title": "The phases of an attack",
+      "scene": "m30-l01-attack"
+    },
+    {
+      "id": "m30-l01-map",
+      "title": "A map of the threats",
+      "scene": "m30-l01-layers"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Cloud native security",
+      "url": "https://kubernetes.io/docs/concepts/security/cloud-native-security/"
+    },
+    {
+      "title": "Kubernetes security checklist",
+      "url": "https://kubernetes.io/docs/concepts/security/security-checklist/"
+    },
+    {
+      "title": "RBAC good practices",
+      "url": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"
+    },
+    {
+      "title": "MITRE ATT&CK for containers",
+      "url": "https://attack.mitre.org/matrices/enterprise/containers/"
+    }
+  ],
+  "lab": "m30",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Nobody comes through the front door
+
+In films, a hacker types very fast, and then a green text says "ACCESS GRANTED". Real break-ins are different. They are slow and boring, and they consist of many **small** mistakes. Not one of them would have been so bad on its own.
+
+If you know how such a chain works, you can break it. And one broken link is enough.
+
+<RealLife title="how a burglar really works">
+
+A burglar walks through the street and looks for a **window that is not quite closed**. He climbs in and is in the laundry room. Nothing to steal there. But on a hook hangs a **bunch of keys**. One of them fits the kitchen. In the kitchen there is a **note** with the code for the safe. Before he goes, he **leaves the window open**, so that he can come back next week.
+
+A closed window would have been enough. Or no keys in the laundry room. Or no note. Or a neighbour who wonders: "Who is that, at three in the morning?"
+
+</RealLife>
+
+## One attack, six steps
+
+This is a story from many real ones. The victim is an online shop.
+
+<Scene id="m30-l01-attack" />
+
+**1. Getting in.** The shop shows PDF invoices and uses an old library for it. It has a hole that is well known. Somebody sends a prepared PDF, and now their program runs in the Pod.
+*What stops it:* scan images, update them, few parts in the image.
+
+**2. Looking around.** "Where am I? Who am I?" In every Pod there is a file with a token, if nobody has switched it off: `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+*What stops it:* `automountServiceAccountToken: false`, no shell and no tools in the image.
+
+**3. Getting more rights.** The ServiceAccount of the shop may read Secrets, "because it was easier that way". Now they have the passwords of all apps in the namespace. Or they may create Pods, and make one with `privileged: true` that has the whole machine in its hands.
+*What stops it:* small roles, Pod Security `restricted`.
+
+**4. Moving on.** From the shop, they try to reach the other services. Payments? Database? Everything answers, because in the cluster everybody may talk to everybody.
+*What stops it:* NetworkPolicies, first closing everything, then opening what is needed.
+
+**5. Staying.** They add a CronJob called `system-cleanup` in `kube-system`. It brings them back every night. Who would notice that?
+*What stops it:* admission rules, GitOps that shows what is not in Git, and the audit log.
+
+**6. The goal.** They copy the customer data. Or they use your CPUs to make crypto coins. You notice it from the bill.
+*What stops it:* limits on outgoing traffic, ResourceQuotas, alarms.
+
+Experts have a large table of all these tricks, **MITRE ATT&CK**. The columns are the phases, and they have names such as initial access, privilege escalation, lateral movement and persistence. You now know what they mean.
+
+## Try the second step yourself
+
+What would an intruder find in an ordinary Pod of yours? Look, but only in your practice cluster:
+
+```bash
+kubectl create namespace burglar
+kubectl run shop -n burglar --image=busybox:1.36 --command -- sleep 600
+kubectl wait -n burglar --for=condition=Ready pod/shop --timeout=60s
+kubectl exec -n burglar shop -- sh -c 'id -un; ls /var/run/secrets/kubernetes.io/serviceaccount; env | grep KUBERNETES_SERVICE_HOST'
+```
+
+They are root. They have a token. They know the address of the API server. All without breaking anything. What may the token do?
+
+```bash
+kubectl auth can-i --list -n burglar --as=system:serviceaccount:burglar:default | head -8
+kubectl create rolebinding easier-that-way -n burglar --clusterrole=edit --serviceaccount=burglar:default
+kubectl auth can-i get secrets -n burglar --as=system:serviceaccount:burglar:default
+kubectl auth can-i create pods -n burglar --as=system:serviceaccount:burglar:default
+```
+
+First it could do almost nothing. After one convenient line, it may read all Secrets and start new Pods. That is the bunch of keys in the laundry room. Now a Pod without it:
+
+```bash
+kubectl run safer -n burglar --image=busybox:1.36 --overrides='{"spec":{"automountServiceAccountToken":false}}' --command -- sleep 600
+kubectl wait -n burglar --for=condition=Ready pod/safer --timeout=60s
+kubectl exec -n burglar safer -- ls /var/run/secrets/kubernetes.io/serviceaccount || true
+kubectl delete namespace burglar
+```
+
+No key on the hook.
+
+## Draw the map before the burglar does
+
+For an app of your own, do this once on paper. It takes an hour, and it is called **threat modelling**:
+
+1. Draw the parts: user, Gateway, app, database, build system, registry.
+2. Draw the arrows: who talks to whom?
+3. Draw a line where trust changes: internet, namespace, node, cloud account.
+4. At every arrow that crosses a line, ask four questions: Can somebody **pretend** to be somebody else here? Can they **read** something? **Change** something? Get **more rights**?
+5. Write down the three worst answers, and do something about them. Not all thirty.
+
+And think in layers, from the outside to the inside: cloud, cluster, container, code. They are called **the four Cs**. If one layer fails, the next one should still hold.
+
+<Scene id="m30-l01-layers" />
+
+## Rights that are more dangerous than they look
+
+Some rights in RBAC sound harmless and are nearly the same as "admin". Look for them:
+
+| Right | Why it is dangerous |
+| --- | --- |
+| `create pods` | Can use every ServiceAccount and every Secret in the namespace |
+| `list secrets` | Shows the content of all of them, not only the names |
+| `pods/exec` | Gets into every container |
+| `escalate`, `bind` on roles | Can give itself more rights |
+| `impersonate` | Can pretend to be somebody else |
+| `nodes/proxy` | Goes straight to the kubelet, past the audit log |
+| `*` | Also everything that will be invented in the future |
+
+## Mistakes people make
+
+**One very strong wall and nothing behind it.** Plan for the wall to break.
+
+**"Who would attack us?"** Most attacks are not meant for you. Programs try every address on the internet, day and night.
+
+**Thinking only of strangers.** A lost laptop or a tired colleague gives the same access.
+
+**Thirty findings, and no repair.** Three that are repaired are worth more.
+
+<KeyPoints>
+
+- An attack is a chain of small mistakes. Break one link.
+- The phases: get in, look around, more rights, move on, stay, reach the goal.
+- Each phase has a protection that you already know.
+- Draw parts, arrows and borders of trust, and ask what could happen there.
+- Cloud, cluster, container, code: four layers, and each one should hold on its own.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKS">
+
+KCNA asks for the four Cs. In the CKS, the tasks are nearly always one link of this chain: take away a token, make a role smaller, close the network, remove `privileged`. If you know which phase you are breaking, you understand the task faster.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A role allows only `create pods` in one namespace, and no Secrets at all. Can its owner still read the Secrets there?</summary>
+
+Yes. They create a Pod that mounts the Secret, and look inside. Whoever may create Pods has, in practice, all Secrets of the namespace.
+
+</details>
+
+<details>
+
+<summary>You can do only one thing today. A web app uses an old library, its token may read all Secrets, and there is no NetworkPolicy. What do you do first?</summary>
+
+There is no single right answer, but take the token away. It is one line, it breaks nothing if the app does not use the API, and it makes the biggest step of the attack impossible. Then update the library, and then add the NetworkPolicy.
+
+</details>
+
+Practise in the [intruder lab](/labs/m30/). Next: how do you notice that somebody is already inside?

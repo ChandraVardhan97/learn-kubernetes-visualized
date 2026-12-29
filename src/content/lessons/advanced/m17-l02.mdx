@@ -1,49 +1,113 @@
 ---
-lessonId: "m17-l02"
-title: "Autoscaling mechanics and feedback"
-description: "Calculate a first autoscaling recommendation and identify the delays before users see extra capacity."
-level: "advanced"
-module: "m17"
-order: 2
-minutes: 16
-prerequisites: ["m17-l01"]
-objectives: ["Estimate an HPA replica recommendation from measured and target utilization.", "Explain how missing metrics, readiness, stabilization, and scaling policies affect the result.", "Diagnose one slow stage between increased demand and ready Pods."]
-concepts: [{"id": "m17-l02-hpa-formula", "title": "Utilization divides usage by requests", "scene": "m17-l02-hpa-formula"}, {"id": "m17-l02-hpa-feedback", "title": "Demand becomes useful capacity after delays", "scene": "m17-l02-hpa-feedback"}]
-sources: [{"title": "Horizontal Pod Autoscaler algorithm", "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"}, {"title": "HPA walkthrough", "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/"}, {"title": "Resource metrics pipeline", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"}, {"title": "HPA scale to zero in Kubernetes 1.37", "url": "https://kubernetes.io/blog/2026/09/02/kubernetes-v1-37-hpa-scale-to-zero-beta/"}]
-lab: "m17"
-reviewed: "2026-12-25"
-kubernetesVersion: "1.38"
+{
+  "lessonId": "m17-l02",
+  "title": "Autoscaling without nasty surprises",
+  "description": "Teach an autoscaler how fast it may go, which numbers count, and how to go down to zero and come back.",
+  "level": "advanced",
+  "module": "m17",
+  "order": 2,
+  "minutes": 11,
+  "prerequisites": [
+    "m17-l01"
+  ],
+  "objectives": [
+    "Predict how many copies the HPA wants when it looks at several numbers.",
+    "Limit how fast it goes up and down.",
+    "Decide whether an app may go down to zero."
+  ],
+  "concepts": [
+    {
+      "id": "m17-l02-hpa-formula",
+      "title": "Utilization divides usage by requests",
+      "scene": "m17-l02-hpa-formula"
+    },
+    {
+      "id": "m17-l02-hpa-feedback",
+      "title": "Demand becomes useful capacity after delays",
+      "scene": "m17-l02-hpa-feedback"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Horizontal Pod Autoscaling",
+      "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"
+    },
+    {
+      "title": "HPA walkthrough",
+      "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/"
+    },
+    {
+      "title": "Scaling to and from zero",
+      "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#scaling-to-and-from-zero"
+    }
+  ],
+  "lab": "m17",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-the-signal-has-a-denominator" aria-hidden="true" />Calculate the first replica recommendation
+## The night the database gave up
 
-An API runs four replicas. Each requests `200m` of CPU and uses about `150m` during a spike. Its average utilization is 75%, and its HPA target is 50%. The basic recommendation is the current count times observed divided by target, rounded up. Here that gives `ceil(4 × 75 / 50) = 6`. The scene lets you change usage and requests separately to see which number drives the recommendation.
+Friday evening. Many orders come in, and the API gets slow. The HPA sees it and starts more copies: 4, 8, 16. Each copy opens 20 connections to the database. The database can take 200. Now nothing works any more.
 
-The **Horizontal Pod Autoscaler** reads metrics periodically and writes a desired scale when the recommendation passes its rules. CPU utilization is measured relative to requested CPU. If the requests double while actual usage stays the same, utilization falls. A workload with missing CPU requests or an unavailable Metrics API may provide no usable utilization signal for that metric.
+The HPA did exactly what it was told. In [HPA, VPA and node autoscaling](/learn/intermediate/m13-l02/) you got to know it. Here you learn how to keep it under control.
+
+<RealLife title="calling in more waiters">
+
+At the Mango Tree, the rule is: "If the waiters are too busy, call more waiters." Good idea. But if there is only **one stove**, twenty waiters bring orders faster, and the stove does not cook faster. The orders pile up, and everybody stands in everyone's way.
+
+Maya changed the rule. First: "Never more than eight, because that is all the kitchen can handle." Second: "Do not call by how much the waiters sweat, but by how many **guests are waiting**." Third: "At most two more every quarter of an hour, and nobody goes home after just five quiet minutes."
+
+</RealLife>
+
+These are the three settings of this lesson: a sensible maximum, the right number to look at, and the speed.
+
+## A quick reminder of the sum
+
+```text
+new number = current number x (what is / what should be), rounded up
+```
+
+4 copies, each requests `200m` and uses `150m`. That is 75%. You want 50%. So 4 x 75 / 50 = 6.
+
+Now somebody doubles the *request* to `400m`, and nothing else. The same work is now 37.5%, and the HPA wants 3 copies. Nobody has less to do. Only the measuring stick is longer. So a change of requests also changes the autoscaling.
 
 <Scene id="m17-l02-hpa-formula" />
 
-## <span id="walkthrough-recommendations-pass-through-guardrails" aria-hidden="true" />How HPA rules change the recommendation
+Small differences do not count. As long as the result is within 10% of the target, the HPA leaves everything as it is.
 
-The formula is the starting point. The HPA uses a tolerance around the target, handles missing metrics conservatively, and treats not-yet-ready Pods specially when evaluating CPU. If you use multiple metrics, the controller computes recommendations for them and generally chooses the largest valid one. Metric errors can prevent a scale-down even if another metric suggests one. Scaling policies limit changes over time, and a stabilization window can keep a recent higher recommendation during scale-down.
+## Several numbers at once
 
-In the example, the replica bounds are two and eight and scale-down looks back five minutes. A short drop in demand can leave the count high while the window still contains a recent larger recommendation.
+An HPA can look at more than one number. It does the sum for each of them and takes the **largest** result. If the CPU wants 3 copies and the queue wants 7, you get 7.
+
+And if one of the numbers is missing, because the monitoring is down? Then it may still go **up**, but not **down**. It would rather have too many cooks than send some home without knowing.
+
+Four kinds of numbers are possible:
+
+| Type | Example | Who measures it |
+| --- | --- | --- |
+| `Resource` | CPU, memory | metrics-server |
+| `Pods` | Requests per second and Pod | An adapter for your monitoring |
+| `Object` | Requests at a Gateway | An adapter |
+| `External` | Messages in a queue | An adapter |
+
+A popular tool for the last three is **KEDA**. It knows many queues and databases, and it makes the HPA for you.
+
+## The speed
 
 ```yaml
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: m17-web
-  namespace: kv-lab
-  labels:
-    lab: m17
+  name: api
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: m17-web
+    name: api
   minReplicas: 2
   maxReplicas: 8
   metrics:
@@ -52,15 +116,59 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 50 # Percent of requested CPU, not CPU limit.
+          averageUtilization: 50
   behavior:
+    scaleUp:
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
     scaleDown:
       stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
 ```
 
-## Scale a queue worker to zero and back
+Read `behavior` like this. Up: at most 2 more Pods per minute. Down: look back 300 seconds and take the highest wish from that time. And then remove at most half of them per minute.
 
-A worker that reads from a queue has nothing to do when the queue is empty. Since Kubernetes 1.37 an HPA may set `minReplicas: 0` by default, in beta. At least one of its metrics has to be an object or external metric, because the queue can still be measured when no worker is running. CPU and memory can not.
+If you write nothing, going up is very fast (it may double every 15 seconds), and going down waits five minutes. For most apps, that is fine.
+
+## Try it
+
+You need metrics-server, as in the [release lab](/labs/m13/). Save the YAML above as `hpa.yaml`, create an app, and look at what the HPA says about itself:
+
+```bash
+kubectl create deployment api --image=nginx:1.28.0-alpine --replicas=5
+kubectl set resources deployment api --requests=cpu=50m
+kubectl rollout status deployment/api --timeout=120s
+kubectl apply -f hpa.yaml
+sleep 45
+kubectl get hpa api
+kubectl get hpa api -o jsonpath='{range .status.conditions[*]}{.type}={.status}  {.reason}: {.message}{"\n"}{end}'
+```
+
+Nobody uses this app, so 2 copies would do. There are still 5. The condition `AbleToScale` tells you why: `ScaleDownStabilized`, it has seen a higher wish recently. If you wait five minutes, the number goes down.
+
+Whenever an HPA does something strange, read these three lines first. They nearly always say why.
+
+```bash
+kubectl delete hpa api
+kubectl delete deployment api
+```
+
+## From "more please" to "ready"
+
+Between the peak and the help, there is some time:
+
+<Scene id="m17-l02-hpa-feedback" />
+
+Measure (15 to 60 seconds), decide (up to 15 seconds), find a place, perhaps start a new machine (some minutes), fetch the image, start, get ready. If your app takes three minutes for that, then the guests of the first three minutes get nothing out of it. So keep a small reserve: aim for 60% and not for 90%, or use the placeholder Pods from [Priority and preemption](/learn/intermediate/m27-l02/). If you know when the rush comes, a CronJob can raise `minReplicas` beforehand.
+
+## Down to zero
+
+A worker that takes jobs from a queue has nothing to do at night. Since Kubernetes 1.37, you may write `minReplicas: 0`. The feature is in beta and switched on by default.
 
 ```yaml
 spec:
@@ -70,43 +178,60 @@ spec:
     - type: External
       external:
         metric:
-          name: queue_consumer_lag   # Comes from a metrics adapter you install.
+          name: queue_messages_waiting   # From an adapter that you install.
         target:
           type: Value
           value: "30"
 ```
 
-Zero has always been the way to pause a workload by hand, so the HPA has to tell the two apart. When it scales to zero itself, it sets the condition `ScaledToZero` to `True` and keeps watching the metric. A Deployment that you scaled to zero has no such condition, and the HPA leaves it alone.
+CPU is no use here. If nobody is working, nobody is sweating. How would you notice that work has come in? You need a number from outside, such as the length of the queue, and at least one of the metrics must be of the type `Object` or `External`.
 
-The price is the first request after a quiet time. The HPA has to see the metric, and a Pod has to be placed and started. A queue keeps the work safe meanwhile. A Service does not hold requests while it has no ready Pods, so web traffic needs something in front that can wait.
+And what if *you* set a Deployment to zero, to switch it off? The HPA sees the difference. If it went to zero by itself, it has the condition `ScaledToZero`. If not, it leaves the Deployment alone.
 
-## <span id="practice-predict-a-recommendation-before-changing-configuration" aria-hidden="true" />Follow scale-up from demand to readiness
+A queue keeps the work until somebody comes. A website does not. A Service without Pods refuses its guests. So zero is good for workers, but a web app needs something in front that holds the first visitor until a Pod is ready.
 
-Estimate a desired count before changing requests or load. Check the metrics API, the HPA target and conditions, then the Deployment and ready Pods. Newly created Pods still need placement, image pulls, and readiness. If capacity must grow, an infrastructure autoscaler may need time to add suitable nodes. In the scene, follow the demand spike all the way to the point when new Pods can serve requests.
+## Mistakes people make
 
-<Scene id="m17-l02-hpa-feedback" />
+**A maximum that nobody has checked.** Ask what stands behind the app. 16 copies x 20 connections = 320.
 
-```bash
-kubectl --context kind-kv-lab get apiservice v1beta1.metrics.k8s.io
-kubectl --context kind-kv-lab -n kv-lab get hpa
-kubectl --context kind-kv-lab -n kv-lab describe hpa m17-web
-kubectl --context kind-kv-lab -n kv-lab get pods -o wide
-# top requires a functioning resource metrics pipeline.
-kubectl --context kind-kv-lab -n kv-lab top pods
-```
+**CPU for an app that only waits.** It is slow and its CPU is at 10%. The HPA sends copies away.
 
-The [performance lab](/labs/m17/) uses HPA status and failure conditions in the local baseline. Live usage and a scale-up experiment require a working resource metrics pipeline and sustained test load.
+**HPA and VPA on the same CPU number.** One changes the request, the other measures with it. They confuse each other.
 
-## <span id="pitfalls-more-replicas-can-amplify-dependencies" aria-hidden="true" />See how load affects shared dependencies
+**`replicas` in the YAML and an HPA too.** Every `apply` sets the number back.
 
-Extra replicas can increase connections and contention on a shared dependency. Use a metric that reflects what you want to improve. Queue depth can help a worker fleet when work is divisible, while CPU may tell you little about a workload blocked on a saturated database. Measure the end result, such as queue age or request latency.
+<KeyPoints>
+
+- The HPA divides by the request. If you change the request, you change the scaling.
+- With several numbers, the largest wish wins.
+- `behavior` sets the speed. Going down slowly is on purpose.
+- The conditions of the HPA explain what it is doing.
+- Zero copies needs a number that somebody else measures.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`kubectl autoscale deployment api --cpu=50% --min=2 --max=8` creates an HPA in one line. For a task with "wait 30 seconds before scaling down", you need `behavior.scaleDown.stabilizationWindowSeconds: 30`. Look it up with `kubectl explain hpa.spec.behavior.scaleDown`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The formula predicts six replicas. The HPA reports six desired, but request latency stays high. What are two next checks?</summary>
+<summary>4 copies are at 90% CPU, the target is 60%. The queue metric wants 5 copies. How many will you get?</summary>
 
-Check whether all six replicas are ready and eligible for traffic. If they are, measure where requests spend time and whether a shared dependency has become the limiting resource.
+CPU: 4 x 90 / 60 = 6. Queue: 5. The largest wins, so 6, if `maxReplicas` allows it.
 
 </details>
+
+<details>
+
+<summary>The HPA says `cpu: <unknown>/50%`. Name two possible reasons.</summary>
+
+metrics-server is missing or broken, or a container in the Pod has no CPU request. Without a request, there is nothing to calculate a percentage of. `kubectl describe hpa` says which of them it is.
+
+</details>
+
+Practise in the [performance lab](/labs/m17/). Next: is there enough room if a node fails?

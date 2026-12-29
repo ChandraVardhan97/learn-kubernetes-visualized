@@ -1,86 +1,224 @@
 ---
-lessonId: "m18-l02"
-title: "PKI, kubeadm, and safe upgrades"
-description: "Trace certificate trust in the control plane and plan an upgrade through supported intermediate states."
-level: "advanced"
-module: "m18"
-order: 2
-minutes: 16
-prerequisites: ["m18-l01", "m14-l03"]
-objectives: ["Distinguish the service identity that a client verifies from the credentials used to authenticate the client.", "Locate certificate expiration and verify that processes use renewed certificates.", "Build an upgrade plan that checks version skew, add-on support, and health."]
-concepts: [{"id": "m18-l02-pki-paths", "title": "Serving identity and client identity are separate", "scene": "m18-l02-pki-paths"}, {"id": "m18-l02-safe-upgrade", "title": "Every intermediate version combination must be supported", "scene": "m18-l02-safe-upgrade"}]
-sources: [{"title": "kubeadm certificate management", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/"}, {"title": "Upgrading kubeadm clusters", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"}, {"title": "Version skew policy", "url": "https://kubernetes.io/releases/version-skew-policy/"}, {"title": "cgroup v2", "url": "https://kubernetes.io/docs/concepts/architecture/cgroups/"}, {"title": "Final call for containerd 1.x", "url": "https://kubernetes.io/blog/2025/12/17/kubernetes-v1-35-release/"}, {"title": "Kubernetes 1.38 release", "url": "https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/"}]
-lab: "m18"
-reviewed: "2026-12-25"
-kubernetesVersion: "1.38"
+{
+  "lessonId": "m18-l02",
+  "title": "Certificates and upgrades",
+  "description": "Two jobs that every cluster needs at least once a year. Do them calmly, in the right order and without downtime.",
+  "level": "advanced",
+  "module": "m18",
+  "order": 2,
+  "minutes": 13,
+  "prerequisites": [
+    "m28-l03",
+    "m18-l01"
+  ],
+  "objectives": [
+    "Explain which certificate proves what to whom.",
+    "Find certificates that run out soon, and renew them.",
+    "Upgrade a cluster with kubeadm, one machine after the other."
+  ],
+  "concepts": [
+    {
+      "id": "m18-l02-pki-paths",
+      "title": "Serving identity and client identity are separate",
+      "scene": "m18-l02-pki-paths"
+    },
+    {
+      "id": "m18-l02-safe-upgrade",
+      "title": "Every intermediate version combination must be supported",
+      "scene": "m18-l02-safe-upgrade"
+    }
+  ],
+  "sources": [
+    {
+      "title": "PKI certificates and requirements",
+      "url": "https://kubernetes.io/docs/setup/best-practices/certificates/"
+    },
+    {
+      "title": "Certificate management with kubeadm",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/"
+    },
+    {
+      "title": "Upgrading kubeadm clusters",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"
+    },
+    {
+      "title": "Version skew policy",
+      "url": "https://kubernetes.io/docs/setup/release/version-skew-policy/"
+    }
+  ],
+  "lab": "m18",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-trust-has-several-directions" aria-hidden="true" />Which identity each TLS connection verifies
+## The cluster that stopped on its birthday
 
-Your kubeconfig points to the cluster API, but the client refuses the TLS connection. Before examining RBAC, ask whose identity failed to verify. A server certificate lets the client confirm it reached the expected endpoint and that the certificate chains to a trusted authority. Its subject alternative names must include the hostname or IP the client uses. The API server separately authenticates the caller, which can present a client certificate, a token, or another supported credential. Control-plane components and etcd have additional connections with their own trust and credentials.
+A cluster ran for a year, and nobody had to touch it. A wonderful cluster! Then, on its first birthday, `kubectl` said: `x509: certificate has expired`. Nothing had changed. That was the problem.
 
-**Public key infrastructure (PKI)** is how a cluster issues, trusts, and renews those certificates and protects their private keys. In the scene, distinguish the API serving identity, the client used for authentication, and an internal connection to another component.
+Certificates made by kubeadm are valid for **one year**. Each upgrade renews them. So if you upgrade regularly, you never notice. If you never touch your cluster, you get a surprise.
+
+<RealLife title="passports and the passport office">
+
+A passport shows two things: who you are, and which **office** says so. The officer at the border does not know you. But they know the office, and that is enough.
+
+A passport runs out after some years, and then you need a new one. If the office is on the list, that is quick. If the *office itself* were replaced, every single passport would have to be made again.
+
+</RealLife>
+
+- The passport is a **certificate**.
+- The office is the **certificate authority**, or CA. In a kubeadm cluster, it is a file: `/etc/kubernetes/pki/ca.crt`. It is valid for ten years.
+- The secret stamp of the office is its key, `ca.key`. Whoever has that can print any passport, also one for an administrator. Nobody else may ever get it.
+
+Each connection inside the control plane is checked in **both** directions. The API server shows its passport to you ("yes, I am really your cluster"), and you show yours ("I am Asha").
 
 <Scene id="m18-l02-pki-paths" />
 
-## <span id="walkthrough-renewal-is-not-guaranteed-process-reload" aria-hidden="true" />Renew certificates and verify the served certificate
+There are three offices: one for the cluster, one only for etcd, and one for the so-called front proxy, which is needed for add-ons such as metrics-server.
 
-On a kubeadm-managed node, `kubeadm certs check-expiration` can help inspect locally managed credential lifetimes. The owner of an externally managed certificate follows its own renewal process. A certificate file can be renewed while a running process still has the previous certificate loaded. Identify how each component reloads credentials and confirm it presents or uses the renewed certificate afterwards. Keep private keys and kubeconfigs out of ConfigMaps, logs, and shared source directories.
+## Look when they run out
 
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: m18-maintenance
-  namespace: kv-lab
-  labels:
-    lab: m18
-data:
-  approach: sequential-supported-minor-upgrades
-  verify: api-readiness-workload-health-addon-compatibility
-  credentialRule: never-store-private-keys-here
+On a control plane machine, one command is enough. In your practice cluster, that machine is a container:
+
+```bash
+docker exec kv-lab-control-plane kubeadm certs check-expiration 2>/dev/null
+docker exec kv-lab-control-plane openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -subject -issuer -enddate
 ```
 
-## <span id="practice-plan-an-intermediate-state-explicitly" aria-hidden="true" />Check every stage of an upgrade
+The second one reads a single certificate. It works for every certificate file, also outside Kubernetes. With `-ext subjectAltName` you see the names for which it is valid. If you call the API server by a name that is not in there, you get an error, even though nothing has expired.
 
-A cluster upgrade temporarily runs components at different versions. The **version skew policy** defines supported differences, and kubeadm and other distributions can impose further ordering constraints. Plan one supported minor upgrade at a time according to your tool’s guidance. Make an inventory of API servers, kubelets, kubectl, and add-ons. Check CNI, CSI, admissions, and controllers for compatibility. On a multi-control-plane cluster, verify that the intermediate versions of API servers behind the load balancer are also supported.
+Renewing is one command as well, on **each** control plane machine:
+
+```bash
+# On a control plane machine:
+sudo kubeadm certs renew all
+```
+
+Now comes the step that people forget. The new passports are in the drawer, but the running programs still have the **old** ones in their pocket. They have to be restarted. For static Pods, you move their files out of the folder, wait 20 seconds, and move them back. And your own `admin.conf` is also new, so copy it to `~/.kube/config` again.
+
+The certificates of the kubelets are not in this list. They renew themselves.
+
+## Upgrades: the rules
+
+A new Kubernetes version comes out about three times a year, and each one gets fixes for about 14 months. You cannot skip any: from 1.36 to 1.38 you go through 1.37.
+
+<RealLife title="changing the tyres of a bus fleet">
+
+You do not take all the buses off the road on the same day. You take one, change its tyres, test it, and send it back. Then the next one. The passengers hardly notice.
+
+</RealLife>
+
+During that time, old and new run next to each other. What is allowed is written in the **version skew policy**. In short:
+
+- The API server always goes **first**. Nothing may be newer than it, except `kubectl` by one version.
+- A kubelet may be up to **three** versions older.
+- Scheduler and controller manager may be one version older.
 
 <Scene id="m18-l02-safe-upgrade" />
 
-```bash
-kubectl --context kind-kv-lab version
-kubectl --context kind-kv-lab get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion
-kubectl --context kind-kv-lab get --raw='/readyz?verbose'
-# Host-side commands below are read-only checks on a kubeadm-managed node.
-# They are not instructions to upgrade the kind node image in place.
-# sudo kubeadm certs check-expiration
-# sudo kubeadm upgrade plan
-```
+## Before you start
 
-Look at the nodes too, not only at the control plane. Since Kubernetes 1.35 the kubelet does not start on a node that uses **cgroup v1**, unless you allow it with `failCgroupV1: false` for the time being. And 1.35 was the last release to support **containerd 1.x**. Both can stop an upgrade that looks fine from the API. The first command below shows the runtime of every node. Run the second one on a node: `cgroup2fs` is fine, and `tmpfs` means cgroup v1.
+1. Read the release notes, and look for "removed" and "urgent upgrade notes".
+2. Check whether network, storage, ingress and other add-ons support the new version.
+3. Look for old API versions in your files. You know how from [Deleting things](/learn/advanced/m14-l03/).
+4. Make a backup of etcd.
+5. Is everything healthy now? Never upgrade a sick cluster.
+
+And look at the machines. Since Kubernetes 1.35, a kubelet refuses to start on Linux with the old **cgroup v1**, unless you allow it. And 1.35 was the last version that supports containerd 1.x. This shows you both:
 
 ```bash
 kubectl get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion,RUNTIME:.status.nodeInfo.containerRuntimeVersion
-# On the node itself:
-stat -fc %T /sys/fs/cgroup/
+docker exec kv-lab-control-plane stat -fc %T /sys/fs/cgroup/
 ```
 
-Read the release notes for switches that are gone. Kubernetes 1.38 removed the feature gates of several features that have long been stable, such as `NodeSwap` and `DynamicResourceAllocation`. Take them out of your component configuration before you upgrade.
+`cgroup2fs` is good. `tmpfs` means that it is the old version.
 
-The [control-plane recovery lab](/labs/m18/) provides read-only checks on the local environment. Practice by writing down a current version, next intermediate state, and health checks. Running `kubeadm upgrade plan` belongs on an appropriate kubeadm-managed node. Upgrading a kind teaching cluster in place is outside that exercise.
+## The upgrade, step by step
 
-## <span id="pitfalls-the-rollback-boundary-may-be-a-restore" aria-hidden="true" />Plan recovery before changing versions
+This is for machines with Debian or Ubuntu, from 1.36 to 1.37. You cannot do it in your practice cluster, because kind makes a new cluster instead. So read it slowly and learn the order.
 
-An upgrade can affect storage formats, removed APIs, and add-on behavior. A viable recovery may require restoring a backup rather than installing old binaries. Verify API readiness, node readiness, and representative workload requests after each stage, and establish how to recover before starting the next stage.
+**The first control plane machine:**
+
+```bash
+# 1. Change v1.36 to v1.37 in /etc/apt/sources.list.d/kubernetes.list, then:
+sudo apt-get update
+sudo apt-cache madison kubeadm        # Which versions are there?
+
+# 2. First the tool itself.
+sudo apt-mark unhold kubeadm
+sudo apt-get install -y kubeadm='1.37.0-*'
+sudo apt-mark hold kubeadm
+
+# 3. Look, then do it.
+sudo kubeadm upgrade plan
+sudo kubeadm upgrade apply v1.37.0
+
+# 4. Now the kubelet of this machine.
+kubectl drain NODE --ignore-daemonsets
+sudo apt-mark unhold kubelet kubectl
+sudo apt-get install -y kubelet='1.37.0-*' kubectl='1.37.0-*'
+sudo apt-mark hold kubelet kubectl
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
+kubectl uncordon NODE
+```
+
+**The other control plane machines:** the same, but instead of `plan` and `apply` you use `sudo kubeadm upgrade node`.
+
+**Then the workers, one after the other:** also `sudo kubeadm upgrade node`, then drain, kubelet, restart, uncordon.
+
+After each machine: is it Ready? Are the Pods running? Only then the next.
+
+`kubectl get nodes` shows the version of the **kubelet**. So after `upgrade apply`, you still see the old version there. That confuses many people. It changes when you have done step 4.
+
+## Can I go back?
+
+Not really. The new version may have written data in a new form that the old one does not understand. If it goes badly wrong, you restore the etcd backup. That is why the backup comes first. Some teams build a new cluster next to the old one and move the apps over. That costs more, but you can go back at any time.
+
+## Mistakes people make
+
+**Renewing the certificates and restarting nothing.** The old ones run out just the same.
+
+**Skipping a version.** kubeadm refuses.
+
+**Draining all the workers at once.** Where should the Pods go?
+
+**Forgetting `apt-mark hold`.** The next system update installs a newer kubelet than the API server. That is not allowed.
+
+<KeyPoints>
+
+- kubeadm certificates are valid for a year. Each upgrade renews them.
+- After renewing, restart the control plane Pods and copy `admin.conf`.
+- Upgrade one minor version at a time: first the control plane, then the workers.
+- On the first machine it is `upgrade apply`, on all the others `upgrade node`.
+- Make a backup first. There is no real way back.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+The upgrade is a classic task, and it is about the order: package source, `kubeadm`, `upgrade plan`, `upgrade apply`, drain, `kubelet` and `kubectl`, `daemon-reload`, restart, uncordon. All commands are on the documentation page "Upgrading kubeadm clusters", which you may open in the exam. Read whether you should upgrade **only** the control plane.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>After certificate renewal a client still sees an expired serving certificate. What would you check first?</summary>
+<summary>You ran `kubeadm upgrade apply v1.37.0`, and it said success. `kubectl get nodes` still shows v1.36. Did it fail?</summary>
 
-Check the certificate actually presented by the endpoint. Verify that the server loaded the renewed file and, behind a load balancer, check every API-server instance that can answer the connection.
+No. That column shows the version of the kubelet, and you have not upgraded that yet. Install the new kubelet and restart it.
 
 </details>
+
+<details>
+
+<summary>A colleague renewed all certificates yesterday. Today `kubectl` says that the certificate has expired. Name two things that may have been forgotten.</summary>
+
+The API server was not restarted and still shows its old certificate. Or the colleague's kubeconfig is an old copy: the new `admin.conf` has to be copied to `~/.kube/config`.
+
+</details>
+
+Practise in the [backup lab](/labs/m18/). Next: the backup that you have hopefully made.

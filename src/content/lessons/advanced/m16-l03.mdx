@@ -1,74 +1,172 @@
 ---
-lessonId: "m16-l03"
-title: "Ownership and failure recovery"
-description: "Verify child ownership, let reconciliation repair a missing child, and check what happens on parent deletion."
-level: "advanced"
-module: "m16"
-order: 3
-minutes: 16
-prerequisites: ["m16-l02", "m15-l03"]
-objectives: ["Use owner reference UIDs to verify that a child belongs to the current WebApp.", "Distinguish a missing child that can be recreated from a name collision.", "Test garbage collection and understand where external cleanup differs."]
-concepts: [{"id": "m16-l03-operator-owner-check", "title": "Stable names do not grant adoption", "scene": "m16-l03-operator-owner-check"}, {"id": "m16-l03-operator-repair-gc", "title": "Repair a child, then delete the parent", "scene": "m16-l03-operator-repair-gc"}]
-sources: [{"title": "Owner references", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/"}, {"title": "Garbage collection", "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"}, {"title": "Finalizers", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/"}]
-lab: "m16"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m16-l03",
+  "title": "Whose child is this?",
+  "description": "Before an operator touches an object, it must know if the object is its own. See how it checks, repairs and cleans up.",
+  "level": "advanced",
+  "module": "m16",
+  "order": 3,
+  "minutes": 10,
+  "prerequisites": [
+    "m16-l02",
+    "m15-l03"
+  ],
+  "objectives": [
+    "Tell from the UID which parent an object belongs to.",
+    "Predict what happens when a child or a parent is deleted.",
+    "Decide what should stay when everything else is deleted."
+  ],
+  "concepts": [
+    {
+      "id": "m16-l03-operator-owner-check",
+      "title": "Stable names do not grant adoption",
+      "scene": "m16-l03-operator-owner-check"
+    },
+    {
+      "id": "m16-l03-operator-repair-gc",
+      "title": "Repair a child, then delete the parent",
+      "scene": "m16-l03-operator-repair-gc"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Owners and dependents",
+      "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/"
+    },
+    {
+      "title": "Garbage collection",
+      "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"
+    },
+    {
+      "title": "Finalizers",
+      "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/"
+    }
+  ],
+  "lab": "m16",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-ownership-must-survive-name-reuse" aria-hidden="true" />Verify which WebApp owns a child
+## There is already a ConfigMap with that name
 
-The WebApp operator expects a ConfigMap called `m16`. It finds an object with that name. Before updating it, the operator needs to know whether it created the object for the current WebApp. It could belong to another workload, or to an older WebApp that used the same name. An **owner reference** includes the parent’s UID, so the operator can check ownership of this exact object lifetime.
+Your operator wants to create a ConfigMap called `m16`. But there is one already. Is it from the last round? Or did a colleague create it last year for something completely different?
 
-If ownership matches, the operator can repair fields it manages. If there is no child, it can create one using the parent’s current UID. If the name belongs to somebody else, report the conflict and let an operator decide how to handle it. Step through these cases in the owner-check scene and see what changes when a parent is replaced under the same name.
+If the operator just overwrites it, one of two things happens. Either all is well, or you have destroyed somebody's settings.
+
+<RealLife title="the coat in the cloakroom">
+
+You come out of the theatre and see a black coat like yours. Do you put it on? You compare the **number** first. Every coat has a tag, and you have the other half.
+
+A black coat with another number is somebody else's coat, even if it looks the same. And if yesterday you had number 12 and today a new number 12 is given out, yesterday's coat does not suddenly belong to today's guest.
+
+</RealLife>
+
+The tag is the **owner reference**, and the number on it is the UID of the parent. The operator checks three cases:
+
+1. **There is no child.** Create it, and write your parent's UID on the tag.
+2. **The child has the right UID.** It is ours. Repair it if necessary.
+3. **The child has no tag, or another UID.** Hands off. Report it in the status, and let a person decide.
 
 <Scene id="m16-l03-operator-owner-check" />
 
-## <span id="walkthrough-repair-and-deletion-are-different-reconciliations" aria-hidden="true" />Compare child repair and parent deletion
+## A child disappears, or the parent does
 
-Recreating a missing child serves a parent that still exists and wants that child. When the parent is being deleted, the intended outcome changes. Kubernetes garbage collection can remove API dependents whose owner reference points to the deleted parent. An object in an external system needs its own cleanup policy, often implemented with a finalizer when cleanup should complete before parent deletion. In the scene, compare deleting the generated ConfigMap with deleting the WebApp.
+These two look alike, but they mean the opposite.
 
-Open **Inspect the child repair** to follow one pass of the lab reconciler. Look at which UID changes when it recreates the ConfigMap and which owner UID stays the same.
+**Somebody deletes the ConfigMap.** The parent is still there and still wants it. So the operator creates a new one in the next round.
+
+**Somebody deletes the WebApp.** Then nobody wants the children any more. The operator does not even have to do anything. Kubernetes sees that the owner is gone and clears up. You know this from [Deleting things](/learn/advanced/m14-l03/): it is garbage collection.
 
 <Scene id="m16-l03-operator-repair-gc" />
 
-## <span id="practice-collect-evidence-at-each-boundary" aria-hidden="true" />Recreate a child and inspect its owner
+## Try it: lose a child
 
-Start with the example WebApp and generated children from the disposable lab. Record the WebApp UID and the ConfigMap’s owner reference. Delete only the lab’s generated ConfigMap and run one reconcile pass. The new ConfigMap gets a fresh UID and should point to the same parent UID. Read its data and owner reference to verify recovery. To complete the deletion exercise, follow the [operator lab](/labs/m16/) cleanup sequence and confirm the expected children are collected.
-
-```yaml
-apiVersion: labs.kv.example/v1alpha1
-kind: WebApp
-metadata:
-  name: m16
-  namespace: kv-lab
-  labels:
-    lab: m16
-spec:
-  replicas: 1
-  message: repaired-by-reconciliation
-```
+Go on in the lab folder `m16`, with the `WebApp` from the last lesson. First look at the tag:
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab get webapp m16 -o jsonpath='{.metadata.uid}{"\n"}'
-kubectl --context kind-kv-lab -n kv-lab get configmap m16 -o jsonpath='{.metadata.ownerReferences}{"\n"}'
-# Delete only this generated, disposable ConfigMap.
-kubectl --context kind-kv-lab -n kv-lab delete configmap m16
-python3 webapp-reconciler.py --once
-kubectl --context kind-kv-lab -n kv-lab get configmap m16 -o yaml
+kubectl get -n kv-lab webapp m16 -o jsonpath='parent: {.metadata.uid}{"\n"}'
+kubectl get -n kv-lab configmap m16 -o jsonpath='tag:    {.metadata.ownerReferences[0].uid}{"\n"}child:  {.metadata.uid}{"\n"}'
 ```
 
-## <span id="pitfalls-cleanup-policy-belongs-in-the-api-design" aria-hidden="true" />Choose which resources should survive deletion
+The tag on the child is the UID of the parent. Now lose the child, and let the operator go round once:
 
-Some objects should survive parent deletion. A database backup or persistent data volume may need a retention policy independent of the controller’s app objects. Document which resources the API owns and whether deletion retains or removes them. Allow time for asynchronous garbage collection before investigating a child that still exists, and verify the exact owning UID before considering manual removal.
+```bash
+kubectl delete -n kv-lab configmap m16
+python3 webapp-reconciler.py --once
+kubectl get -n kv-lab configmap m16 -o jsonpath='tag:    {.metadata.ownerReferences[0].uid}{"\n"}child:  {.metadata.uid}{"\n"}'
+```
+
+The child has a new UID, because it is a new object. The tag is the same, because the parent has not changed.
+
+Now the other case. Delete the parent, do **not** start the operator, and wait a moment:
+
+```bash
+kubectl delete -n kv-lab webapp m16
+sleep 10
+kubectl get -n kv-lab deployment,configmap -l app=m16
+```
+
+`No resources found`. Kubernetes tidied up without your operator.
+
+## What Kubernetes cannot tidy up
+
+Garbage collection only knows objects in the cluster, and only in the same namespace. A bucket in the cloud, a DNS name or a user in a database stays behind. For these, the operator needs a **finalizer**. It holds the parent back until the operator has deleted the things outside.
+
+And sometimes cleaning up is exactly what you do **not** want. If someone deletes a `Database` object by mistake, should the disk and all backups go as well? Decide this before it happens, and write it down:
+
+| Goes with the parent | Better if it stays |
+| --- | --- |
+| Deployment, Service, ConfigMap | Backups |
+| Certificates that can be made again | Volumes with customer data |
+| Jobs that are finished | Log files that you must keep |
+
+To let something stay, leave out the owner reference, or set the volume to `Retain`. You know how to bring such a volume back from [Rescue a volume](/learn/intermediate/m26-l02/).
+
+## Mistakes people make
+
+**Only comparing names.** Names are given out again. UIDs are not.
+
+**An owner in another namespace.** That is not allowed. Kubernetes treats the owner as missing, and may delete the child.
+
+**Uninstalling the operator first.** If its objects have finalizers, they now hang for ever. Delete the objects first, wait, and then remove the operator.
+
+**Looking too early.** Garbage collection takes some seconds. An object that is still there after one second is not a mistake.
+
+<KeyPoints>
+
+- An owner reference has the UID of the parent, not only its name.
+- A foreign object with the same name must not be touched.
+- A deleted child is built again. A deleted parent takes its children with it.
+- Things outside the cluster need a finalizer.
+- Decide in advance what should survive.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+`kubectl get pod NAME -o jsonpath='{.metadata.ownerReferences[0].kind}'` tells you who controls a Pod. If it is a ReplicaSet, a DaemonSet or a Node, deleting the Pod will not get rid of it.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The ConfigMap name matches, but its owner reference contains the UID of an older WebApp. How should a cautious reconciler react?</summary>
+<summary>A ConfigMap has the right name, but the UID on its tag belongs to a WebApp that no longer exists. What should the operator do?</summary>
 
-Report a conflict and preserve the child until its lifecycle is understood. An identical name cannot establish ownership across parent lifetimes. After the old object is safely resolved, the reconciler can create or manage a child owned by the current WebApp.
+Leave it alone and report it. Normally Kubernetes will soon delete this ConfigMap, because its owner is gone. In a later round the name is free, and the operator can create its own.
 
 </details>
+
+<details>
+
+<summary>A team deletes its `Database` object by mistake. The Pods are gone, but the volume is still there. Was that luck?</summary>
+
+No, somebody had thought about it. The volume had no owner reference to the object, or its rule was Retain. Now it can be connected to a new database.
+
+</details>
+
+Practise in the [operator lab](/labs/m16/). Next: what really happens when an app needs too much.

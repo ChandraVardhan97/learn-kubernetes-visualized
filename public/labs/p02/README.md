@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Read scheduler evidence and allow one designated Pod onto a reserved worker with a narrowly matching toleration.
+Find out why the scheduler turns a Pod away, and give this one Pod permission to use a reserved worker.
 
 ## Requirements & expected results
 
@@ -12,20 +12,20 @@ Read scheduler evidence and allow one designated Pod onto a reserved worker with
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in p02. The default worker kv-lab-worker must exist. Leave its teaching taint in place while solving.
+- Work in p02. The worker kv-lab-worker is reserved with a taint. Leave the taint where it is.
 
 **Initial state**
 
-The starter taints kv-lab-worker with labs.kv.example/p02=reserved:NoSchedule. Pod p02 selects that worker and remains Pending.
+kv-lab-worker has the taint labs.kv.example/p02=reserved:NoSchedule. Pod p02 wants to run exactly there, and stays Pending.
 
 **Expected results**
 
-- The original Pod tolerates exactly the teaching taint and is assigned to kv-lab-worker.
-- Cleanup removes the annotation and taint added by the starter.
+- The same Pod runs on kv-lab-worker, and it tolerates only this one taint.
+- After cleaning up, the worker is open to everybody again.
 
 ## Setup
 
-1. Create the lab-owned taint and pending fixture.
+1. Reserve the worker, and start a Pod that has to wait.
 
    ```bash
    bash start.sh
@@ -33,7 +33,7 @@ The starter taints kv-lab-worker with labs.kv.example/p02=reserved:NoSchedule. P
 
 ## Diagnose
 
-1. Compare the worker taint with the Pod constraints and the FailedScheduling event.
+1. Read the FailedScheduling event of the Pod, and compare it with the taint of the worker.
 
    ```bash
    (
@@ -48,7 +48,7 @@ The starter taints kv-lab-worker with labs.kv.example/p02=reserved:NoSchedule. P
 <details>
 <summary>Reveal solution</summary>
 
-1. Append a toleration for the key, value and effect, leaving the default tolerations intact. Keep nodeSelector because a toleration permits placement but does not choose a node.
+1. Add a toleration for this taint. It only allows the Pod to go there. The nodeSelector, which sends it there, stays.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab patch pod p02 --type json -p '[{"op":"add","path":"/spec/tolerations/-","value":{"key":"labs.kv.example/p02","operator":"Equal","value":"reserved","effect":"NoSchedule"}}]'
@@ -58,7 +58,7 @@ The starter taints kv-lab-worker with labs.kv.example/p02=reserved:NoSchedule. P
 
 ## Verify
 
-1. Wait for readiness and read the assigned node.
+1. Wait until the Pod is ready, and look at its node.
 
    ```bash
    (
@@ -76,7 +76,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the Pod and the worker metadata owned by this exercise.
+1. Remove the Pod and the taint.
 
    ```bash
    bash cleanup.sh

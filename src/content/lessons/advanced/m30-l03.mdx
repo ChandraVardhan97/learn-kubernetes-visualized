@@ -1,0 +1,227 @@
+---
+{
+  "lessonId": "m30-l03",
+  "title": "Somebody is inside. What now?",
+  "description": "Stop an intruder without destroying the traces, find out what happened, and close the hole for good.",
+  "level": "advanced",
+  "module": "m30",
+  "order": 3,
+  "minutes": 12,
+  "prerequisites": [
+    "m30-l02",
+    "m08-l02"
+  ],
+  "objectives": [
+    "Cut a Pod off from everything without deleting it.",
+    "Save evidence before you tidy up.",
+    "Decide which passwords and keys have to be replaced."
+  ],
+  "concepts": [
+    {
+      "id": "m30-l03-isolate",
+      "title": "Isolate and collect evidence",
+      "scene": "m30-l03-response"
+    },
+    {
+      "id": "m30-l03-recover",
+      "title": "Clean up and learn from it",
+      "scene": "m30-l03-response"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Network policies",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+    },
+    {
+      "title": "Debug running Pods",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/"
+    },
+    {
+      "title": "Kubelet checkpoint API",
+      "url": "https://kubernetes.io/docs/reference/node/kubelet-checkpoint-api/"
+    },
+    {
+      "title": "Good practices for Secrets",
+      "url": "https://kubernetes.io/docs/concepts/security/secrets-good-practices/"
+    }
+  ],
+  "lab": "m30",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## The first impulse is wrong
+
+The alarm rings. In the Pod `shop-7d9c` there is a program that does not belong there. Your finger is already on `kubectl delete pod`.
+
+Stop. If you do that, three things happen. The Deployment starts a **new** Pod with the same hole. The intruder comes back in five minutes and is more careful now. And everything that could have told you how they got in is gone.
+
+<RealLife title="fire in the kitchen">
+
+There is a fire in a pan. You do not run away, and you do not throw the pan out of the window.
+
+You put the **lid on**. Now the fire cannot spread. Then you look at it calmly: how did this start? You take a photo for the insurance. Only then do you clean up. And in the end you buy a smoke detector, and you do not leave the oil alone on the stove again.
+
+</RealLife>
+
+Lid, photo, clean up, learn. In that order.
+
+<Scene id="m30-l03-response" />
+
+## 1. The lid: cut it off
+
+The Pod should keep running, but reach nobody, and nobody should reach it. There are two simple steps for that, and you know both.
+
+**Take it out of the Service and the Deployment.** Both find their Pods by labels. If you change the label, neither of them knows this Pod any more. The Deployment immediately makes a new one, so your customers notice nothing.
+
+**Close the network.** A NetworkPolicy with no rules forbids everything.
+
+Prepare it *before* you need it. Save this as `quarantine.yaml`:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: quarantine
+spec:
+  podSelector:
+    matchLabels:
+      quarantine: "yes"
+  policyTypes: [Ingress, Egress]
+```
+
+Now practise. The "shop" has two copies, and the first one is infected:
+
+```bash
+kubectl create namespace incident
+kubectl create deployment shop -n incident --image=nginx:1.28.0-alpine --replicas=2
+kubectl expose deployment shop -n incident --port=80
+kubectl rollout status -n incident deployment/shop --timeout=90s
+kubectl apply -n incident -f quarantine.yaml
+BAD=$(kubectl get pods -n incident -l app=shop -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n incident "$BAD" -- sh -c 'echo "evil plan" > /tmp/loot.txt'
+
+# The lid: another label. The - at the end of "app-" takes the old one away.
+kubectl label pod -n incident "$BAD" app- quarantine=yes
+sleep 5
+kubectl get pods -n incident --show-labels
+kubectl get endpointslices -n incident -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.name}{"\n"}{end}'
+```
+
+There are three Pods now. Two healthy ones do the work, and the bad one stands alone in the corner. It gets no more visitors. Only you can still get in.
+
+If the intruder may already be on the **node**, then the lid must be bigger. `kubectl cordon` the node, move the healthy Pods away, and close its network from the outside.
+
+And if you suspect that *a person's* access is being used, take away their bindings now, not tomorrow.
+
+## 2. The photo: save the traces
+
+Do this quickly, and copy everything to a place **outside** the cluster. First take what disappears first:
+
+```bash
+mkdir -p evidence
+BAD=$(kubectl get pods -n incident -l quarantine=yes -o jsonpath='{.items[0].metadata.name}')
+kubectl get pod -n incident "$BAD" -o yaml > evidence/pod.yaml
+kubectl logs -n incident "$BAD" --all-containers --timestamps > evidence/logs.txt
+kubectl get events -n incident --sort-by=.lastTimestamp > evidence/events.txt
+kubectl exec -n incident "$BAD" -- ps -o pid,user,args > evidence/processes.txt
+kubectl exec -n incident "$BAD" -- tar -cf - /tmp > evidence/tmp.tar
+ls evidence && tar -tf evidence/tmp.tar
+```
+
+Also note the image with its digest, the node, and the time. From the audit log, take all lines of this Pod's ServiceAccount. If the container has no shell, `kubectl debug` helps you. The kubelet can even save the whole memory of a running container, which is called a **checkpoint**.
+
+Write down what you do, with the time. In two days nobody will remember.
+
+## 3. Find out how, and how far
+
+Now ask the questions of the chain from [Think like a burglar](/learn/advanced/m30-l01/):
+
+- How did they get in? A hole in the app, or a stolen password?
+- What could this Pod read? Look at its Secrets, its ServiceAccount and its volumes.
+- What did they really do? The audit log knows about the API. Your network tool knows the connections.
+- Did they leave something behind? Look for objects that are not in Git:
+
+```bash
+kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail -5
+kubectl get cronjobs,daemonsets -A
+kubectl get clusterrolebindings --sort-by=.metadata.creationTimestamp | tail -5
+kubectl get mutatingwebhookconfigurations,validatingwebhookconfigurations
+```
+
+The newest ones are at the bottom. A webhook is a very good hiding place, because it sees every new Pod.
+
+## 4. Clean up properly
+
+**Do not repair the old one. Build a new one.** You can never be sure that you have found everything.
+
+1. Close the hole: new image with the repair, smaller rights.
+2. Roll out the app again, from Git.
+3. If the node may be affected, throw the whole machine away and take a new one.
+4. **Replace everything that the Pod could read:** passwords, API keys, certificates. Not "everything that was surely stolen". You do not know that.
+5. Only then delete the Pod in quarantine.
+
+For step 4, restart what uses the ServiceAccount, too. Its token is only valid as long as the Pod exists. But if somebody has made an old, permanent token as a Secret, delete that one.
+
+```bash
+kubectl delete namespace incident
+rm -r evidence quarantine.yaml
+```
+
+## 5. Learn
+
+A week later, sit down together. The question is not "Who was it?" but **"Why was it possible?"** If people are afraid, they will hide the next mistake from you.
+
+At the end there are two or three things that will be different from now on. For example: "Every namespace gets the policy `quarantine` right from the start." Or: "Tokens are off by default."
+
+And practise it. Once every half year, somebody plays the burglar. The first time it takes three hours. The third time it takes twenty minutes.
+
+## Mistakes people make
+
+**Delete, and everything is fine.** The hole is still open.
+
+**Changing passwords while the intruder is still inside.** They read the new ones as well. First the lid, then new passwords.
+
+**Collecting traces in the same cluster.** If they are admin, they delete them.
+
+**No plan.** At three in the morning, nobody writes a good NetworkPolicy.
+
+<KeyPoints>
+
+- Order: cut off, save traces, understand, build new, learn.
+- Take away the label, and the Deployment makes a healthy replacement.
+- An empty NetworkPolicy closes everything for the Pod in quarantine.
+- Replace every secret that the Pod could have read.
+- Prepare and practise before it happens.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+"Isolate the Pod, but do not delete it" nearly always means: a NetworkPolicy without rules plus a label. "Stop the suspicious app" means: scale the Deployment to 0, not delete the Pod. Read which of the two is asked for. If you find the parent of a process, look at the Pod's owner, or it will come back.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You give an infected Pod the label `quarantine=yes`, but leave the label `app=shop` on it. What is still a problem?</summary>
+
+The Service still sends customers to it, and the Deployment still counts it as one of its own. The network is closed, so these customers get no answer. Take the old label away.
+
+</details>
+
+<details>
+
+<summary>The infected Pod had a Secret with the database password mounted. There is no sign that anybody read it. Do you change it?</summary>
+
+Yes. Reading a file inside a container leaves no trace in the audit log. "We have not seen it" does not mean "it did not happen". A new password is cheap in comparison.
+
+</details>
+
+Practise the whole thing in the [intruder lab](/labs/m30/). Next: let Git decide what runs in your cluster.

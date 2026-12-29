@@ -1,0 +1,217 @@
+---
+{
+  "lessonId": "m29-l01",
+  "title": "A key of their own for every person",
+  "description": "Give a colleague a certificate instead of your admin file, and learn why it is hard to take back.",
+  "level": "advanced",
+  "module": "m29",
+  "order": 1,
+  "minutes": 15,
+  "prerequisites": [
+    "m11-l01",
+    "m18-l02"
+  ],
+  "objectives": [
+    "Create a user certificate with a CertificateSigningRequest.",
+    "Build a kubeconfig that contains only this person's rights.",
+    "Choose a better way when the team gets bigger."
+  ],
+  "concepts": [
+    {
+      "id": "m29-l01-csr",
+      "title": "CertificateSigningRequest",
+      "scene": "m29-l01-badge"
+    },
+    {
+      "id": "m29-l01-users",
+      "title": "Users, groups and signing in",
+      "scene": "m29-l01-badge"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Certificate signing requests",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/"
+    },
+    {
+      "title": "Issue a certificate for a client",
+      "url": "https://kubernetes.io/docs/tasks/tls/certificate-issue-client-csr/"
+    },
+    {
+      "title": "Authenticating",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/authentication/"
+    },
+    {
+      "title": "Access to multiple clusters",
+      "url": "https://kubernetes.io/docs/tasks/access-application-cluster/configure-access-multiple-clusters/"
+    }
+  ],
+  "lab": "m29",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "Can you quickly send me the kubeconfig?"
+
+Ben is new in the team. He needs access to the cluster. Somebody sends him `admin.conf` in the chat. It takes ten seconds, and it is one of the worst things you can do.
+
+Now Ben can delete everything. In the audit log, you and Ben are the same person. And if Ben leaves the company, you cannot take the file away from him.
+
+<RealLife title="the master key and the hotel card">
+
+A hotel has a master key that opens every door. If the manager made a copy for every new employee, nobody would know who was in room 12. And after a year there would be thirty master keys in the town.
+
+Hotels do it differently. Everyone gets **their own card**, with their name on it. It opens only the doors that they need for their work. And it stops working after a while, all by itself.
+
+</RealLife>
+
+## Kubernetes knows no users
+
+This surprises everybody: there is no object of the kind `User`. `kubectl get users` does not exist. Kubernetes only looks at the passport. If the certificate says "I am Ben, from the group kitchen", and our own office has signed it, then that is Ben.
+
+In a certificate, these two are in fixed places:
+
+- `CN`, the common name, is the **user**.
+- `O`, the organization, is a **group**. There can be several.
+
+Two groups are special. `system:masters` may do everything, always, and RBAC is not even asked. **Never** give it to anybody. `system:authenticated` contains everyone with a valid passport.
+
+## A badge for Ben, in five steps
+
+<Scene id="m29-l01-badge" />
+
+**1. Ben makes a key and a request.** The key stays with him. He sends you only the request, and there is nothing secret in it.
+
+```bash
+openssl genrsa -out ben.key 3072
+openssl req -new -key ben.key -subj "/CN=ben/O=kitchen" -out ben.csr
+```
+
+**2. You hand the request to the cluster.** For that there is an object of the kind CertificateSigningRequest:
+
+```bash
+kubectl apply -f - <<YAML
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: ben
+spec:
+  request: $(base64 < ben.csr | tr -d '\n')
+  signerName: kubernetes.io/kube-apiserver-client
+  expirationSeconds: 604800   # Seven days
+  usages:
+    - client auth
+YAML
+kubectl get csr ben
+```
+
+It says `Pending`. The office waits for your decision.
+
+**3. You look at it, and then you approve.** Read the subject before you sign. Kubernetes itself refuses a request for `system:masters`. But it does not know which of your other groups are powerful. What if it said `O=kubeadm:cluster-admins`? In a cluster made with kubeadm, that is the group of `admin.conf`.
+
+```bash
+kubectl get csr ben -o jsonpath='{.spec.request}' | base64 -d | openssl req -noout -subject
+kubectl certificate approve ben
+```
+
+**4. Ben gets his badge.**
+
+```bash
+kubectl wait --for=jsonpath='{.status.certificate}' csr/ben --timeout=30s >/dev/null
+kubectl get csr ben -o jsonpath='{.status.certificate}' | base64 -d > ben.crt
+openssl x509 -in ben.crt -noout -subject -enddate
+```
+
+**5. You put a kubeconfig together.** It has three parts: which cluster, which user, and a context that connects the two. Here it goes into a file of its own, so yours stays as it is.
+
+```bash
+kubectl config view --minify --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > ca.crt
+SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+kubectl --kubeconfig=ben.kubeconfig config set-cluster mango --server="$SERVER" --certificate-authority=ca.crt --embed-certs
+kubectl --kubeconfig=ben.kubeconfig config set-credentials ben --client-certificate=ben.crt --client-key=ben.key --embed-certs
+kubectl --kubeconfig=ben.kubeconfig config set-context ben --cluster=mango --user=ben --namespace=default
+kubectl --kubeconfig=ben.kubeconfig config use-context ben >/dev/null
+kubectl --kubeconfig=ben.kubeconfig auth whoami
+kubectl --kubeconfig=ben.kubeconfig get pods || true
+```
+
+The cluster knows him: `Username ben`, `Groups [kitchen system:authenticated]`. But he may not do anything yet: `Forbidden`. That is station 1 and station 2 from [What happens to your request](/learn/advanced/m14-l01/). He has a badge, but no doors.
+
+## Open one door
+
+Give the right to the **group**, and not to Ben. When the next colleague comes, you do not have to change anything:
+
+```bash
+kubectl create rolebinding kitchen-can-look --clusterrole=view --group=kitchen
+kubectl --kubeconfig=ben.kubeconfig get pods
+kubectl --kubeconfig=ben.kubeconfig delete pod anything || true
+```
+
+Looking works, deleting does not. That is exactly what we wanted. Tidy up:
+
+```bash
+kubectl delete rolebinding kitchen-can-look
+kubectl delete csr ben
+rm -f ben.key ben.csr ben.crt ca.crt ben.kubeconfig
+```
+
+## The catch: you cannot take it back
+
+What if Ben loses his laptop? Deleting the CSR object does not help, because the signed badge is out in the world. Kubernetes does not know a list of cancelled certificates. You can only take away his rights and wait until it runs out. That is why the seven days above are so important.
+
+So certificates are good for a few people, for emergencies and for machines. For a company with fifty people, connect the cluster to the place where they sign in anyway. This is called **OIDC**. Google, Microsoft Entra, Okta and Keycloak can do it. Then Ben signs in with his normal account and gets a badge for one hour. If his account is locked, no new badge comes. His groups come from there as well.
+
+And apps? They are not people. They use a ServiceAccount with a short token, as you know from [Authentication and RBAC](/learn/intermediate/m11-l01/).
+
+## The cloud account is a key as well
+
+If your app wants to read a file from the cloud, it needs rights **there**, and these are not RBAC. Never put a key that lasts for ever into a Secret. All the big clouds can connect a ServiceAccount with a cloud role, and the app then gets a short pass. The same rule holds there: only this bucket, only reading.
+
+## Mistakes people make
+
+**Sharing `admin.conf`.** Lock it away for emergencies.
+
+**Approving without reading.** The name of the request says nothing. The group inside it decides how powerful the badge is.
+
+**A certificate for ten years.** Nobody can call it back.
+
+**Rights for single people.** Use groups. People come and go.
+
+<KeyPoints>
+
+- Users are not objects. The name is in the certificate: CN is the user, O is the group.
+- CertificateSigningRequest, approve, fetch the certificate, build a kubeconfig.
+- A badge alone opens nothing. A binding opens doors.
+- A certificate cannot be called back, so keep its life short.
+- For bigger teams, use OIDC.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKS">
+
+Learn these five steps until you can do them quickly. The example is in the documentation: search for "CertificateSigningRequest". Remember: `base64 | tr -d '\n'`, the signer `kubernetes.io/kube-apiserver-client`, the usage `client auth`. CKS may also ask you to **deny** a suspicious request: `kubectl certificate deny NAME`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Ben has a valid certificate, but every command says Forbidden. What is missing?</summary>
+
+A RoleBinding or ClusterRoleBinding for him or for his group. The certificate only answers the question "Who are you?"
+
+</details>
+
+<details>
+
+<summary>Somebody hands in a CSR with the subject `CN=reports, O=kubeadm:cluster-admins`. What do you do?</summary>
+
+Deny it. In a kubeadm cluster, this group is bound to cluster-admin and may do everything, and you could not take the certificate back. Ask what the person really needs, and give them a small role.
+
+</details>
+
+Do it yourself in the [security lab](/labs/m29/). Next: you check the locks on all the other doors.

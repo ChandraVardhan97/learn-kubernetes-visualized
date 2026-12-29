@@ -1,0 +1,254 @@
+---
+{
+  "lessonId": "m28-l01",
+  "title": "Build a cluster from nothing",
+  "description": "Take empty Linux machines and turn them into a cluster with kubeadm. See each part being put in place.",
+  "level": "advanced",
+  "module": "m28",
+  "order": 1,
+  "minutes": 16,
+  "prerequisites": [
+    "m27-l03",
+    "m17-l03"
+  ],
+  "objectives": [
+    "Prepare a Linux machine for Kubernetes.",
+    "Start a cluster with kubeadm, add a network and let a worker join.",
+    "Say what kubeadm has written on the disk, and where."
+  ],
+  "concepts": [
+    {
+      "id": "m28-l01-prepare",
+      "title": "Preparing machines",
+      "scene": "m28-l01-machines"
+    },
+    {
+      "id": "m28-l01-init",
+      "title": "Building with kubeadm init and join",
+      "scene": "m28-l01-kubeadm"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Creating a cluster with kubeadm",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/"
+    },
+    {
+      "title": "Installing kubeadm",
+      "url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/"
+    },
+    {
+      "title": "Container runtimes",
+      "url": "https://kubernetes.io/docs/setup/production-environment/container-runtimes/"
+    },
+    {
+      "title": "kubeadm implementation details",
+      "url": "https://kubernetes.io/docs/reference/setup-tools/kubeadm/implementation-details/"
+    }
+  ],
+  "lab": "m28",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Until now, somebody did it for you
+
+One command, and `kind` gave you a cluster. In the cloud it is a button. Both are practical. But if you have never seen how the parts come together, a broken cluster is a black box.
+
+So today you take three empty machines and build one yourself. It is less work than you think, and the exam asks for it.
+
+<RealLife title="opening a new restaurant">
+
+Maya opens a second Mango Tree. The room is empty.
+
+First every room needs **water and electricity**. Without them, the best chef cannot do anything. Then comes the **office**: a desk, the order book, a phone, and keys with the name of the restaurant on them. After that, **lines** are laid so that the rooms can call each other. And only then do the **cooks** arrive. Each of them shows a letter with a stamp at the door: "Yes, this one belongs to us."
+
+</RealLife>
+
+These are the four steps: prepare the machines, start the control plane, install a network, let the workers join. The tool for it is **kubeadm**.
+
+## Step 1: water and electricity
+
+This happens on **every** machine, for the control plane and the workers.
+
+<Scene id="m28-l01-machines" />
+
+1. **Enough room:** at least 2 CPUs and 2 GB of memory for a control plane machine. Each machine has its own name.
+2. **Swap off.** Swap means that Linux moves memory to the slow disk when it runs out. By default the kubelet refuses to start if swap is on. `sudo swapoff -a` switches it off until the next restart. Remove the swap line from `/etc/fstab` too.
+3. **Let packets through.** A node passes on traffic for its Pods, and Linux does that only if you allow it:
+
+```bash
+# On each machine, not in your lab cluster.
+cat <<'EOF' | sudo tee /etc/sysctl.d/k8s.conf
+net.ipv4.ip_forward = 1
+EOF
+sudo sysctl --system
+```
+
+4. **A container runtime,** nearly always **containerd**. One setting often causes trouble: kubelet and containerd must use the same method to measure memory and CPU. On modern Linux that is `systemd`. In the settings of containerd it is called `SystemdCgroup = true`.
+5. **Three programs:** `kubelet`, `kubeadm` and `kubectl`. They come from the package server of the Kubernetes project, and there is one address per version:
+
+```bash
+# On each machine. This is for Debian and Ubuntu.
+sudo mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key |
+  sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' |
+  sudo tee /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+sudo apt-get install -y kubelet kubeadm kubectl
+sudo apt-mark hold kubelet kubeadm kubectl
+```
+
+The last line is important. `hold` prevents a normal system update from installing a new Kubernetes behind your back.
+
+6. **Open the right doors** in the firewall: port 6443 on the control plane for everyone, 10250 on every node for the control plane, 2379 and 2380 only between the control plane machines, for etcd.
+
+## Your practice machines
+
+You do not need to buy three computers. The [lab for this module](/labs/m28/) gives you three small "machines" in Docker. Linux, containerd and the three programs are already on them, and nothing else. Step 1 is done, and steps 2 to 4 are for you.
+
+```bash
+# Run from the folder m28 of the downloaded labs.
+bash machines.sh
+docker exec kv-build-control-plane kubeadm version -o short
+docker exec kv-build-control-plane ls /etc/kubernetes/manifests
+```
+
+The second folder is empty. There is no cluster here.
+
+## Step 2: the office
+
+`kubeadm init` builds the control plane. It can take everything as flags, but a file is easier to read. This is `cluster.yaml` from the lab:
+
+```yaml
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: kv-build
+kubernetesVersion: v1.37.0
+# The name under which everyone finds the API. Choose it carefully.
+controlPlaneEndpoint: kv-build-control-plane:6443
+networking:
+  podSubnet: 10.244.0.0/16
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+failSwapOn: false     # Only for practice in Docker.
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+conntrack:
+  maxPerCore: 0       # Only for practice in Docker.
+```
+
+```bash
+# "Machine" A will be the control plane. Real machines do not need the last option.
+docker exec kv-build-control-plane kubeadm init --config /lab/cluster.yaml --ignore-preflight-errors=all
+```
+
+Read what goes by. It is the best summary of a cluster that there is:
+
+- `[preflight]` checks whether step 1 was done properly. On a real machine, never ignore these messages.
+- `[certs]` makes the keys and certificates, in `/etc/kubernetes/pki`.
+- `[kubeconfig]` writes a pass for each part and for you. Yours is `/etc/kubernetes/admin.conf`.
+- `[etcd]` and `[control-plane]` put four files into `/etc/kubernetes/manifests`. You know them: they are [static Pods](/learn/intermediate/m27-l03/). The kubelet sees them and starts the four programs.
+- `[bootstrap-token]` makes a ticket for the workers, valid for 24 hours.
+- `[addons]` installs kube-proxy and CoreDNS.
+
+At the end it shows how to get your pass, and a line that begins with `kubeadm join`.
+
+```bash
+docker exec kv-build-control-plane ls /etc/kubernetes/manifests
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl get nodes
+```
+
+There is one node, and it says **NotReady**. That is as it should be.
+
+## Step 3: the lines between the rooms
+
+Kubernetes does not bring its own network. You choose one, for example Cilium, Calico or Flannel, and install it with a command from its documentation. In this lab, we use the small one that is already on the machine:
+
+```bash
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl apply -f /lab/network.yaml
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl wait --for=condition=Ready node --all --timeout=120s
+```
+
+Now it is Ready. The range in `podSubnet` must be the one that your network uses, and it must not overlap with the network of your machines.
+
+## Step 4: a cook arrives
+
+A worker needs a ticket and a fingerprint. The **token** proves to the cluster that the machine may come in. The **hash** proves to the machine that this really is your cluster and not a stranger's. You can get the full line again at any time:
+
+```bash
+JOIN=$(docker exec kv-build-control-plane kubeadm token create --print-join-command)
+echo "$JOIN"
+docker exec kv-build-worker $JOIN --ignore-preflight-errors=all
+docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl get nodes
+```
+
+<Scene id="m28-l01-kubeadm" />
+
+Behind the scenes, the kubelet uses the ticket to ask for its own certificate. After that it no longer needs the ticket. You will see that in detail in [How a machine joins the cluster](/learn/advanced/m22-l01/).
+
+A cluster out of three commands: `init`, a network, `join`. Leave the machines running, because the next two lessons go on with them.
+
+## Where is everything?
+
+| Path | What is there |
+| --- | --- |
+| `/etc/kubernetes/manifests/` | The four static Pods of the control plane |
+| `/etc/kubernetes/pki/` | Certificates and keys |
+| `/etc/kubernetes/admin.conf` | The master key. Treat it like one. |
+| `/var/lib/etcd/` | The data of the cluster |
+| `/var/lib/kubelet/config.yaml` | The settings of the kubelet |
+
+If something went wrong, `kubeadm reset` tidies up the machine, and you begin again.
+
+## Mistakes people make
+
+**Panic because of NotReady after `init`.** The network is still missing. CoreDNS is Pending for the same reason.
+
+**No `controlPlaneEndpoint`.** Without it you cannot easily add a second control plane machine later. Give it a DNS name from the start, even if there is only one machine.
+
+**Two different ranges.** `podSubnet` says one thing, and the network plugin another. Then Pods on different nodes cannot find each other.
+
+**Copying the join line into a chat.** Anyone who has it can bring a machine into your cluster, for 24 hours.
+
+<KeyPoints>
+
+- Prepare each machine: no swap, forwarding on, a runtime, three programs.
+- `kubeadm init` makes certificates, passes and four static Pods.
+- Without a network plugin, nodes stay NotReady.
+- `kubeadm join` needs a token for the cluster and a hash for the machine.
+- `kubeadm token create --print-join-command` gives you the line again.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+Know these by heart: `kubeadm init --pod-network-cidr=...`, copying `admin.conf` to `~/.kube/config`, and `kubeadm token create --print-join-command`. If a node does not join, look at `systemctl status kubelet` and `journalctl -u kubelet` on that machine. The CKA also likes the preparation: `sysctl` settings that survive a restart belong into a file in `/etc/sysctl.d/`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You have run `kubeadm init`. The node is NotReady and CoreDNS is Pending. What is the next step?</summary>
+
+Install a network plugin. Until then, Pods cannot get an address, so the node says it is not ready, and CoreDNS has to wait.
+
+</details>
+
+<details>
+
+<summary>Three weeks later you want to add a worker. The join line from your notes fails with a message about the token. Why?</summary>
+
+A token is valid for 24 hours. Make a new line on the control plane with `kubeadm token create --print-join-command`.
+
+</details>
+
+Build it in the [cluster lab](/labs/m28/). Next: what if the only control plane machine breaks?

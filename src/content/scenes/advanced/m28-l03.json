@@ -1,0 +1,295 @@
+[
+  {
+    "id": "m28-l03-repair",
+    "title": "Start at the source",
+    "kind": "flow",
+    "description": "Look for the broken part in the right order.",
+    "assumption": "The API server does not answer, and you are on the machine.",
+    "frames": [
+      {
+        "title": "The machine and the kubelet",
+        "narration": "You are on it, and the kubelet is active. The source is fine.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Machine",
+            "type": "node",
+            "state": "ready",
+            "detail": "Is it on?"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "systemctl status kubelet"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "k",
+            "label": "running",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The containers",
+        "narration": "crictl shows them, even without the API server. etcd is running, and the API server dies again and again.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "systemctl status kubelet"
+          },
+          {
+            "id": "r",
+            "label": "containerd",
+            "type": "control",
+            "state": "active",
+            "detail": "crictl ps -a"
+          },
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Listens on port 2379"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "failed",
+            "detail": "Starts and dies"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "r",
+            "label": "start them",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "e",
+            "label": "running",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "a",
+            "label": "died 5 times",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "What does it say?",
+        "narration": "Its log says: connection refused on port 2378. Nobody lives there.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Listens on port 2379"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "failed",
+            "detail": "Starts and dies"
+          },
+          {
+            "id": "f",
+            "label": "Its file",
+            "type": "object",
+            "state": "warning",
+            "detail": "Wrong port: 2378"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "e",
+            "label": "port 2378",
+            "state": "blocked"
+          },
+          {
+            "from": "f",
+            "to": "a",
+            "label": "tells it the port",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Repair one line",
+        "narration": "The kubelet watches the folder and starts the API server again by itself.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Listens on port 2379"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Running"
+          },
+          {
+            "id": "f",
+            "label": "Its file",
+            "type": "object",
+            "state": "ready",
+            "detail": "Port 2379"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "systemctl status kubelet"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "e",
+            "label": "port 2379",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "There is no container at all",
+        "description": "crictl does not show the API server, not even a dead one.",
+        "frames": [
+          {
+            "title": "The kubelet did not try",
+            "narration": "So the problem is before the container.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "active",
+                "detail": "systemctl status kubelet"
+              },
+              {
+                "id": "r",
+                "label": "containerd",
+                "type": "control",
+                "state": "ready",
+                "detail": "crictl ps -a"
+              },
+              {
+                "id": "e",
+                "label": "etcd",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Listens on port 2379"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "r",
+                "label": "nothing to start",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Read the kubelet's log",
+            "narration": "It says that it cannot read the file. There is a wrong space in the YAML.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "warning",
+                "detail": "systemctl status kubelet"
+              },
+              {
+                "id": "f",
+                "label": "Its file",
+                "type": "object",
+                "state": "failed",
+                "detail": "Cannot be read"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "k",
+                "label": "cannot read it",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Repair the file",
+            "narration": "Keep a copy, but never in the same folder. The kubelet starts every file in there.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "ready",
+                "detail": "systemctl status kubelet"
+              },
+              {
+                "id": "f",
+                "label": "Its file",
+                "type": "object",
+                "state": "ready",
+                "detail": "Port 2379"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Running"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "a",
+                "label": "start",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

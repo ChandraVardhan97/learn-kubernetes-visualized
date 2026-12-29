@@ -1,82 +1,106 @@
 ---
-lessonId: "m15-l03"
-title: "Leases and leader election"
-description: "Follow Lease renewal and takeover, then see where a former leader could still affect an external system."
-level: "advanced"
-module: "m15"
-order: 3
-minutes: 16
-prerequisites: ["m15-l02"]
-objectives: ["Explain how controller replicas use a Lease to coordinate leadership.", "Identify the evidence for acquisition, renewal, and a holder change.", "Explain why an external system needs its own way to reject a stale writer."]
-concepts: [{"id": "m15-l03-lease-election", "title": "Renewal and takeover through the API", "scene": "m15-l03-lease-election"}, {"id": "m15-l03-lease-fencing", "title": "A Lease does not reject stale external writes", "scene": "m15-l03-lease-fencing"}]
-sources: [{"title": "Kubernetes Leases", "url": "https://kubernetes.io/docs/concepts/architecture/leases/"}, {"title": "client-go leader election limitations", "url": "https://pkg.go.dev/k8s.io/client-go/tools/leaderelection"}]
-lab: "m15"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m15-l03",
+  "title": "Who is the boss right now?",
+  "description": "Run two copies of a controller and let only one of them work. See how a small object decides who.",
+  "level": "advanced",
+  "module": "m15",
+  "order": 3,
+  "minutes": 11,
+  "prerequisites": [
+    "m15-l02"
+  ],
+  "objectives": [
+    "Explain how several copies agree on one leader.",
+    "Read a Lease and say who is in charge, and until when.",
+    "Say why a former leader can still do harm, and how to prevent it."
+  ],
+  "concepts": [
+    {
+      "id": "m15-l03-lease-election",
+      "title": "Renewal and takeover through the API",
+      "scene": "m15-l03-lease-election"
+    },
+    {
+      "id": "m15-l03-lease-fencing",
+      "title": "A Lease does not reject stale external writes",
+      "scene": "m15-l03-lease-fencing"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Leases",
+      "url": "https://kubernetes.io/docs/concepts/architecture/leases/"
+    },
+    {
+      "title": "Leader election in client-go",
+      "url": "https://pkg.go.dev/k8s.io/client-go/tools/leaderelection"
+    }
+  ],
+  "lab": "m15",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-leadership-is-an-agreement-among-participants" aria-hidden="true" />How controller replicas elect a leader
+## Two cooks, one soup
 
-Suppose you run two copies of a controller for availability. Both are ready, but you only want one reconciling at a time. Kubernetes supports coordination through a **Lease**, an API object that can record the current holder and renewal information. A participating controller acquires leadership and regularly renews it. Other candidates wait or attempt to take over if the current holder stops renewing. The API’s update conflict handling helps ensure two candidates racing to update the same Lease cannot both write the same version successfully.
+You run a controller with only one copy. When its node fails, nobody works for some minutes. So you run two copies. But now both see the same missing Pod, and both create one. Two cooks put salt into the same soup.
 
-In the election scene, stop renewal from controller A and watch when controller B can take over. The delay gives A a chance to recover from transient problems while bounding how long the system waits for a failed candidate. A leader election library handles renewal timing and calls the local start and stop functions when leadership changes.
+You want a second one that stands ready, but does not touch anything. Only when the first is gone should it take over. How do they agree, if they cannot see each other?
+
+<RealLife title="the key on the hook">
+
+In the Mango Tree there is one shift manager at a time. The rule is simple: there is a sheet of paper on the wall. Whoever is in charge writes their name on it, and signs again **every ten seconds**.
+
+Ben stands beside it and watches. As long as Asha keeps signing, he does nothing. If the last signature is older than fifteen seconds, he crosses out her name and writes his own. From now on he is in charge.
+
+Perhaps Asha only fell asleep for a moment. When she wakes up, she looks at the sheet, sees Ben's name, and has to stop.
+
+</RealLife>
+
+The sheet of paper is an object of the kind **Lease**. It has a name on it (`holderIdentity`), a time (`renewTime`) and a rule for how long a signature counts (`leaseDurationSeconds`).
+
+What if two want to sign at the same moment? You know the answer from the last module: the API server accepts only the first change. The second one gets a conflict, because the sheet has changed since they read it.
 
 <Scene id="m15-l03-lease-election" />
 
-Open **Inspect the leadership handoff** to see when the recorded holder stops renewing and when a standby contender takes over.
+Your cluster does this all the time. The scheduler and the controller manager each have a sheet:
 
-## <span id="walkthrough-renewal-is-different-from-a-node-heartbeat" aria-hidden="true" />Read election Leases and node heartbeats
+```bash
+kubectl get leases -n kube-system
+kubectl get lease kube-scheduler -n kube-system -o yaml
+sleep 4
+kubectl get lease kube-scheduler -n kube-system -o jsonpath='{.spec.renewTime}{"\n"}'
+```
 
-Leases also support Kubernetes node heartbeats. A node lease in `kube-node-lease` records that the kubelet has renewed contact with the API. A controller election Lease records coordination over who should perform a particular role. The two uses share an API type. Interpreting a holder and renewal requires knowing which component maintains that Lease.
+The `renewTime` is new each time you look. In a cluster with three control plane nodes, three schedulers are running, and two of them only watch the sheet.
 
-The sample Lease names a holder and duration but has no process renewing it. Save it as `lease.yaml` and treat it as a record to inspect. A real election library also maintains acquisition and renewal fields.
+The nodes use Leases as well, but for something else: "I am still here." You find them in the namespace `kube-node-lease`.
 
-```yaml
+```bash
+kubectl get leases -n kube-node-lease
+```
+
+## <span id="practice-observe-a-live-lease-handoff" aria-hidden="true" />Try it: watch a handover
+
+You can play this with two small programs. First, a sheet of paper:
+
+```bash
+kubectl create namespace boss
+kubectl apply -n boss -f - <<'YAML'
 apiVersion: coordination.k8s.io/v1
 kind: Lease
 metadata:
-  name: m15-example
-  namespace: kv-lab
-  labels:
-    lab: m15
-spec:
-  holderIdentity: training-controller-a
-  leaseDurationSeconds: 30
-# A real election library maintains acquisition and renewal fields.
-```
-
-## <span id="practice-explain-what-each-observation-proves" aria-hidden="true" />Compare a sample Lease with a live one
-
-Look at the sample record, then inspect available system Leases without editing them. Depending on the cluster, an election record can show a holder, renew time, and transition count. Repeated reads can show renewals over time. Use the [coordination lab](/labs/m15/) to practice reading these objects alongside the scene.
-
-```bash
-kubectl --context kind-kv-lab -n kv-lab apply -f lease.yaml
-kubectl --context kind-kv-lab -n kv-lab get lease m15-example -o yaml
-kubectl --context kind-kv-lab -n kube-system get leases
-kubectl --context kind-kv-lab -n kube-node-lease get leases
-# This is inspection, not an instruction to edit system leadership records.
-kubectl --context kind-kv-lab -n kube-system get lease kube-scheduler -o yaml
-```
-
-## <span id="practice-observe-a-live-lease-handoff" aria-hidden="true" />Observe a live Lease handoff
-
-Source `lab-env.sh` in the [disposable kind lab](/labs/#setup). Create a dedicated namespace and Lease. The example uses two teaching contenders running on the same workstation clock.
-
-```bash
-kubectl --context kind-kv-lab create namespace kv-lease-trace
-kubectl --context kind-kv-lab -n kv-lease-trace apply -f - <<'YAML'
-apiVersion: coordination.k8s.io/v1
-kind: Lease
-metadata:
-  name: demo-election
+  name: shift-manager
 spec:
   leaseDurationSeconds: 12
 YAML
 ```
 
-Save the following as `contender.py`. Each contender can renew its own Lease or try to take over an expired Lease. The API's version check prevents a writer from replacing a newer record it has not read yet.
+Save this as `contender.py`. It does what Asha and Ben do: read the sheet, and sign it if the name is their own or the last signature is too old.
 
 ```python
 import datetime
@@ -87,68 +111,112 @@ import time
 
 identity, seconds = sys.argv[1:]
 deadline = time.monotonic() + int(seconds)
-base = ["kubectl", "--context", "kind-kv-lab", "-n", "kv-lease-trace", "--request-timeout=8s"]
 
 
 def kubectl(*args, body=None):
-    return subprocess.run([*base, *args], input=body, text=True, capture_output=True)
+    command = ["kubectl", "-n", "boss", "--request-timeout=8s", *args]
+    return subprocess.run(command, input=body, text=True, capture_output=True)
 
 
 while time.monotonic() < deadline:
-    result = kubectl("get", "lease", "demo-election", "-o", "json")
+    result = kubectl("get", "lease", "shift-manager", "-o", "json")
     result.check_returncode()
     lease = json.loads(result.stdout)
     spec = lease["spec"]
     now = datetime.datetime.now(datetime.timezone.utc)
     holder = spec.get("holderIdentity")
-    renewed = spec.get("renewTime")
-    expired = not renewed or (
-        now - datetime.datetime.fromisoformat(renewed.replace("Z", "+00:00"))
+    signed = spec.get("renewTime")
+    too_old = not signed or (
+        now - datetime.datetime.fromisoformat(signed.replace("Z", "+00:00"))
     ).total_seconds() >= spec["leaseDurationSeconds"]
 
-    if holder == identity or expired:
+    if holder == identity or too_old:
         if holder != identity:
             spec["leaseTransitions"] = spec.get("leaseTransitions", 0) + 1
         spec["holderIdentity"] = identity
         spec["renewTime"] = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
+        # The lease still carries its resourceVersion. If somebody was faster, this fails.
         result = kubectl("replace", "-f", "-", body=json.dumps(lease))
         if result.returncode and "(Conflict)" not in result.stderr:
             raise SystemExit(result.stderr)
         if not result.returncode:
-            print(identity, "renewed the Lease", flush=True)
+            print(identity, "has signed", flush=True)
 
     time.sleep(1)
 ```
 
-Start A, wait for it to acquire the Lease, and start B. A stops after 18 seconds. B waits for the last renewal to expire, takes over, and starts renewing. While both commands run, read the Lease with `kubectl` in a second shell if you want to see the intermediate holder and timestamps.
+Asha works for 15 seconds and then simply stops. Ben starts a little later:
 
 ```bash
-python3 contender.py A 18 &
-kubectl --context kind-kv-lab -n kv-lease-trace wait \
-  --for='jsonpath={.spec.holderIdentity}=A' lease/demo-election --timeout=30s
-python3 contender.py B 50 &
-kubectl --context kind-kv-lab -n kv-lease-trace wait \
-  --for='jsonpath={.spec.holderIdentity}=B' lease/demo-election --timeout=60s
-kubectl --context kind-kv-lab -n kv-lease-trace get lease demo-election \
-  -o 'custom-columns=HOLDER:.spec.holderIdentity,TRANSITIONS:.spec.leaseTransitions,RENEWED:.spec.renewTime'
+python3 contender.py asha 15 &
+kubectl wait -n boss --for='jsonpath={.spec.holderIdentity}=asha' lease/shift-manager --timeout=30s
+python3 contender.py ben 40 &
+kubectl wait -n boss --for='jsonpath={.spec.holderIdentity}=ben' lease/shift-manager --timeout=60s
+kubectl get lease shift-manager -n boss -o custom-columns=BOSS:.spec.holderIdentity,CHANGES:.spec.leaseTransitions
 wait
-kubectl --context kind-kv-lab delete namespace kv-lease-trace
+kubectl delete namespace boss
 ```
 
-## <span id="pitfalls-shortening-timeouts-changes-failure-behavior" aria-hidden="true" />Protect external data from a former leader
+After Asha's last signature, there are about twelve quiet seconds. During this time, **nobody** is in charge. That is the price. If you make it shorter, Ben takes over faster, but then a slow network for a few seconds is enough for a change of boss that nobody needed.
 
-A former leader can pause and later resume after a replacement has started. Its delayed write might still reach an external database. To protect that system, it needs **fencing**, a way for the destination to recognize and reject stale writers. For example, the destination could require an increasing leadership epoch and reject writes carrying an older one. The fencing scene illustrates the extra decision at the destination.
+## The boss who does not know
 
-Shorter election times can reduce takeover delay and make temporary API slowdown cause more leadership changes. Evaluate renewal timing and monitoring together.
+Now the tricky part. Asha was asleep for 20 seconds. Ben has taken over. Asha wakes up, and in her hand she still has the letter that she was about to send. She sends it **before** she looks at the sheet.
+
+With programs, this really happens. A process can stand still for some seconds, for example because the whole machine was paused. Inside Kubernetes this is often harmless, because an old write gets a conflict. But a database outside knows nothing about your Lease.
+
+<RealLife title="a number on every letter">
+
+Each manager gets a number. Asha was number 7, Ben is number 8. They write it on every letter. The bank remembers the highest number that it has seen. When Asha's letter with number 7 arrives after one with number 8, the bank throws it away.
+
+</RealLife>
+
+This is called **fencing**. The important point: the **receiver** has to check. A Lease alone cannot stop anyone.
 
 <Scene id="m15-l03-lease-fencing" />
+
+## Mistakes people make
+
+**Two copies without an election.** Both work, and both do everything. That is worse than one copy.
+
+**Expecting more speed.** With leader election, only one works. The others are a reserve. It makes your controller safer, not faster.
+
+**Deleting a system Lease to "start fresh".** The current leader writes it again. At best nothing happens.
+
+**Trusting the Lease for things outside the cluster.** Use a number that the other side checks.
+
+<KeyPoints>
+
+- A Lease is a sheet with a name, a time and a rule for how long it counts.
+- Whoever holds it signs again and again. If they stop, another one takes over.
+- The API server makes sure that two cannot sign at once.
+- There is a short time without a leader during every handover.
+- To protect outside systems, the receiver must refuse old numbers. This is fencing.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+`kubectl get lease -n kube-system` shows quickly which control plane node has the active scheduler and controller manager. The name in the column HOLDER begins with the name of the node.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Lease now lists controller B. Does that prove controller A can no longer update the external database?</summary>
+<summary>Your controller has three copies with leader election. One node fails, and it had the leader on it. How long does nobody work?</summary>
 
-It shows the holder recorded in Kubernetes. Protection of the external data depends on how the writer stops and what the database enforces, such as checking a fencing epoch before accepting a write.
+Until the signature is too old and another copy signs. With the usual settings, that is around 15 seconds. The other two were ready all the time, so nothing has to be started.
 
 </details>
+
+<details>
+
+<summary>The Lease says "ben". Can you be sure that asha will not write to the database any more?</summary>
+
+No. The Lease only says who should be in charge. Perhaps asha has not looked yet. Only the database can be sure, if it checks a number that grows with every new leader.
+
+</details>
+
+Practise in the [controller lab](/labs/m15/). Next: you add a new kind of object to Kubernetes.

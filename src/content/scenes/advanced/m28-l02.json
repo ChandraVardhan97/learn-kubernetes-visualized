@@ -1,0 +1,320 @@
+[
+  {
+    "id": "m28-l02-ha",
+    "title": "Three offices, one phone number",
+    "kind": "cluster",
+    "description": "See how a cluster survives when a control plane machine fails.",
+    "assumption": "etcd is on the same three machines.",
+    "frames": [
+      {
+        "title": "One address for all",
+        "narration": "Nobody calls office 1 directly. The load balancer sends each call to one of the three.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "You and the kubelets",
+            "type": "actor",
+            "state": "active",
+            "detail": "Know only one address"
+          },
+          {
+            "id": "l",
+            "label": "Load balancer",
+            "type": "service",
+            "state": "active",
+            "detail": "One phone number"
+          },
+          {
+            "id": "a",
+            "label": "Office 1",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          },
+          {
+            "id": "b",
+            "label": "Office 2",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          },
+          {
+            "id": "c",
+            "label": "Office 3",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          }
+        ],
+        "edges": [
+          {
+            "from": "u",
+            "to": "l",
+            "label": "call",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The same book",
+        "narration": "When one of them writes something, at least two must agree.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Load balancer",
+            "type": "service",
+            "state": "ready",
+            "detail": "One phone number"
+          },
+          {
+            "id": "a",
+            "label": "Office 1",
+            "type": "control",
+            "state": "active",
+            "detail": "API server and etcd"
+          },
+          {
+            "id": "b",
+            "label": "Office 2",
+            "type": "control",
+            "state": "active",
+            "detail": "API server and etcd"
+          },
+          {
+            "id": "c",
+            "label": "Office 3",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "agree?",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "agree?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One office burns down",
+        "narration": "The load balancer leaves it out. Two are left, and that is a majority.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "You and the kubelets",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Know only one address"
+          },
+          {
+            "id": "l",
+            "label": "Load balancer",
+            "type": "service",
+            "state": "ready",
+            "detail": "One phone number"
+          },
+          {
+            "id": "a",
+            "label": "Office 1",
+            "type": "control",
+            "state": "failed",
+            "detail": "Failed"
+          },
+          {
+            "id": "b",
+            "label": "Office 2",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          },
+          {
+            "id": "c",
+            "label": "Office 3",
+            "type": "control",
+            "state": "ready",
+            "detail": "API server and etcd"
+          }
+        ],
+        "edges": [
+          {
+            "from": "u",
+            "to": "l",
+            "label": "call",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "a",
+            "label": "no answer",
+            "state": "blocked"
+          },
+          {
+            "from": "l",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Only two offices",
+        "description": "You stopped halfway.",
+        "frames": [
+          {
+            "title": "Two look safer than one",
+            "narration": "But more than half of two is two.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "ready",
+                "detail": "One phone number"
+              },
+              {
+                "id": "a",
+                "label": "Office 1",
+                "type": "control",
+                "state": "ready",
+                "detail": "API server and etcd"
+              },
+              {
+                "id": "b",
+                "label": "Office 2",
+                "type": "control",
+                "state": "ready",
+                "detail": "API server and etcd"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "agree?",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "One fails",
+            "narration": "The other one is healthy and may not write any more.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "ready",
+                "detail": "One phone number"
+              },
+              {
+                "id": "a",
+                "label": "Office 1",
+                "type": "control",
+                "state": "warning",
+                "detail": "API server and etcd"
+              },
+              {
+                "id": "b",
+                "label": "Office 2",
+                "type": "control",
+                "state": "failed",
+                "detail": "Failed"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "no answer",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "So go on to three",
+            "narration": "Two is only a stop on the way. With three, one may fail.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Load balancer",
+                "type": "service",
+                "state": "ready",
+                "detail": "One phone number"
+              },
+              {
+                "id": "a",
+                "label": "Office 1",
+                "type": "control",
+                "state": "ready",
+                "detail": "API server and etcd"
+              },
+              {
+                "id": "b",
+                "label": "Office 2",
+                "type": "control",
+                "state": "ready",
+                "detail": "API server and etcd"
+              },
+              {
+                "id": "c",
+                "label": "Office 3",
+                "type": "control",
+                "state": "active",
+                "detail": "API server and etcd"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "agree?",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "c",
+                "label": "agree?",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

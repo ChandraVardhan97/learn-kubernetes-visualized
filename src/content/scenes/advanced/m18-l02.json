@@ -1,554 +1,459 @@
 [
   {
-    "title": "Serving identity and client identity are separate",
+    "id": "m18-l02-pki-paths",
+    "title": "Passports with a stamp",
     "kind": "policy",
-    "description": "etcd credentials, service-account signing keys and encryption keys have their own purposes and recovery needs.",
-    "assumption": "The diagram groups several PKI directions; exact files and renewal responsibilities depend on cluster ownership.",
+    "description": "See why both sides of a connection trust each other.",
+    "assumption": "One office, the certificate authority of the cluster.",
     "frames": [
       {
-        "title": "Verify the server",
-        "narration": "A client checks trust, validity and the endpoint identity on the serving certificate.",
+        "title": "The office stamps passports",
+        "narration": "Everyone gets one. On it are a name and an end date.",
         "nodes": [
           {
-            "id": "client",
-            "label": "kubectl / kubelet",
-            "type": "actor",
-            "detail": "Trusts API serving CA",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "server",
-            "label": "API serving certificate",
-            "type": "object",
-            "detail": "Endpoint SAN + valid dates",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "auth",
-            "label": "Client authentication",
+            "id": "o",
+            "label": "Office",
             "type": "control",
-            "detail": "Validate client credential",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "ca.crt, valid for ten years"
           },
           {
-            "id": "etcd",
-            "label": "etcd TLS identity",
-            "type": "storage",
-            "detail": "Separate trust path",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": "Passport: Asha"
           },
           {
-            "id": "keys",
-            "label": "Signing / encryption keys",
-            "type": "object",
-            "detail": "Separate recovery assets",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": "Passport: kv-lab"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Passport: worker 1"
           }
         ],
         "edges": [
           {
-            "to": "server",
-            "label": "verify endpoint identity",
-            "state": "active",
-            "from": "client"
+            "from": "o",
+            "to": "y",
+            "label": "stamp",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "a",
+            "label": "stamp",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "k",
+            "label": "stamp",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Authenticate the caller",
-        "narration": "The API validates the client credential independently from client-side server verification.",
+        "title": "Both show theirs",
+        "narration": "The API server proves that it is your cluster. You prove that you are Asha.",
         "nodes": [
           {
-            "id": "client",
-            "label": "kubectl / kubelet",
-            "type": "actor",
-            "detail": "Trusts API serving CA",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "server",
-            "label": "API serving certificate",
-            "type": "object",
-            "detail": "Endpoint SAN + valid dates",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "auth",
-            "label": "Client authentication",
+            "id": "o",
+            "label": "Office",
             "type": "control",
-            "detail": "Validate client credential",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "ca.crt, valid for ten years"
           },
           {
-            "id": "etcd",
-            "label": "etcd TLS identity",
-            "type": "storage",
-            "detail": "Separate trust path",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": "Passport: Asha"
           },
           {
-            "id": "keys",
-            "label": "Signing / encryption keys",
-            "type": "object",
-            "detail": "Separate recovery assets",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": "Passport: kv-lab"
           }
         ],
         "edges": [
           {
-            "to": "auth",
-            "label": "present credential",
-            "state": "active",
-            "from": "client"
+            "from": "y",
+            "to": "a",
+            "label": "I am Asha",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "y",
+            "label": "I am kv-lab",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Inventory other trust material",
-        "narration": "etcd credentials, service-account signing keys and encryption keys have their own purposes and recovery needs.",
+        "title": "The same everywhere",
+        "narration": "The kubelet and the API server do the same. Each one knows the office, and that is enough.",
         "nodes": [
           {
-            "id": "client",
-            "label": "kubectl / kubelet",
-            "type": "actor",
-            "detail": "Trusts API serving CA",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "server",
-            "label": "API serving certificate",
-            "type": "object",
-            "detail": "Endpoint SAN + valid dates",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "auth",
-            "label": "Client authentication",
+            "id": "o",
+            "label": "Office",
             "type": "control",
-            "detail": "Validate client credential",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "ca.crt, valid for ten years"
           },
           {
-            "id": "etcd",
-            "label": "etcd TLS identity",
-            "type": "storage",
-            "detail": "Separate trust path",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": "Passport: kv-lab"
           },
           {
-            "id": "keys",
-            "label": "Signing / encryption keys",
-            "type": "object",
-            "detail": "Separate recovery assets",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Passport: worker 1"
           }
         ],
-        "edges": []
+        "edges": [
+          {
+            "from": "a",
+            "to": "k",
+            "label": "I am kv-lab",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "a",
+            "label": "I am worker 1",
+            "state": "active"
+          }
+        ]
       }
     ],
     "variants": [
       {
         "id": "failure",
-        "label": "Renewed file not loaded",
-        "description": "Changing a certificate on disk does not ensure the running component uses it.",
+        "label": "The birthday of the cluster",
+        "description": "Nobody upgraded for a year.",
         "frames": [
           {
-            "title": "New leaf file is written",
-            "narration": "The intended certificate has been renewed under the chosen CA.",
+            "title": "It has run out",
+            "narration": "The passport of the API server was valid for one year.",
             "nodes": [
               {
-                "id": "client",
-                "label": "kubectl / kubelet",
+                "id": "y",
+                "label": "You",
                 "type": "actor",
-                "detail": "Trusts API serving CA",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Passport: Asha"
               },
               {
-                "id": "server",
-                "label": "API serving certificate",
-                "type": "object",
-                "detail": "Renewed leaf certificate written to disk",
-                "x": 290,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "auth",
-                "label": "Client authentication",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Validate client credential",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "etcd",
-                "label": "etcd TLS identity",
-                "type": "storage",
-                "detail": "Separate trust path",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "keys",
-                "label": "Signing / encryption keys",
-                "type": "object",
-                "detail": "Separate recovery assets",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": []
-          },
-          {
-            "title": "Process still uses old data",
-            "narration": "A component or embedded kubeconfig continues presenting the previous credential.",
-            "nodes": [
-              {
-                "id": "client",
-                "label": "kubectl / kubelet",
-                "type": "actor",
-                "detail": "Still uses the previous credential",
-                "x": 35,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "server",
-                "label": "API serving certificate",
-                "type": "object",
-                "detail": "Endpoint SAN + valid dates",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "auth",
-                "label": "Client authentication",
-                "type": "control",
-                "detail": "Validate client credential",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "etcd",
-                "label": "etcd TLS identity",
-                "type": "storage",
-                "detail": "Separate trust path",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "keys",
-                "label": "Signing / encryption keys",
-                "type": "object",
-                "detail": "Separate recovery assets",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "failed",
+                "detail": "Passport ran out yesterday"
               }
             ],
             "edges": [
               {
-                "to": "auth",
-                "label": "present credential",
-                "state": "active",
-                "from": "client"
+                "from": "a",
+                "to": "y",
+                "label": "x509: certificate has expired",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Verify the active connection",
-            "narration": "Follow documented reload or restart steps and inspect the identity actually used, without disabling TLS verification.",
+            "title": "Make new ones",
+            "narration": "kubeadm certs renew all. But the running program still has the old one in its pocket.",
             "nodes": [
               {
-                "id": "client",
-                "label": "kubectl / kubelet",
-                "type": "actor",
-                "detail": "Trusts API serving CA",
-                "x": 35,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "server",
-                "label": "API serving certificate",
-                "type": "object",
-                "detail": "Endpoint SAN + valid dates",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "auth",
-                "label": "Client authentication",
+                "id": "o",
+                "label": "Office",
                 "type": "control",
-                "detail": "Validate client credential",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "ca.crt, valid for ten years"
               },
               {
-                "id": "etcd",
-                "label": "etcd TLS identity",
-                "type": "storage",
-                "detail": "Separate trust path",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "keys",
-                "label": "Signing / encryption keys",
+                "id": "n",
+                "label": "New passport",
                 "type": "object",
-                "detail": "Separate recovery assets",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "active",
+                "detail": "Still in the drawer"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "failed",
+                "detail": "Passport ran out yesterday"
               }
             ],
             "edges": [
               {
-                "to": "server",
-                "label": "verify endpoint identity",
-                "state": "active",
-                "from": "client"
+                "from": "o",
+                "to": "n",
+                "label": "stamp",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Start it again",
+            "narration": "Only after a restart does it use the new passport. And copy your own admin.conf again.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "New passport",
+                "type": "object",
+                "state": "ready",
+                "detail": "Still in the drawer"
               },
               {
-                "to": "auth",
-                "label": "present credential",
-                "state": "active",
-                "from": "client"
+                "id": "r",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "New passport, restarted"
+              },
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Passport: Asha"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "r",
+                "label": "take it",
+                "state": "active"
+              },
+              {
+                "from": "r",
+                "to": "y",
+                "label": "I am kv-lab",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m18-l02-pki-paths"
+    ]
   },
   {
-    "title": "Every intermediate version combination must be supported",
+    "id": "m18-l02-safe-upgrade",
+    "title": "One bus after the other",
     "kind": "lifecycle",
-    "description": "Verify API readiness, critical controllers and workload behavior before continuing worker maintenance.",
-    "assumption": "No specific live-cluster upgrade command is prescribed; kind, kubeadm and managed providers have different lifecycle procedures.",
+    "description": "See in which order you upgrade a cluster.",
+    "assumption": "One control plane machine and two workers.",
     "frames": [
       {
-        "title": "Inventory before mutation",
-        "narration": "Record exact versions, removed APIs and add-on compatibility; verify usable backups.",
+        "title": "First a backup, then the control plane",
+        "narration": "The API server goes first. Nobody may be newer than it.",
         "nodes": [
           {
-            "id": "inventory",
-            "label": "Current versions",
-            "type": "object",
-            "detail": "Components + add-ons",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "id": "d",
+            "label": "etcd backup",
+            "type": "storage",
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "policy",
-            "label": "Skew / release guides",
-            "type": "object",
-            "detail": "Supported intermediate states",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "control",
-            "label": "Control-plane upgrade",
+            "id": "c",
+            "label": "Control plane",
             "type": "control",
-            "detail": "Sequential maintenance",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "v1.37"
           },
           {
-            "id": "workers",
-            "label": "Worker upgrade",
+            "id": "a",
+            "label": "Worker 1",
             "type": "node",
-            "detail": "Drain and replace / upgrade",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "v1.36"
           },
           {
-            "id": "verify",
-            "label": "Verification gate",
-            "type": "actor",
-            "detail": "API + workload health",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "b",
+            "label": "Worker 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "v1.36"
+          },
+          {
+            "id": "p",
+            "label": "Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "policy",
-            "label": "check compatibility",
-            "state": "active",
-            "from": "inventory"
+            "from": "d",
+            "to": "c",
+            "label": "first a backup",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Follow the release path",
-        "narration": "Use the documented supported minor-version sequence and inspect skew at each intermediate state.",
+        "title": "One worker",
+        "narration": "Drain it, install the new kubelet, and let it come back.",
         "nodes": [
           {
-            "id": "inventory",
-            "label": "Current versions",
-            "type": "object",
-            "detail": "Components + add-ons",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "policy",
-            "label": "Skew / release guides",
-            "type": "object",
-            "detail": "Supported intermediate states",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "control",
-            "label": "Control-plane upgrade",
+            "id": "c",
+            "label": "Control plane",
             "type": "control",
-            "detail": "Sequential maintenance",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "v1.37"
           },
           {
-            "id": "workers",
-            "label": "Worker upgrade",
+            "id": "a",
+            "label": "Worker 1",
             "type": "node",
-            "detail": "Drain and replace / upgrade",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Empty, gets v1.37"
           },
           {
-            "id": "verify",
-            "label": "Verification gate",
-            "type": "actor",
-            "detail": "API + workload health",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "b",
+            "label": "Worker 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "v1.36"
+          },
+          {
+            "id": "p",
+            "label": "Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "control",
-            "label": "supported next step",
-            "state": "active",
-            "from": "policy"
+            "from": "a",
+            "to": "p",
+            "label": "please move",
+            "state": "active"
           },
           {
-            "to": "workers",
-            "label": "permitted component order",
-            "state": "active",
-            "from": "control"
+            "from": "p",
+            "to": "b",
+            "label": "for a while",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Gate each next step",
-        "narration": "Verify API readiness, critical controllers and workload behavior before continuing worker maintenance.",
+        "title": "Then the next one",
+        "narration": "Only when worker 1 is Ready does worker 2 get its turn.",
         "nodes": [
           {
-            "id": "inventory",
-            "label": "Current versions",
-            "type": "object",
-            "detail": "Components + add-ons",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "policy",
-            "label": "Skew / release guides",
-            "type": "object",
-            "detail": "Supported intermediate states",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "control",
-            "label": "Control-plane upgrade",
+            "id": "c",
+            "label": "Control plane",
             "type": "control",
-            "detail": "Sequential maintenance",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "v1.37"
           },
           {
-            "id": "workers",
-            "label": "Worker upgrade",
+            "id": "a",
+            "label": "Worker 1",
             "type": "node",
-            "detail": "Drain and replace / upgrade",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "v1.37"
           },
           {
-            "id": "verify",
-            "label": "Verification gate",
-            "type": "actor",
-            "detail": "API + workload health",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "id": "b",
+            "label": "Worker 2",
+            "type": "node",
+            "state": "active",
+            "detail": "v1.36"
+          },
+          {
+            "id": "p",
+            "label": "Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "verify",
-            "label": "evidence before continuing",
-            "state": "active",
-            "from": "workers"
+            "from": "b",
+            "to": "p",
+            "label": "please move",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "a",
+            "label": "for a while",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Done",
+        "narration": "All the same version, and the guests noticed nothing.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Control plane",
+            "type": "control",
+            "state": "ready",
+            "detail": "v1.37"
+          },
+          {
+            "id": "a",
+            "label": "Worker 1",
+            "type": "node",
+            "state": "ready",
+            "detail": "v1.37"
+          },
+          {
+            "id": "b",
+            "label": "Worker 2",
+            "type": "node",
+            "state": "ready",
+            "detail": "v1.37"
+          },
+          {
+            "id": "p",
+            "label": "Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "b",
+            "label": "",
+            "state": "active"
           }
         ]
       }
@@ -556,182 +461,115 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Skip unsupported intermediate versions",
-        "description": "A target version being supported does not make every path to it supported.",
+        "label": "The worker first",
+        "description": "Somebody was in a hurry.",
         "frames": [
           {
-            "title": "Only target was checked",
-            "narration": "The plan ignores older clients, webhooks or workers still present during maintenance.",
+            "title": "A new kubelet",
+            "narration": "Worker 1 gets v1.37, but the control plane still has v1.36.",
             "nodes": [
               {
-                "id": "inventory",
-                "label": "Current versions",
-                "type": "object",
-                "detail": "Components + add-ons",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "policy",
-                "label": "Skew / release guides",
-                "type": "object",
-                "detail": "Intermediate compatibility was skipped",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "control",
-                "label": "Control-plane upgrade",
+                "id": "c",
+                "label": "Control plane",
                 "type": "control",
-                "detail": "Sequential maintenance",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "v1.36"
               },
               {
-                "id": "workers",
-                "label": "Worker upgrade",
+                "id": "a",
+                "label": "Worker 1",
                 "type": "node",
-                "detail": "Drain and replace / upgrade",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "v1.37"
               },
               {
-                "id": "verify",
-                "label": "Verification gate",
-                "type": "actor",
-                "detail": "API + workload health",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "id": "b",
+                "label": "Worker 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "v1.36"
               }
             ],
             "edges": [
               {
-                "to": "policy",
-                "label": "skew check skipped",
-                "state": "blocked",
-                "from": "inventory"
+                "from": "a",
+                "to": "c",
+                "label": "newer than you",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Compatibility breaks midway",
-            "narration": "A component uses an unsupported API or version relationship during the transition.",
+            "title": "That is not allowed",
+            "narration": "A kubelet must not be newer than its API server. It may ask for things that the API server does not know.",
             "nodes": [
               {
-                "id": "inventory",
-                "label": "Current versions",
-                "type": "object",
-                "detail": "Components + add-ons",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "policy",
-                "label": "Skew / release guides",
-                "type": "object",
-                "detail": "Supported intermediate states",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "control",
-                "label": "Control-plane upgrade",
+                "id": "c",
+                "label": "Control plane",
                 "type": "control",
-                "detail": "Sequential maintenance",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "v1.36"
               },
               {
-                "id": "workers",
-                "label": "Worker upgrade",
+                "id": "a",
+                "label": "Worker 1",
                 "type": "node",
-                "detail": "Drain and replace / upgrade",
-                "x": 35,
-                "y": 230,
-                "state": "warning"
-              },
-              {
-                "id": "verify",
-                "label": "Verification gate",
-                "type": "actor",
-                "detail": "API + workload health",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "failed",
+                "detail": "v1.37"
               }
             ],
             "edges": [
               {
-                "to": "workers",
-                "label": "permitted component order",
-                "state": "blocked",
-                "from": "control"
+                "from": "c",
+                "to": "a",
+                "label": "I do not know that",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Use a defined recovery boundary",
-            "narration": "Stop and follow the tested recovery procedure; binary downgrade is not a universal storage rollback.",
+            "title": "The right order",
+            "narration": "First the control plane, then the workers. A kubelet may be up to three versions older.",
             "nodes": [
               {
-                "id": "inventory",
-                "label": "Current versions",
-                "type": "object",
-                "detail": "Components + add-ons",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "policy",
-                "label": "Skew / release guides",
-                "type": "object",
-                "detail": "Supported intermediate states",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "control",
-                "label": "Control-plane upgrade",
+                "id": "c",
+                "label": "Control plane",
                 "type": "control",
-                "detail": "Sequential maintenance",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "v1.37"
               },
               {
-                "id": "workers",
-                "label": "Worker upgrade",
+                "id": "a",
+                "label": "Worker 1",
                 "type": "node",
-                "detail": "Drain and replace / upgrade",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "v1.36"
               },
               {
-                "id": "verify",
-                "label": "Verification gate",
-                "type": "actor",
-                "detail": "Pause and follow the tested recovery procedure",
-                "x": 290,
-                "y": 230,
+                "id": "b",
+                "label": "Worker 2",
+                "type": "node",
+                "state": "ready",
+                "detail": "v1.36"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "a",
+                "label": "older is fine",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "b",
+                "label": "older is fine",
                 "state": "active"
               }
-            ],
-            "edges": []
+            ]
           }
         ]
       }
-    ],
-    "id": "m18-l02-safe-upgrade"
+    ]
   }
 ]

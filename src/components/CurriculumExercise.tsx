@@ -12,16 +12,16 @@ function HpaExample() {
   return (
     <section className="curriculum-exercise" aria-label="HPA estimate">
       <label>
-        Change average CPU utilization
+        How busy are the Pods?
         <input type="range" min="25" max="100" step="5" value={usage} onChange={event => setUsage(Number(event.currentTarget.value))} />
       </label>
       <dl>
-        <div><dt>Current replicas</dt><dd>{replicas}</dd></div>
-        <div><dt>CPU utilization</dt><dd>{usage}%<small>{measured}m used ÷ {request}m requested</small></dd></div>
-        <div><dt>Target utilization</dt><dd>{target}%</dd></div>
+        <div><dt>Copies now</dt><dd>{replicas}</dd></div>
+        <div><dt>CPU use</dt><dd>{usage}%<small>{measured}m used ÷ {request}m requested</small></dd></div>
+        <div><dt>Your target</dt><dd>{target}%</dd></div>
       </dl>
-      <output className="curriculum-exercise-outcome">ceil({replicas} × {usage}% ÷ {target}%) = <strong>{recommendation} replicas</strong></output>
-      <p>Base recommendation only. The HPA can also apply tolerance, bounds, stabilization, and rate limits.</p>
+      <output className="curriculum-exercise-outcome">{replicas} × {usage}% ÷ {target}%, rounded up = <strong>{recommendation} copies</strong></output>
+      <p>This is only the first step. After that, the HPA respects your minimum and maximum, ignores very small differences, and does not change too fast.</p>
     </section>
   );
 }
@@ -39,21 +39,21 @@ export function HpaRequestComparison() {
     <section className="curriculum-exercise" aria-label="CPU request comparison">
       <label>
         <input type="checkbox" checked={hasRequest} onChange={event => setHasRequest(event.currentTarget.checked)} />
-        <span>Set CPU request to {request}m</span>
+        <span>Set the CPU request to {request}m</span>
       </label>
       <dl>
-        <div><dt>CPU usage per Pod</dt><dd>{measured}m</dd></div>
-        <div><dt>CPU request per Pod</dt><dd>{hasRequest ? request + 'm' : 'Missing'}</dd></div>
-        <div><dt>CPU utilization</dt><dd>{hasRequest ? utilization + '%' : 'Undefined'}</dd></div>
+        <div><dt>One Pod uses</dt><dd>{measured}m</dd></div>
+        <div><dt>One Pod asks for</dt><dd>{hasRequest ? request + 'm' : 'Nothing'}</dd></div>
+        <div><dt>CPU use</dt><dd>{hasRequest ? utilization + '%' : 'Unknown'}</dd></div>
       </dl>
       <output className="curriculum-exercise-outcome">
         {hasRequest ? (
-          <>ceil({replicas} × {utilization}% ÷ {target}%) = <strong>{recommendation} replicas</strong></>
+          <>{replicas} × {utilization}% ÷ {target}%, rounded up = <strong>{recommendation} copies</strong></>
         ) : (
-          <strong>No CPU-based recommendation</strong>
+          <strong>The HPA cannot decide</strong>
         )}
       </output>
-      <p>CPU utilization divides usage by the CPU request. This base estimate uses {replicas} replicas, a {target}% target, and CPU utilization as the only metric.</p>
+      <p>The percentage is what a Pod uses, divided by what it asks for. In this example there are {replicas} copies now, and the target is {target}%.</p>
     </section>
   );
 }
@@ -65,16 +65,16 @@ function QuorumExample() {
   return (
     <section className="curriculum-exercise" aria-label="etcd majority">
       <label>
-        Available voting members
+        How many members are running?
         <input type="range" min="0" max={voters} value={available} onChange={event => setAvailable(Number(event.currentTarget.value))} />
       </label>
-      <ul className="curriculum-voters" aria-label="Configured etcd voters">
+      <ul className="curriculum-voters" aria-label="All members of etcd">
         {Array.from({ length: voters }, (_, voter) => (
-          <li key={voter} data-available={voter < available}>Voter {voter + 1}<span>{voter < available ? 'Available' : 'Unavailable'}</span></li>
+          <li key={voter} data-available={voter < available}>Member {voter + 1}<span>{voter < available ? 'Running' : 'Down'}</span></li>
         ))}
       </ul>
-      <output className="curriculum-exercise-outcome"><strong>{available} / {voters} available.</strong> {available >= majority ? 'Majority present. Writes can commit.' : 'Majority lost. New writes cannot commit.'}</output>
-      <p>The majority remains {majority} because the cluster has {voters} configured voters. Available voters can communicate in this example.</p>
+      <output className="curriculum-exercise-outcome"><strong>{available} of {voters} are running.</strong> {available >= majority ? 'That is more than half, so etcd can save.' : 'That is not more than half, so etcd saves nothing new.'}</output>
+      <p>etcd always needs {majority}, because the cluster was built with {voters} members. A member that is down still counts.</p>
     </section>
   );
 }

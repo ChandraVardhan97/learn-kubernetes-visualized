@@ -4,7 +4,7 @@ Troubleshooting challenge
 
 ## Objective
 
-Trace why a claim cannot be provisioned, then bind a clean teaching claim without modifying the provisioner.
+Find out why a claim gets no volume, and replace it with one that does.
 
 ## Requirements & expected results
 
@@ -12,7 +12,7 @@ Trace why a claim cannot be provisioned, then bind a clean teaching claim withou
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Work in p03 and keep the kind local-path StorageClass. Only replace the unbound teaching claim.
+- Work in p03. Do not change any StorageClass. The claim is empty, so you may replace it.
 
 **Initial state**
 
@@ -20,8 +20,8 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
 
 **Expected results**
 
-- The replacement claim uses standard and becomes Bound.
-- The consuming Pod reads a file it wrote to the mounted directory.
+- The new claim uses the class standard and is Bound.
+- The Pod can write a file to the volume and read it again.
 
 ## Setup
 
@@ -31,7 +31,7 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
    bash -c 'source ./_common.sh'
    ```
 
-2. Apply the claim and its consumer.
+2. Create a claim, and a Pod that uses it.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab apply -f claim.yaml -f consumer.yaml
@@ -39,7 +39,7 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
 
 ## Diagnose
 
-1. Compare the requested class with the available ones. Inspect the storage and scheduling events.
+1. Which class does the claim ask for, and which ones exist? Read the events of the claim and of the Pod too.
 
    ```bash
    (
@@ -55,7 +55,7 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
 <details>
 <summary>Reveal solution</summary>
 
-1. Confirm the claim is Pending and has no assigned PV. Recreate the teaching claim with standard and let the existing consumer trigger provisioning.
+1. You cannot change the class of a claim. So make sure that it has no volume yet, then delete it and create it again with the class standard.
 
    ```bash
    (
@@ -79,7 +79,7 @@ PVC p03 stays Pending, and the Pod that uses it waits for storage.
 
 ## Verify
 
-1. Wait for the mount, confirm the claim is bound and read back a marker.
+1. Wait for the Pod, look at the claim, and read the file back.
 
    ```bash
    (

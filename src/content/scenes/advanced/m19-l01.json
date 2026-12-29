@@ -1,190 +1,126 @@
 [
   {
-    "title": "Revision, render, diff, sync, health",
+    "id": "m19-l01-gitops-loop",
+    "title": "Turn the dial, not the thermometer",
     "kind": "flow",
-    "description": "A completed sync does not prove ready endpoints or successful application requests.",
-    "assumption": "Argo CD is an optional add-on; the mandatory local exercise models the ownership loop with kubectl.",
+    "description": "See how a cluster follows a Git repository.",
+    "assumption": "Automatic sync and self-healing are switched on.",
     "frames": [
       {
-        "title": "Render a known revision",
-        "narration": "The delivery controller obtains source and constructs desired Kubernetes resources.",
+        "title": "You turn the dial",
+        "narration": "A commit says: lentil soup from today on.",
         "nodes": [
           {
-            "id": "git",
-            "label": "Reviewed Git revision",
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Git",
             "type": "storage",
-            "detail": "Desired source",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "soup: lentil"
           },
           {
-            "id": "render",
-            "label": "Render manifests",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Helm / Kustomize / YAML",
-            "x": 290,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": "Compares again and again"
           },
           {
-            "id": "diff",
-            "label": "Compare live state",
-            "type": "control",
-            "detail": "Detect declared drift",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "apply",
-            "label": "Sync operation",
-            "type": "control",
-            "detail": "Write selected resources",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "health",
-            "label": "Workload health",
-            "type": "service",
-            "detail": "Separate readiness evidence",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "k",
+            "label": "Cluster",
+            "type": "object",
+            "state": "ready",
+            "detail": "soup: tomato"
           }
         ],
         "edges": [
           {
-            "to": "render",
-            "label": "fetch revision",
-            "state": "active",
-            "from": "git"
-          },
-          {
-            "to": "diff",
-            "label": "desired resources",
-            "state": "active",
-            "from": "render"
+            "from": "y",
+            "to": "g",
+            "label": "commit",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Compare and act by policy",
-        "narration": "A difference is evaluated under configured sync, self-heal and prune behavior rather than assumed to trigger every action.",
+        "title": "It notices the difference",
+        "narration": "The program in the cluster compares. Git says lentil, the cluster says tomato.",
         "nodes": [
           {
-            "id": "git",
-            "label": "Reviewed Git revision",
+            "id": "g",
+            "label": "Git",
             "type": "storage",
-            "detail": "Desired source",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "soup: lentil"
           },
           {
-            "id": "render",
-            "label": "Render manifests",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Helm / Kustomize / YAML",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Compares again and again"
           },
           {
-            "id": "diff",
-            "label": "Compare live state",
-            "type": "control",
-            "detail": "Detect declared drift",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "apply",
-            "label": "Sync operation",
-            "type": "control",
-            "detail": "Write selected resources",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "health",
-            "label": "Workload health",
-            "type": "service",
-            "detail": "Separate readiness evidence",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "k",
+            "label": "Cluster",
+            "type": "object",
+            "state": "warning",
+            "detail": "soup: tomato"
           }
         ],
         "edges": [
           {
-            "to": "apply",
-            "label": "policy permits sync",
-            "state": "active",
-            "from": "diff"
+            "from": "c",
+            "to": "g",
+            "label": "what should it be?",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "k",
+            "label": "what is it?",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Evaluate health separately",
-        "narration": "A completed sync does not prove ready endpoints or successful application requests.",
+        "title": "It makes them the same",
+        "narration": "Nobody had to type kubectl apply.",
         "nodes": [
           {
-            "id": "git",
-            "label": "Reviewed Git revision",
+            "id": "g",
+            "label": "Git",
             "type": "storage",
-            "detail": "Desired source",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "soup: lentil"
           },
           {
-            "id": "render",
-            "label": "Render manifests",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Helm / Kustomize / YAML",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Compares again and again"
           },
           {
-            "id": "diff",
-            "label": "Compare live state",
-            "type": "control",
-            "detail": "Detect declared drift",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "apply",
-            "label": "Sync operation",
-            "type": "control",
-            "detail": "Write selected resources",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "health",
-            "label": "Workload health",
-            "type": "service",
-            "detail": "Separate readiness evidence",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "id": "k",
+            "label": "Cluster",
+            "type": "object",
+            "state": "ready",
+            "detail": "soup: lentil"
           }
         ],
         "edges": [
           {
-            "to": "health",
-            "label": "observe resulting workload",
-            "state": "active",
-            "from": "apply"
+            "from": "c",
+            "to": "k",
+            "label": "apply",
+            "state": "active"
           }
         ]
       }
@@ -192,377 +128,279 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Source cannot render",
-        "description": "A source or rendering failure prevents new desired manifests reaching the API.",
+        "label": "Changed by hand",
+        "description": "Somebody was in a hurry.",
         "frames": [
           {
-            "title": "Revision is selected",
-            "narration": "The controller knows which source revision it intends to deploy.",
+            "title": "A colleague changes the cluster",
+            "narration": "kubectl patch, and now it is pumpkin.",
             "nodes": [
               {
-                "id": "git",
-                "label": "Reviewed Git revision",
-                "type": "storage",
-                "detail": "Desired source",
-                "x": 35,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "render",
-                "label": "Render manifests",
-                "type": "control",
-                "detail": "Helm / Kustomize / YAML",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "diff",
-                "label": "Compare live state",
-                "type": "control",
-                "detail": "Detect declared drift",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "apply",
-                "label": "Sync operation",
-                "type": "control",
-                "detail": "Write selected resources",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "health",
-                "label": "Workload health",
-                "type": "service",
-                "detail": "Separate readiness evidence",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "render",
-                "label": "fetch revision",
+                "id": "x",
+                "label": "Colleague",
+                "type": "actor",
                 "state": "active",
-                "from": "git"
-              }
-            ]
-          },
-          {
-            "title": "Render fails",
-            "narration": "A missing value or invalid source prevents a valid desired manifest set.",
-            "nodes": [
+                "detail": ""
+              },
               {
-                "id": "git",
-                "label": "Reviewed Git revision",
+                "id": "k",
+                "label": "Cluster",
+                "type": "object",
+                "state": "warning",
+                "detail": "soup: pumpkin"
+              },
+              {
+                "id": "g",
+                "label": "Git",
                 "type": "storage",
-                "detail": "Desired source",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "render",
-                "label": "Render manifests",
-                "type": "control",
-                "detail": "No valid desired manifests produced",
-                "x": 290,
-                "y": 45,
-                "state": "failed"
-              },
-              {
-                "id": "diff",
-                "label": "Compare live state",
-                "type": "control",
-                "detail": "Detect declared drift",
-                "x": 545,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "apply",
-                "label": "Sync operation",
-                "type": "control",
-                "detail": "Write selected resources",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "health",
-                "label": "Workload health",
-                "type": "service",
-                "detail": "Separate readiness evidence",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "soup: tomato"
               }
             ],
             "edges": [
               {
-                "to": "diff",
-                "label": "render failed",
-                "state": "blocked",
-                "from": "render"
+                "from": "x",
+                "to": "k",
+                "label": "patch",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Live resources may keep serving",
-            "narration": "Existing workloads can remain healthy while delivery is blocked; diagnose source rendering rather than restarting Pods.",
+            "title": "It does not last long",
+            "narration": "The program does not ask who it was. It only sees a difference.",
             "nodes": [
               {
-                "id": "git",
-                "label": "Reviewed Git revision",
+                "id": "g",
+                "label": "Git",
                 "type": "storage",
-                "detail": "Desired source",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "soup: tomato"
               },
               {
-                "id": "render",
-                "label": "Render manifests",
+                "id": "c",
+                "label": "Argo CD or Flux",
                 "type": "control",
-                "detail": "Helm / Kustomize / YAML",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "Compares again and again"
               },
               {
-                "id": "diff",
-                "label": "Compare live state",
-                "type": "control",
-                "detail": "Detect declared drift",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "apply",
-                "label": "Sync operation",
-                "type": "control",
-                "detail": "Write selected resources",
-                "x": 35,
-                "y": 230,
-                "state": "warning"
-              },
-              {
-                "id": "health",
-                "label": "Workload health",
-                "type": "service",
-                "detail": "Existing workloads may still serve",
-                "x": 290,
-                "y": 230,
-                "state": "ready"
+                "id": "k",
+                "label": "Cluster",
+                "type": "object",
+                "state": "warning",
+                "detail": "soup: pumpkin"
               }
             ],
             "edges": [
               {
-                "to": "apply",
-                "label": "policy permits sync",
-                "state": "blocked",
-                "from": "diff"
+                "from": "c",
+                "to": "g",
+                "label": "what should it be?",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "k",
+                "label": "what is it?",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Back to tomato",
+            "narration": "If you want pumpkin, write it into Git.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Git",
+                "type": "storage",
+                "state": "ready",
+                "detail": "soup: tomato"
+              },
+              {
+                "id": "c",
+                "label": "Argo CD or Flux",
+                "type": "control",
+                "state": "ready",
+                "detail": "Compares again and again"
+              },
+              {
+                "id": "k",
+                "label": "Cluster",
+                "type": "object",
+                "state": "ready",
+                "detail": "soup: tomato"
+              },
+              {
+                "id": "x",
+                "label": "Colleague",
+                "type": "actor",
+                "state": "idle",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "k",
+                "label": "apply",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m19-l01-gitops-loop"
+    ]
   },
   {
-    "title": "Drift repair includes an ownership decision",
+    "id": "m19-l01-gitops-field-takeover",
+    "title": "An emergency at three in the morning",
     "kind": "ownership",
-    "description": "The lab intentionally uses force-conflicts for this disposable field, restoring the source value and ownership contract.",
-    "assumption": "The drift exercise uses an ordinary patch; conflicting SSA by a second manager is a separate API operation.",
+    "description": "See how to repair something quickly without losing it again.",
+    "assumption": "Self-healing is on.",
     "frames": [
       {
-        "title": "Declare the source value",
-        "narration": "kv-gitops applies data.release as git-declared.",
+        "title": "Pause it first",
+        "narration": "Otherwise your repair is gone after three minutes.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops manager",
+            "id": "y",
+            "label": "You",
             "type": "actor",
-            "detail": "Declares release field",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "human",
-            "label": "Manual patch",
-            "type": "actor",
-            "detail": "Changes live release",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cm",
-            "label": "ConfigMap m19",
-            "type": "object",
-            "detail": "Observed data.release",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "fields",
-            "label": "managedFields",
-            "type": "object",
-            "detail": "Changed-field ownership",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "repair",
-            "label": "Explicit takeover",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Force only this lab field",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Paused"
+          },
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Crashes, too little memory"
+          },
+          {
+            "id": "g",
+            "label": "Git",
+            "type": "storage",
+            "state": "ready",
+            "detail": "memory: 128Mi"
           }
         ],
         "edges": [
           {
-            "to": "cm",
-            "label": "initial apply",
-            "state": "active",
-            "from": "git"
+            "from": "y",
+            "to": "c",
+            "label": "pause this app",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "s",
+            "label": "waits",
+            "state": "blocked"
           }
         ]
       },
       {
-        "title": "Observe manual drift",
-        "narration": "A patch changes the field and may transfer ownership; inspect both live value and managedFields.",
+        "title": "Repair by hand",
+        "narration": "Give the shop more memory, and tell everybody what you did.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops manager",
+            "id": "y",
+            "label": "You",
             "type": "actor",
-            "detail": "Declares release field",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "human",
-            "label": "Manual patch",
-            "type": "actor",
-            "detail": "Changes live release",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cm",
-            "label": "ConfigMap m19",
-            "type": "object",
-            "detail": "Observed data.release",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "fields",
-            "label": "managedFields",
-            "type": "object",
-            "detail": "Changed-field ownership",
-            "x": 35,
-            "y": 230,
-            "state": "active"
-          },
-          {
-            "id": "repair",
-            "label": "Explicit takeover",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Force only this lab field",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "warning",
+            "detail": "Paused"
+          },
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Runs with 512Mi"
+          },
+          {
+            "id": "g",
+            "label": "Git",
+            "type": "storage",
+            "state": "warning",
+            "detail": "memory: 128Mi"
           }
         ],
         "edges": [
           {
-            "to": "cm",
-            "label": "introduce drift",
-            "state": "active",
-            "from": "human"
-          },
-          {
-            "to": "fields",
-            "label": "inspect ownership",
-            "state": "active",
-            "from": "cm"
+            "from": "y",
+            "to": "s",
+            "label": "512Mi",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Restore with explicit authority",
-        "narration": "The lab intentionally uses force-conflicts for this disposable field, restoring the source value and ownership contract.",
+        "title": "In the morning: into Git",
+        "narration": "Commit the same change, and switch the sync on again.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops manager",
+            "id": "y",
+            "label": "You",
             "type": "actor",
-            "detail": "Declares release field",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "human",
-            "label": "Manual patch",
-            "type": "actor",
-            "detail": "Changes live release",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "id": "g",
+            "label": "Git",
+            "type": "storage",
+            "state": "active",
+            "detail": "memory: 512Mi"
           },
           {
-            "id": "cm",
-            "label": "ConfigMap m19",
-            "type": "object",
-            "detail": "Observed data.release",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "fields",
-            "label": "managedFields",
-            "type": "object",
-            "detail": "Changed-field ownership",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "repair",
-            "label": "Explicit takeover",
+            "id": "c",
+            "label": "Argo CD or Flux",
             "type": "control",
-            "detail": "Force only this lab field",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "ready",
+            "detail": "Sync is on"
+          },
+          {
+            "id": "s",
+            "label": "Shop",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Runs with 512Mi"
           }
         ],
         "edges": [
           {
-            "to": "cm",
-            "label": "restore declaration",
-            "state": "active",
-            "from": "repair"
+            "from": "y",
+            "to": "g",
+            "label": "commit",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "g",
+            "label": "the same",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "s",
+            "label": "nothing to do",
+            "state": "active"
           }
         ]
       }
@@ -570,195 +408,129 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Controllers fight over the same field",
-        "description": "Repeated takeovers can produce oscillation instead of convergence.",
+        "label": "The last step was forgotten",
+        "description": "Everybody was tired.",
         "frames": [
           {
-            "title": "Two managers declare replicas",
-            "narration": "A delivery controller and autoscaler both insist on different values.",
+            "title": "It works, so everyone goes to bed",
+            "narration": "Git still says 128Mi.",
             "nodes": [
               {
-                "id": "git",
-                "label": "Delivery controller",
+                "id": "y",
+                "label": "You",
                 "type": "actor",
-                "detail": "Declares spec.replicas",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "idle",
+                "detail": ""
               },
               {
-                "id": "human",
-                "label": "Autoscaler",
-                "type": "actor",
-                "detail": "Writes a different replica target",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "id": "g",
+                "label": "Git",
+                "type": "storage",
+                "state": "warning",
+                "detail": "memory: 128Mi"
               },
               {
-                "id": "cm",
-                "label": "Deployment scale",
-                "type": "object",
-                "detail": "Two writers disagree on replica count",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "fields",
-                "label": "Declared ownership",
-                "type": "object",
-                "detail": "Decide who controls replica count",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "repair",
-                "label": "Delegate scaling",
+                "id": "c",
+                "label": "Argo CD or Flux",
                 "type": "control",
-                "detail": "Remove replicas from the delivery declaration",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Paused"
+              },
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Runs with 512Mi"
               }
             ],
             "edges": [
               {
-                "to": "cm",
-                "label": "declares fixed replica count",
-                "state": "active",
-                "from": "git"
-              },
-              {
-                "to": "cm",
-                "label": "writes demand-based replica count",
-                "state": "active",
-                "from": "human"
+                "from": "g",
+                "to": "s",
+                "label": "not the same",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Each recovery undoes the other",
-            "narration": "Broad forcing repeatedly changes live state and ownership.",
+            "title": "Three weeks later",
+            "narration": "Somebody sees the paused app and switches it on again.",
             "nodes": [
               {
-                "id": "git",
-                "label": "Delivery controller",
-                "type": "actor",
-                "detail": "Declares spec.replicas",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "id": "g",
+                "label": "Git",
+                "type": "storage",
+                "state": "ready",
+                "detail": "memory: 128Mi"
               },
               {
-                "id": "human",
-                "label": "Autoscaler",
-                "type": "actor",
-                "detail": "Writes a different replica target",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cm",
-                "label": "Deployment scale",
-                "type": "object",
-                "detail": "Two writers disagree on replica count",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "fields",
-                "label": "Declared ownership",
-                "type": "object",
-                "detail": "Decide who controls replica count",
-                "x": 35,
-                "y": 230,
-                "state": "active"
-              },
-              {
-                "id": "repair",
-                "label": "Delegate scaling",
+                "id": "c",
+                "label": "Argo CD or Flux",
                 "type": "control",
-                "detail": "Remove replicas from the delivery declaration",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "active",
+                "detail": "Sync is on"
+              },
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Runs with 512Mi"
               }
             ],
             "edges": [
               {
-                "to": "fields",
-                "label": "inspect competing writes",
-                "state": "active",
-                "from": "cm"
+                "from": "g",
+                "to": "c",
+                "label": "128Mi",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "s",
+                "label": "apply",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Split responsibilities",
-            "narration": "Remove the field from one declaration or define a supported collaboration policy rather than forcing indefinitely.",
+            "title": "The shop is down again",
+            "narration": "And nobody remembers why.",
             "nodes": [
               {
-                "id": "git",
-                "label": "Delivery controller",
-                "type": "actor",
-                "detail": "Declares spec.replicas",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "id": "g",
+                "label": "Git",
+                "type": "storage",
+                "state": "ready",
+                "detail": "memory: 128Mi"
               },
               {
-                "id": "human",
-                "label": "Autoscaler",
-                "type": "actor",
-                "detail": "Writes a different replica target",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cm",
-                "label": "Deployment scale",
-                "type": "object",
-                "detail": "Two writers disagree on replica count",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "fields",
-                "label": "Declared ownership",
-                "type": "object",
-                "detail": "Decide who controls replica count",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "repair",
-                "label": "Delegate scaling",
+                "id": "c",
+                "label": "Argo CD or Flux",
                 "type": "control",
-                "detail": "Remove replicas from the delivery declaration",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Sync is on"
+              },
+              {
+                "id": "s",
+                "label": "Shop",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Crashes, too little memory"
               }
             ],
             "edges": [
               {
-                "to": "cm",
-                "label": "one owner of replica count",
-                "state": "active",
-                "from": "repair"
+                "from": "c",
+                "to": "s",
+                "label": "apply",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m19-l01-gitops-field-takeover"
+    ]
   }
 ]

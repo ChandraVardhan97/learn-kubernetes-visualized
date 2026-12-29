@@ -1,196 +1,131 @@
 [
   {
-    "title": "Observation feeds a cache and a queue",
+    "id": "m15-l01-informer-cache",
+    "title": "The board and the stack of notes",
     "kind": "queue",
-    "description": "A worker reads cached state and compares desired state with dependents; it may need another pass after cache lag.",
-    "assumption": "A single informer is shown; production controllers often depend on several caches and must synchronize them.",
+    "description": "See how a controller keeps thousands of objects in view.",
+    "assumption": "One kind of object and one worker.",
     "frames": [
       {
-        "title": "Build a baseline",
-        "narration": "The informer lists and watches resources, storing observed objects in its local cache.",
+        "title": "Fill the board",
+        "narration": "The informer makes a list, watches, and keeps a copy of everything in memory.",
         "nodes": [
           {
-            "id": "api",
-            "label": "API list/watch",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Current objects + changes",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "cache",
-            "label": "Informer cache",
+            "id": "b",
+            "label": "The board",
             "type": "storage",
-            "detail": "Local eventual snapshot",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "handler",
-            "label": "Event handler",
-            "type": "control",
-            "detail": "Enqueue namespace/name",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "queue",
-            "label": "Key queue",
-            "type": "object",
-            "detail": "Pending resource keys",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "worker",
-            "label": "Reconcile worker",
-            "type": "control",
-            "detail": "Reads current desired state",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Copy of all objects"
           }
         ],
         "edges": [
           {
-            "to": "cache",
-            "label": "update objects",
-            "state": "active",
-            "from": "api"
+            "from": "a",
+            "to": "b",
+            "label": "list and watch",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Keep handlers short",
-        "narration": "A handler enqueues the object key instead of performing a slow external request in the watch path.",
+        "title": "Put a note on the stack",
+        "narration": "The app menu has changed. On the note is only its name, not what happened.",
         "nodes": [
           {
-            "id": "api",
-            "label": "API list/watch",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Current objects + changes",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "cache",
-            "label": "Informer cache",
+            "id": "b",
+            "label": "The board",
             "type": "storage",
-            "detail": "Local eventual snapshot",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Copy of all objects"
           },
           {
-            "id": "handler",
-            "label": "Event handler",
-            "type": "control",
-            "detail": "Enqueue namespace/name",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "queue",
-            "label": "Key queue",
+            "id": "q",
+            "label": "Stack of notes",
             "type": "object",
-            "detail": "Pending resource keys",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "worker",
-            "label": "Reconcile worker",
-            "type": "control",
-            "detail": "Reads current desired state",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "shop/menu"
           }
         ],
         "edges": [
           {
-            "to": "handler",
-            "label": "notify change",
-            "state": "active",
-            "from": "cache"
+            "from": "a",
+            "to": "b",
+            "label": "a change",
+            "state": "active"
           },
           {
-            "to": "queue",
-            "label": "enqueue key",
-            "state": "active",
-            "from": "handler"
+            "from": "b",
+            "to": "q",
+            "label": "shop/menu",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Reconcile the latest observation",
-        "narration": "A worker reads cached state and compares desired state with dependents; it may need another pass after cache lag.",
+        "title": "Look at the board and act",
+        "narration": "The worker takes the note, looks at what is wanted and what is there, and does what is missing.",
         "nodes": [
           {
-            "id": "api",
-            "label": "API list/watch",
-            "type": "control",
-            "detail": "Current objects + changes",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cache",
-            "label": "Informer cache",
+            "id": "b",
+            "label": "The board",
             "type": "storage",
-            "detail": "Local eventual snapshot",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Copy of all objects"
           },
           {
-            "id": "handler",
-            "label": "Event handler",
-            "type": "control",
-            "detail": "Enqueue namespace/name",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "queue",
-            "label": "Key queue",
+            "id": "q",
+            "label": "Stack of notes",
             "type": "object",
-            "detail": "Pending resource keys",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Empty"
           },
           {
-            "id": "worker",
-            "label": "Reconcile worker",
+            "id": "w",
+            "label": "Worker",
             "type": "control",
-            "detail": "Reads current desired state",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "Takes one note"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "worker",
-            "label": "dequeue",
-            "state": "active",
-            "from": "queue"
+            "from": "q",
+            "to": "w",
+            "label": "shop/menu",
+            "state": "active"
           },
           {
-            "to": "cache",
-            "label": "read observations",
-            "state": "active",
-            "from": "worker"
+            "from": "w",
+            "to": "b",
+            "label": "how is it now?",
+            "state": "active"
+          },
+          {
+            "from": "w",
+            "to": "a",
+            "label": "create what is missing",
+            "state": "active"
           }
         ]
       }
@@ -198,401 +133,285 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Read after write is stale",
-        "description": "A successful API write may not yet be reflected in the local cache.",
+        "label": "The board is a little behind",
+        "description": "The worker has just created a Pod.",
         "frames": [
           {
-            "title": "Write completed",
-            "narration": "The worker created a dependent through the API, but its informer has not observed that change yet.",
+            "title": "The news is still on its way",
+            "narration": "The Pod exists, but the board does not show it yet.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API list/watch",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Current objects + changes",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "cache",
-                "label": "Informer cache",
+                "id": "m",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "The board",
                 "type": "storage",
-                "detail": "Creation event has not arrived",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "warning",
+                "detail": "A little behind"
               },
               {
-                "id": "handler",
-                "label": "Event handler",
+                "id": "w",
+                "label": "Worker",
                 "type": "control",
-                "detail": "Enqueue namespace/name",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "queue",
-                "label": "Key queue",
-                "type": "object",
-                "detail": "Pending resource keys",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "worker",
-                "label": "Reconcile worker",
-                "type": "control",
-                "detail": "Reads current desired state",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Takes one note"
               }
             ],
             "edges": [
               {
-                "to": "cache",
-                "label": "update objects",
-                "state": "blocked",
-                "from": "api"
+                "from": "w",
+                "to": "a",
+                "label": "create",
+                "state": "active"
               },
               {
-                "to": "api",
-                "label": "create succeeds",
-                "state": "active",
-                "from": "worker"
+                "from": "a",
+                "to": "m",
+                "label": "",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Old observation returns",
-            "narration": "The cache still reports no child. A blind second create can meet AlreadyExists.",
+            "title": "The worker looks again",
+            "narration": "It thinks that the Pod is missing and wants to create it. The API server says: AlreadyExists.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API list/watch",
-                "type": "control",
-                "detail": "Current objects + changes",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "cache",
-                "label": "Informer cache",
+                "id": "b",
+                "label": "The board",
                 "type": "storage",
-                "detail": "Cached snapshot has no child yet",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
+                "state": "warning",
+                "detail": "A little behind"
               },
               {
-                "id": "handler",
-                "label": "Event handler",
+                "id": "w",
+                "label": "Worker",
                 "type": "control",
-                "detail": "Enqueue namespace/name",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "Takes one note"
               },
               {
-                "id": "queue",
-                "label": "Key queue",
-                "type": "object",
-                "detail": "Pending resource keys",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "worker",
-                "label": "Reconcile worker",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Reads current desired state",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "to": "cache",
-                "label": "reads stale snapshot",
-                "state": "active",
-                "from": "worker"
+                "from": "w",
+                "to": "b",
+                "label": "still missing?",
+                "state": "active"
+              },
+              {
+                "from": "w",
+                "to": "a",
+                "label": "AlreadyExists",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Recover by comparison",
-            "narration": "Treat the conflict as new information, requeue appropriately, and reuse the stable child identity.",
+            "title": "That is not a problem",
+            "narration": "It puts the note back and looks again. By now the board is right.",
             "nodes": [
               {
-                "id": "api",
-                "label": "API list/watch",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Current objects + changes",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "cache",
-                "label": "Informer cache",
+                "id": "b",
+                "label": "The board",
                 "type": "storage",
-                "detail": "Local eventual snapshot",
-                "x": 290,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "Copy of all objects"
               },
               {
-                "id": "handler",
-                "label": "Event handler",
+                "id": "w",
+                "label": "Worker",
                 "type": "control",
-                "detail": "Enqueue namespace/name",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "Takes one note"
               },
               {
-                "id": "queue",
-                "label": "Key queue",
+                "id": "q",
+                "label": "Stack of notes",
                 "type": "object",
-                "detail": "Pending resource keys",
-                "x": 35,
-                "y": 230,
-                "state": "active"
+                "state": "active",
+                "detail": "shop/menu"
               },
               {
-                "id": "worker",
-                "label": "Reconcile worker",
-                "type": "control",
-                "detail": "Reads current desired state",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "id": "m",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "to": "queue",
-                "label": "enqueue key",
-                "state": "active",
-                "from": "handler"
+                "from": "a",
+                "to": "b",
+                "label": "the news",
+                "state": "active"
               },
               {
-                "to": "worker",
-                "label": "dequeue",
-                "state": "active",
-                "from": "queue"
-              },
-              {
-                "to": "cache",
-                "label": "read observations",
-                "state": "active",
-                "from": "worker"
+                "from": "w",
+                "to": "q",
+                "label": "once more",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m15-l01-informer-cache"
+    ]
   },
   {
-    "title": "Dedupe, delay, and retry safely",
+    "id": "m15-l01-queue-retries",
+    "title": "Ten reports, one note",
     "kind": "queue",
-    "description": "Success resets failure history; transient failure requeues with backoff instead of a tight loop.",
-    "assumption": "The scene illustrates standard workqueue behavior without prescribing one library version or retry duration.",
+    "description": "See how a controller saves work and tries again after a mistake.",
+    "assumption": "The waiting times are only examples.",
     "frames": [
       {
-        "title": "Collapse redundant work",
-        "narration": "Multiple pending notifications for one key can produce one current-state reconciliation.",
+        "title": "Ten changes, one note",
+        "narration": "While the note is in the stack, more news about the same app does not add another one.",
         "nodes": [
           {
-            "id": "events",
-            "label": "Object changes",
+            "id": "e",
+            "label": "Changes",
             "type": "object",
-            "detail": "Many notifications per key",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Ten for the same app"
           },
           {
-            "id": "queue",
-            "label": "Rate-limited queue",
+            "id": "q",
+            "label": "Stack of notes",
             "type": "object",
-            "detail": "Dedupe pending key",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "worker",
-            "label": "Worker",
-            "type": "control",
-            "detail": "One reconcile attempt",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Dependency API",
-            "type": "control",
-            "detail": "May succeed before timeout",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "status",
-            "label": "Observed result",
-            "type": "object",
-            "detail": "Conditions or successful state",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "shop/menu, once"
           }
         ],
         "edges": [
           {
-            "to": "queue",
-            "label": "add key",
-            "state": "active",
-            "from": "events"
+            "from": "e",
+            "to": "q",
+            "label": "shop/menu",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Attempt bounded work",
-        "narration": "The worker reads current intent and issues repeatable operations with stable identities.",
+        "title": "One look is enough",
+        "narration": "The worker looks at the newest state and does the job once.",
         "nodes": [
           {
-            "id": "events",
-            "label": "Object changes",
+            "id": "q",
+            "label": "Stack of notes",
             "type": "object",
-            "detail": "Many notifications per key",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "shop/menu, once"
           },
           {
-            "id": "queue",
-            "label": "Rate-limited queue",
-            "type": "object",
-            "detail": "Dedupe pending key",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "worker",
+            "id": "w",
             "label": "Worker",
             "type": "control",
-            "detail": "One reconcile attempt",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "api",
-            "label": "Dependency API",
-            "type": "control",
-            "detail": "May succeed before timeout",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "status",
-            "label": "Observed result",
-            "type": "object",
-            "detail": "Conditions or successful state",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "id": "x",
+            "label": "Other system",
+            "type": "service",
+            "state": "ready",
+            "detail": ""
           }
         ],
         "edges": [
           {
-            "to": "worker",
-            "label": "get key",
-            "state": "active",
-            "from": "queue"
+            "from": "q",
+            "to": "w",
+            "label": "take the note",
+            "state": "active"
           },
           {
-            "to": "api",
-            "label": "idempotent operation",
-            "state": "active",
-            "from": "worker"
+            "from": "w",
+            "to": "x",
+            "label": "do what is missing",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Forget or rate-limit",
-        "narration": "Success resets failure history; transient failure requeues with backoff instead of a tight loop.",
+        "title": "Done, or later again",
+        "narration": "If it works, the note goes in the bin. If not, it goes back, and each time it waits a little longer.",
         "nodes": [
           {
-            "id": "events",
-            "label": "Object changes",
-            "type": "object",
-            "detail": "Many notifications per key",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "queue",
-            "label": "Rate-limited queue",
-            "type": "object",
-            "detail": "Dedupe pending key",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "worker",
+            "id": "w",
             "label": "Worker",
             "type": "control",
-            "detail": "One reconcile attempt",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "api",
-            "label": "Dependency API",
-            "type": "control",
-            "detail": "May succeed before timeout",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "id": "x",
+            "label": "Other system",
+            "type": "service",
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "status",
-            "label": "Observed result",
+            "id": "r",
+            "label": "Result",
+            "type": "pod",
+            "state": "ready",
+            "detail": "As wanted"
+          },
+          {
+            "id": "q",
+            "label": "Stack of notes",
             "type": "object",
-            "detail": "Conditions or successful state",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "warning",
+            "detail": "shop/menu, wait 2 seconds"
           }
         ],
         "edges": [
           {
-            "to": "status",
-            "label": "observed state",
-            "state": "active",
-            "from": "api"
+            "from": "x",
+            "to": "r",
+            "label": "it worked",
+            "state": "active"
           },
           {
-            "to": "queue",
-            "label": "retry with delay",
-            "state": "active",
-            "from": "worker"
+            "from": "w",
+            "to": "q",
+            "label": "or once more, later",
+            "state": "active"
           }
         ]
       }
@@ -600,207 +419,128 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Timeout after partial success",
-        "description": "The next pass must discover work already committed by the dependency.",
+        "label": "It worked, but nobody heard it",
+        "description": "The answer was lost on the way.",
         "frames": [
           {
-            "title": "Remote create committed",
-            "narration": "The dependency created the resource but its response was lost.",
+            "title": "The order goes out",
+            "narration": "The other system creates the disk, but the answer never arrives.",
             "nodes": [
               {
-                "id": "events",
-                "label": "Object changes",
-                "type": "object",
-                "detail": "Many notifications per key",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "queue",
-                "label": "Rate-limited queue",
-                "type": "object",
-                "detail": "Dedupe pending key",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "worker",
+                "id": "w",
                 "label": "Worker",
                 "type": "control",
-                "detail": "One reconcile attempt",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "api",
-                "label": "Dependency API",
-                "type": "control",
-                "detail": "Resource committed",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
-              },
-              {
-                "id": "status",
-                "label": "Observed result",
-                "type": "object",
-                "detail": "Response lost before acknowledgement",
-                "x": 290,
-                "y": 230,
-                "state": "warning"
+                "id": "x",
+                "label": "Other system",
+                "type": "service",
+                "state": "warning",
+                "detail": "Does not answer"
               }
             ],
             "edges": [
               {
-                "to": "api",
-                "label": "idempotent operation",
-                "state": "active",
-                "from": "worker"
+                "from": "w",
+                "to": "x",
+                "label": "order 7",
+                "state": "active"
               },
               {
-                "to": "status",
-                "label": "response lost",
-                "state": "blocked",
-                "from": "api"
+                "from": "x",
+                "to": "w",
+                "label": "no answer",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Retry is delayed",
-            "narration": "Backoff protects the dependency while the key remains eligible for another attempt.",
+            "title": "Try again later",
+            "narration": "The worker does not know whether it worked. So the note goes back with a waiting time.",
             "nodes": [
               {
-                "id": "events",
-                "label": "Object changes",
-                "type": "object",
-                "detail": "Many notifications per key",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "queue",
-                "label": "Rate-limited queue",
-                "type": "object",
-                "detail": "Key delayed before retry",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "worker",
+                "id": "w",
                 "label": "Worker",
                 "type": "control",
-                "detail": "One reconcile attempt",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": ""
               },
               {
-                "id": "api",
-                "label": "Dependency API",
-                "type": "control",
-                "detail": "May succeed before timeout",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "status",
-                "label": "Observed result",
+                "id": "q",
+                "label": "Stack of notes",
                 "type": "object",
-                "detail": "Conditions or successful state",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "active",
+                "detail": "shop/menu, wait 2 seconds"
+              },
+              {
+                "id": "x",
+                "label": "Other system",
+                "type": "service",
+                "state": "ready",
+                "detail": ""
               }
             ],
             "edges": [
               {
-                "to": "queue",
-                "label": "retry with delay",
-                "state": "active",
-                "from": "worker"
+                "from": "w",
+                "to": "q",
+                "label": "once more, later",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Discover before replacing",
-            "narration": "A stable identity lets reconciliation find the existing resource and complete status without duplication.",
+            "title": "The same number again",
+            "narration": "It asks with the same order number. The other system knows it and does not create a second disk.",
             "nodes": [
               {
-                "id": "events",
-                "label": "Object changes",
+                "id": "q",
+                "label": "Stack of notes",
                 "type": "object",
-                "detail": "Many notifications per key",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "shop/menu, once"
               },
               {
-                "id": "queue",
-                "label": "Rate-limited queue",
-                "type": "object",
-                "detail": "Dedupe pending key",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "worker",
+                "id": "w",
                 "label": "Worker",
                 "type": "control",
-                "detail": "One reconcile attempt",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "api",
-                "label": "Dependency API",
-                "type": "control",
-                "detail": "May succeed before timeout",
-                "x": 35,
-                "y": 230,
-                "state": "active"
+                "id": "x",
+                "label": "Other system",
+                "type": "service",
+                "state": "ready",
+                "detail": "Order 7 is already there"
               },
               {
-                "id": "status",
-                "label": "Observed result",
-                "type": "object",
-                "detail": "Existing resource recognized",
-                "x": 290,
-                "y": 230,
-                "state": "ready"
+                "id": "r",
+                "label": "Result",
+                "type": "pod",
+                "state": "ready",
+                "detail": "As wanted"
               }
             ],
             "edges": [
               {
-                "to": "worker",
-                "label": "get key",
-                "state": "active",
-                "from": "queue"
+                "from": "w",
+                "to": "x",
+                "label": "order 7",
+                "state": "active"
               },
               {
-                "to": "api",
-                "label": "idempotent operation",
-                "state": "active",
-                "from": "worker"
-              },
-              {
-                "to": "status",
-                "label": "observed state",
-                "state": "active",
-                "from": "api"
+                "from": "x",
+                "to": "r",
+                "label": "already there",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m15-l01-queue-retries"
+    ]
   }
 ]

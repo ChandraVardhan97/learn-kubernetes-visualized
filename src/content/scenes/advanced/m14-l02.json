@@ -1,169 +1,138 @@
 [
   {
-    "title": "List, resume, and rebuild a watch",
+    "id": "m14-l02-watch-cursor",
+    "title": "Read the chat, then wait for new messages",
     "kind": "flow",
-    "description": "A worker reads the cache and compares current observations with desired state. Cache visibility can lag an API write.",
-    "assumption": "A traditional list-then-watch client is shown; optional streaming-list optimizations are omitted. Documented same-resource version ordering does not make the cursor a clock or event count.",
+    "description": "See how a program keeps up with the cluster without asking again and again.",
+    "assumption": "One program that follows ConfigMaps.",
     "frames": [
       {
-        "title": "Establish the baseline",
-        "narration": "A list supplies collection state and a resourceVersion cursor. Preserve the string unchanged and follow the documented same-resource ordering contract.",
+        "title": "List: read what is there",
+        "narration": "The answer has all ConfigMaps and one number, the resourceVersion. It is your place in the chat.",
         "nodes": [
           {
-            "id": "api",
+            "id": "c",
+            "label": "Your program",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
             "label": "API server",
             "type": "control",
-            "detail": "Collection and watch history",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Keeps old changes for a while"
           },
           {
-            "id": "list",
-            "label": "List baseline",
-            "type": "object",
-            "detail": "Objects + resumable cursor",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "watch",
-            "label": "Watch stream",
-            "type": "control",
-            "detail": "Changes after cursor",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cache",
-            "label": "Client cache",
+            "id": "l",
+            "label": "Its own copy",
             "type": "storage",
-            "detail": "Eventually updated local state",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Up to number 4021"
           }
         ],
         "edges": [
           {
-            "to": "list",
-            "label": "list response",
-            "state": "active",
-            "from": "api"
+            "from": "a",
+            "to": "c",
+            "label": "everything, up to 4021",
+            "state": "active"
           },
           {
-            "to": "watch",
-            "label": "resume cursor",
-            "state": "active",
-            "from": "list"
+            "from": "c",
+            "to": "l",
+            "label": "remember",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Observe changes",
-        "narration": "The client watches from the cursor and updates local state as events arrive; this is not a durable audit log.",
+        "title": "Watch: tell me what is new",
+        "narration": "The connection stays open. Nobody has to ask again.",
         "nodes": [
           {
-            "id": "api",
+            "id": "c",
+            "label": "Your program",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
             "label": "API server",
             "type": "control",
-            "detail": "Collection and watch history",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Keeps old changes for a while"
           },
           {
-            "id": "list",
-            "label": "List baseline",
-            "type": "object",
-            "detail": "Objects + resumable cursor",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "watch",
-            "label": "Watch stream",
-            "type": "control",
-            "detail": "Changes after cursor",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "cache",
-            "label": "Client cache",
+            "id": "l",
+            "label": "Its own copy",
             "type": "storage",
-            "detail": "Eventually updated local state",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Up to number 4021"
           }
         ],
         "edges": [
           {
-            "to": "watch",
-            "label": "watch events",
-            "state": "active",
-            "from": "api"
-          },
-          {
-            "to": "cache",
-            "label": "update snapshot",
-            "state": "active",
-            "from": "watch"
+            "from": "c",
+            "to": "a",
+            "label": "after 4021, please",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Reconcile cached state",
-        "narration": "A worker reads the cache and compares current observations with desired state. Cache visibility can lag an API write.",
+        "title": "A change arrives",
+        "narration": "Asha changes a ConfigMap. The program hears it at once and updates its copy.",
         "nodes": [
           {
-            "id": "api",
+            "id": "w",
+            "label": "Asha",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
             "label": "API server",
             "type": "control",
-            "detail": "Collection and watch history",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Keeps old changes for a while"
           },
           {
-            "id": "list",
-            "label": "List baseline",
-            "type": "object",
-            "detail": "Objects + resumable cursor",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "id": "c",
+            "label": "Your program",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "watch",
-            "label": "Watch stream",
-            "type": "control",
-            "detail": "Changes after cursor",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "cache",
-            "label": "Client cache",
+            "id": "l",
+            "label": "Its own copy",
             "type": "storage",
-            "detail": "Eventually updated local state",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "state": "ready",
+            "detail": "Up to number 4022"
           }
         ],
         "edges": [
           {
-            "to": "cache",
-            "label": "update snapshot",
-            "state": "active",
-            "from": "watch"
+            "from": "w",
+            "to": "a",
+            "label": "change",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "MODIFIED, 4022",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "l",
+            "label": "update",
+            "state": "active"
           }
         ]
       }
@@ -171,374 +140,272 @@
     "variants": [
       {
         "id": "failure",
-        "label": "History expired",
-        "description": "A disconnected client cannot assume old watch history is retained forever.",
+        "label": "Too long in the tunnel",
+        "description": "The connection was lost for a long time.",
         "frames": [
           {
-            "title": "Reconnect from old cursor",
-            "narration": "The client resumes with its last accepted token after a long interruption.",
+            "title": "It asks with an old number",
+            "narration": "The program wants to go on where it stopped.",
             "nodes": [
               {
-                "id": "api",
+                "id": "c",
+                "label": "Your program",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
                 "label": "API server",
                 "type": "control",
-                "detail": "Collection and watch history",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Keeps old changes for a while"
               },
               {
-                "id": "list",
-                "label": "List baseline",
-                "type": "object",
-                "detail": "Objects + resumable cursor",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "watch",
-                "label": "Watch stream",
-                "type": "control",
-                "detail": "Changes after cursor",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "cache",
-                "label": "Client cache",
+                "id": "l",
+                "label": "Its own copy",
                 "type": "storage",
-                "detail": "Eventually updated local state",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Up to number 4021"
               }
             ],
             "edges": [
               {
-                "to": "watch",
-                "label": "resume cursor",
-                "state": "active",
-                "from": "list"
+                "from": "c",
+                "to": "a",
+                "label": "after 4021, please",
+                "state": "active"
               }
             ]
           },
           {
             "title": "410 Gone",
-            "narration": "The server cannot provide that retained history; the client discards its incomplete baseline.",
+            "narration": "The API server has thrown away changes that old. It cannot say what happened in between.",
             "nodes": [
               {
-                "id": "api",
+                "id": "c",
+                "label": "Your program",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "a",
                 "label": "API server",
                 "type": "control",
-                "detail": "Collection and watch history",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "Keeps old changes for a while"
               },
               {
-                "id": "list",
-                "label": "List baseline",
-                "type": "object",
-                "detail": "Objects + resumable cursor",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "watch",
-                "label": "Watch stream",
-                "type": "control",
-                "detail": "Expired history: HTTP 410",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
-              },
-              {
-                "id": "cache",
-                "label": "Client cache",
+                "id": "l",
+                "label": "Its own copy",
                 "type": "storage",
-                "detail": "Eventually updated local state",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "failed",
+                "detail": "Up to number 4021"
               }
             ],
             "edges": [
               {
-                "to": "watch",
+                "from": "a",
+                "to": "c",
                 "label": "410 Gone",
-                "state": "blocked",
-                "from": "api"
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Relist and resume",
-            "narration": "A new list rebuilds current state and supplies a fresh cursor before the watch resumes.",
+            "title": "Start with a new list",
+            "narration": "The program reads how things are today and watches from there. It does not need to know what happened in between.",
             "nodes": [
               {
-                "id": "api",
+                "id": "c",
+                "label": "Your program",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "a",
                 "label": "API server",
                 "type": "control",
-                "detail": "Collection and watch history",
-                "x": 35,
-                "y": 45,
-                "state": "active"
+                "state": "ready",
+                "detail": "Keeps old changes for a while"
               },
               {
-                "id": "list",
-                "label": "List baseline",
-                "type": "object",
-                "detail": "Objects + resumable cursor",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "watch",
-                "label": "Watch stream",
-                "type": "control",
-                "detail": "Changes after cursor",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "cache",
-                "label": "Client cache",
+                "id": "l",
+                "label": "Its own copy",
                 "type": "storage",
-                "detail": "Rebuilt from fresh list and watch",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
+                "state": "ready",
+                "detail": "Made new from a fresh list"
               }
             ],
             "edges": [
               {
-                "to": "list",
-                "label": "list response",
-                "state": "active",
-                "from": "api"
+                "from": "a",
+                "to": "c",
+                "label": "a fresh list",
+                "state": "active"
               },
               {
-                "to": "watch",
-                "label": "resume cursor",
-                "state": "active",
-                "from": "list"
-              },
-              {
-                "to": "watch",
-                "label": "watch events",
-                "state": "active",
-                "from": "api"
-              },
-              {
-                "to": "cache",
-                "label": "update snapshot",
-                "state": "active",
-                "from": "watch"
+                "from": "c",
+                "to": "l",
+                "label": "new copy",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m14-l02-watch-cursor"
+    ]
   },
   {
-    "title": "Two managers and one declared field",
+    "id": "m14-l02-apply-owners",
+    "title": "Initials on the recipe card",
     "kind": "ownership",
-    "description": "A second manager can declare a separate field, or share ownership by applying the same value.",
-    "assumption": "One scalar field illustrates ownership; map and list ownership depend on the API schema.",
+    "description": "See what happens when two people want to write the same line.",
+    "assumption": "One field, so that it stays simple.",
     "frames": [
       {
-        "title": "First declaration",
-        "narration": "kv-gitops applies data.release and becomes an owner of that declared field.",
+        "title": "The tool writes a line",
+        "narration": "It applies the recipe with salt: two-spoons.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops",
+            "id": "g",
+            "label": "git-tool",
             "type": "actor",
-            "detail": "Declares data.release",
-            "x": 35,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "salt: two-spoons"
           },
           {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Attempts another value",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Server-side apply",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Computes field ownership",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": ""
           },
           {
-            "id": "cm",
-            "label": "ConfigMap",
+            "id": "r",
+            "label": "Recipe",
             "type": "object",
-            "detail": "release: git-declared",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "fields",
-            "label": "managedFields",
-            "type": "object",
-            "detail": "Records field managers",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "salt: two-spoons"
           }
         ],
         "edges": [
           {
-            "to": "api",
-            "label": "apply intention",
-            "state": "active",
-            "from": "git"
+            "from": "g",
+            "to": "a",
+            "label": "apply",
+            "state": "active"
           },
           {
-            "to": "cm",
-            "label": "accepted fields",
-            "state": "active",
-            "from": "api"
+            "from": "a",
+            "to": "r",
+            "label": "save",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Record the contract",
-        "narration": "The stored value and managedFields describe the result; unrelated fields can belong to other managers.",
+        "title": "The API server notes who it was",
+        "narration": "In managedFields it now says that git-tool is responsible for salt.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops",
+            "id": "g",
+            "label": "git-tool",
             "type": "actor",
-            "detail": "Declares data.release",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "salt: two-spoons"
           },
           {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Attempts another value",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Server-side apply",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Computes field ownership",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "cm",
-            "label": "ConfigMap",
+            "id": "r",
+            "label": "Recipe",
             "type": "object",
-            "detail": "release: git-declared",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "salt: two-spoons"
           },
           {
-            "id": "fields",
-            "label": "managedFields",
+            "id": "f",
+            "label": "Initials",
             "type": "object",
-            "detail": "Records field managers",
-            "x": 290,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "salt: git-tool"
           }
         ],
         "edges": [
           {
-            "to": "fields",
-            "label": "ownership metadata",
-            "state": "active",
-            "from": "api"
+            "from": "a",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "f",
+            "label": "put the initials there",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Agree or separate fields",
-        "narration": "A second manager can declare a separate field, or share ownership by applying the same value.",
+        "title": "Ben adds a line of his own",
+        "narration": "Pepper belongs to nobody yet. So Ben can write it, and it gets his initials.",
         "nodes": [
           {
-            "id": "git",
-            "label": "kv-gitops",
+            "id": "b",
+            "label": "Ben",
             "type": "actor",
-            "detail": "Declares data.release",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "pepper: a-little"
           },
           {
-            "id": "human",
-            "label": "kv-human",
-            "type": "actor",
-            "detail": "Attempts another value",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "Server-side apply",
+            "id": "a",
+            "label": "API server",
             "type": "control",
-            "detail": "Computes field ownership",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "ready",
+            "detail": ""
           },
           {
-            "id": "cm",
-            "label": "ConfigMap",
+            "id": "r",
+            "label": "Recipe",
             "type": "object",
-            "detail": "release: git-declared",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "salt: two-spoons"
           },
           {
-            "id": "fields",
-            "label": "managedFields",
+            "id": "f",
+            "label": "Initials",
             "type": "object",
-            "detail": "Records field managers",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "salt: git-tool, pepper: ben"
+          },
+          {
+            "id": "g",
+            "label": "git-tool",
+            "type": "actor",
+            "state": "ready",
+            "detail": "salt: two-spoons"
           }
         ],
         "edges": [
           {
-            "to": "api",
-            "label": "second intention",
-            "state": "active",
-            "from": "human"
+            "from": "b",
+            "to": "a",
+            "label": "pepper",
+            "state": "active"
           },
           {
-            "to": "fields",
-            "label": "ownership metadata",
-            "state": "active",
-            "from": "api"
+            "from": "a",
+            "to": "f",
+            "label": "his initials",
+            "state": "active"
           }
         ]
       }
@@ -546,189 +413,143 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Conflicting declaration",
-        "description": "A second manager changes an owned field to a different value.",
+        "label": "Ben wants more salt",
+        "description": "The line already belongs to somebody.",
         "frames": [
           {
-            "title": "Another intention",
-            "narration": "kv-human applies data.release with a value different from the git-managed value.",
+            "title": "Ben sends another value",
+            "narration": "He wants three spoons.",
             "nodes": [
               {
-                "id": "git",
-                "label": "kv-gitops",
+                "id": "b",
+                "label": "Ben",
                 "type": "actor",
-                "detail": "Declares data.release",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "salt: three-spoons"
               },
               {
-                "id": "human",
-                "label": "kv-human",
-                "type": "actor",
-                "detail": "Attempts another value",
-                "x": 290,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "api",
-                "label": "Server-side apply",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Computes field ownership",
-                "x": 545,
-                "y": 45,
-                "state": "active"
+                "state": "active",
+                "detail": ""
               },
               {
-                "id": "cm",
-                "label": "ConfigMap",
+                "id": "r",
+                "label": "Recipe",
                 "type": "object",
-                "detail": "release: git-declared",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "salt: two-spoons"
               },
               {
-                "id": "fields",
-                "label": "managedFields",
+                "id": "f",
+                "label": "Initials",
                 "type": "object",
-                "detail": "Records field managers",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "salt: git-tool"
               }
             ],
             "edges": [
               {
-                "to": "api",
-                "label": "second intention",
-                "state": "active",
-                "from": "human"
+                "from": "b",
+                "to": "a",
+                "label": "three spoons",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Conflict is returned",
-            "narration": "The API rejects that apply field change; the conflict names the competing field manager.",
+            "title": "Conflict",
+            "narration": "The API server sees the initials of git-tool and refuses. The value stays as it was.",
             "nodes": [
               {
-                "id": "git",
-                "label": "kv-gitops",
+                "id": "b",
+                "label": "Ben",
                 "type": "actor",
-                "detail": "Declares data.release",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "salt: three-spoons"
               },
               {
-                "id": "human",
-                "label": "kv-human",
-                "type": "actor",
-                "detail": "Attempts another value",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "api",
-                "label": "Server-side apply",
+                "id": "a",
+                "label": "API server",
                 "type": "control",
-                "detail": "Field ownership conflict",
-                "x": 545,
-                "y": 45,
-                "state": "failed"
+                "state": "failed",
+                "detail": ""
               },
               {
-                "id": "cm",
-                "label": "ConfigMap",
+                "id": "r",
+                "label": "Recipe",
                 "type": "object",
-                "detail": "Original field value retained",
-                "x": 35,
-                "y": 230,
-                "state": "ready"
+                "state": "ready",
+                "detail": "salt: two-spoons"
               },
               {
-                "id": "fields",
-                "label": "managedFields",
+                "id": "f",
+                "label": "Initials",
                 "type": "object",
-                "detail": "Records field managers",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
+                "state": "active",
+                "detail": "salt: git-tool"
               }
             ],
             "edges": [
               {
-                "to": "api",
-                "label": "conflicting declaration",
-                "state": "blocked",
-                "from": "human"
+                "from": "b",
+                "to": "a",
+                "label": "conflict with git-tool",
+                "state": "blocked"
+              },
+              {
+                "from": "a",
+                "to": "r",
+                "label": "unchanged",
+                "state": "active"
               }
             ]
           },
           {
-            "title": "Make an ownership decision",
-            "narration": "The original value remains until actors agree, relinquish the field, or an authorized takeover is explicit.",
+            "title": "Who should decide?",
+            "narration": "Leave the field out, change it in Git, or take it over with force. Force is the last answer.",
             "nodes": [
               {
-                "id": "git",
-                "label": "kv-gitops",
+                "id": "b",
+                "label": "Ben",
                 "type": "actor",
-                "detail": "Declares data.release",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "salt: three-spoons"
               },
               {
-                "id": "human",
-                "label": "kv-human",
+                "id": "g",
+                "label": "git-tool",
                 "type": "actor",
-                "detail": "Attempts another value",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "state": "ready",
+                "detail": "salt: two-spoons"
               },
               {
-                "id": "api",
-                "label": "Server-side apply",
-                "type": "control",
-                "detail": "Computes field ownership",
-                "x": 545,
-                "y": 45,
-                "state": "active"
-              },
-              {
-                "id": "cm",
-                "label": "ConfigMap",
+                "id": "f",
+                "label": "Initials",
                 "type": "object",
-                "detail": "release: git-declared",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "ready",
+                "detail": "salt: git-tool"
               },
               {
-                "id": "fields",
-                "label": "managedFields",
+                "id": "r",
+                "label": "Recipe",
                 "type": "object",
-                "detail": "Records field managers",
-                "x": 290,
-                "y": 230,
-                "state": "active"
+                "state": "ready",
+                "detail": "salt: two-spoons"
               }
             ],
             "edges": [
               {
-                "to": "fields",
-                "label": "ownership metadata",
-                "state": "active",
-                "from": "api"
+                "from": "b",
+                "to": "g",
+                "label": "talk to each other",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m14-l02-apply-owners"
+    ]
   }
 ]

@@ -1,0 +1,205 @@
+---
+{
+  "lessonId": "m30-l02",
+  "title": "Catch it in the act",
+  "description": "Watch what programs really do inside your containers, and notice when something does not belong there.",
+  "level": "advanced",
+  "module": "m30",
+  "order": 2,
+  "minutes": 12,
+  "prerequisites": [
+    "m30-l01",
+    "m22-l02"
+  ],
+  "objectives": [
+    "Explain what runtime detection sees that scanners and audit logs do not.",
+    "Read a Falco rule and its message.",
+    "Find a suspicious process on a node and the Pod that it belongs to."
+  ],
+  "concepts": [
+    {
+      "id": "m30-l02-detect",
+      "title": "Runtime detection",
+      "scene": "m30-l02-watch"
+    },
+    {
+      "id": "m30-l02-immutable",
+      "title": "Containers that do not change",
+      "scene": "m30-l02-watch"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Falco documentation",
+      "url": "https://falco.org/docs/"
+    },
+    {
+      "title": "Falco rules reference",
+      "url": "https://falco.org/docs/concepts/rules/"
+    },
+    {
+      "title": "Security for Linux nodes",
+      "url": "https://kubernetes.io/docs/concepts/security/linux-security/"
+    },
+    {
+      "title": "Debugging nodes with crictl",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/"
+    }
+  ],
+  "lab": "m30",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## Everything is green, and somebody is in there
+
+The scanner is happy. The audit log is quiet. All Pods are Running. And in one of them, a program that nobody has installed is working at full speed.
+
+Neither of the two could see it. The scanner looks at the image **before** it starts. The audit log looks at requests to the **API**. But who looks at what happens **inside**?
+
+<RealLife title="the motion detector">
+
+The door is locked, and the visitors' book is kept carefully. Then somebody comes in through the cellar window. The lock did not notice, and he did not sign the book.
+
+But there is a **motion detector** in the hall. It knows how things normally look at night: nothing moves. Anything that moves is strange, no matter how it got in.
+
+In a restaurant at noon, this device would be useless, because everything moves. In a **container** it is wonderful. A container normally does the same thing, day after day.
+
+</RealLife>
+
+That is the idea of **runtime detection**. A web server answers requests. If it suddenly starts a shell, reads `/etc/shadow` or calls an unknown address, then this is worth an alarm. You do not even have to know the trick that was used.
+
+<Scene id="m30-l02-watch" />
+
+## Falco
+
+The best-known tool is **Falco**. It runs on each node as a DaemonSet and listens to the **kernel**. You know from the last module that a program has to ask the kernel for everything. So nothing gets past it.
+
+Falco has rules in YAML. This is one:
+
+```yaml
+- rule: Shell in a container
+  desc: Somebody has started a shell in a container.
+  condition: >
+    spawned_process and container
+    and proc.name in (bash, sh, zsh)
+  output: >
+    Shell started (user=%user.name pod=%k8s.pod.name
+    namespace=%k8s.ns.name command=%proc.cmdline)
+  priority: WARNING
+```
+
+- **condition** says when it should ring. `spawned_process` and `container` are ready-made parts that Falco brings along.
+- **output** is the message. The words with `%` are filled in.
+- **priority** says how loud it is.
+
+And this is the message in the log:
+
+```text
+21:14:07.332: Warning Shell started (user=root pod=shop-7d9c namespace=shop command=sh -c wget http://...)
+```
+
+You have the Pod, the namespace and the command. Falco brings many rules with it. Your own ones, and changes to the others, belong in `/etc/falco/falco_rules.local.yaml`. Then an update does not overwrite them. Other tools with the same idea are **Tetragon** and **Tracee**.
+
+Falco reports. It does not stop anything. For stopping, you have the walls from [the last module](/learn/advanced/m29-l03/).
+
+## Without Falco: look for yourself
+
+You do not have a detector, but you do have a suspicion. The CPU of one node is unusually high. Let us play it through. First we hide a "miner" in a harmless Pod:
+
+```bash
+kubectl create namespace hunt
+kubectl create deployment web -n hunt --image=nginx:1.28.0-alpine
+kubectl create deployment cache -n hunt --image=busybox:1.36 -- sh -c 'cp /bin/busybox /tmp/kworker; cd /tmp; ln -s kworker sleep; ./sleep 100000 & exec sleep 100000'
+kubectl rollout status -n hunt deployment/cache --timeout=60s
+kubectl rollout status -n hunt deployment/web --timeout=60s
+```
+
+It has a harmless name. Now you search. **From the outside**, with the processes of each Pod:
+
+```bash
+for pod in $(kubectl get pods -n hunt -o name); do
+  echo "== $pod"
+  kubectl exec -n hunt "$pod" -- ps -o pid,comm,args
+done
+```
+
+`web` has nginx and nothing else. `cache` has something that was started from the current folder, `./sleep`. Which file is that really?
+
+```bash
+POD=$(kubectl get pods -n hunt -l app=cache -o name)
+kubectl exec -n hunt "$POD" -- sh -c 'for p in /proc/[0-9]*; do echo "$p $(readlink $p/exe)"; done' | grep -v ' $'
+```
+
+There it is: `/tmp/kworker`. A program in `/tmp`! Nobody who builds an image properly puts programs there. The *name* of a process is easy to fake. The *path* of its file is much harder.
+
+**From the node**, it works for every container, even for those without a shell. On a machine: `ps aux --sort=-%cpu`, then `/proc/PID/exe`, then `crictl ps` with `crictl inspect` to find the Pod.
+
+```bash
+kubectl delete namespace hunt
+```
+
+## Containers that cannot change
+
+The detector is much better if normal is really quiet. So make sure that a running container never changes. It is called **immutable**:
+
+- `readOnlyRootFilesystem: true`: nobody can put a program there. Our miner could not even have been copied.
+- Folders that must be writable are an `emptyDir`, and as few as possible.
+- Nobody repairs things with `kubectl exec`. A change means: new image, new rollout.
+
+Then "a new file has appeared" is always an alarm, and never only a colleague at work.
+
+## Good alarms
+
+Falco on its first day is like a motion detector with a cat in the house. It rings all the time. Take a week. For each alarm ask: is this normal here? Then write an exception that is as **narrow** as possible: this rule, this image, this command. Not "never ring in this namespace".
+
+And send the alarms to where somebody reads them. An alarm in a log file rings in an empty house.
+
+## Mistakes people make
+
+**Relying on the scanner.** It knows holes that are already known. It does not see what is happening right now.
+
+**Deleting the Pod right away.** The traces are gone, and the hole is still there. The next lesson is about that.
+
+**Trusting names.** Every program can call itself `nginx`. Look at `/proc/PID/exe`.
+
+**Exceptions that are too big.** The burglar will use exactly this one.
+
+<KeyPoints>
+
+- Scanner: before the start. Audit log: the API. Runtime detection: inside the container.
+- Containers are boring, and so everything unusual stands out.
+- Falco listens to the kernel. A rule has a condition, an output and a priority.
+- `/proc/PID/exe` shows which file is really running.
+- A read-only file system makes attacks harder and alarms better.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+Falco tasks usually say: "Find the Pod that does X, and scale its Deployment to 0", or "Change the output of this rule". The rules are in `/etc/falco/`, and your changes go into `falco_rules.local.yaml`. Then `systemctl restart falco`, and read `journalctl -u falco` or the syslog. Fields such as `%k8s.pod.name` are in the Falco documentation, which you may open.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Somebody runs `kubectl exec` into a Pod and reads a file with customer data. Which tool sees what?</summary>
+
+The audit log sees that this person used `exec` on this Pod. It does not see which file they opened. Falco sees the shell and the file, but it does not know which Kubernetes user it was. Together, they tell the whole story.
+
+</details>
+
+<details>
+
+<summary>In a Pod runs a process called `nginx`, but `/proc/42/exe` points to `/dev/shm/nginx`. What do you think of that?</summary>
+
+That is very suspicious. A real nginx is in `/usr/sbin`. A program in a folder in memory, under a familiar name, is a typical hiding place. Treat it as a break-in.
+
+</details>
+
+Hunt one down in the [intruder lab](/labs/m30/). Next: you have found somebody. What do you do now?

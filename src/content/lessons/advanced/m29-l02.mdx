@@ -1,0 +1,251 @@
+---
+{
+  "lessonId": "m29-l02",
+  "title": "Check every lock",
+  "description": "Go through the cluster with a checklist, close open doors, and make sure that stored Secrets are really secret.",
+  "level": "advanced",
+  "module": "m29",
+  "order": 2,
+  "minutes": 14,
+  "prerequisites": [
+    "m29-l01",
+    "m28-l03",
+    "m11-l03"
+  ],
+  "objectives": [
+    "Use the CIS benchmark to find weak settings.",
+    "Harden the API server and the kubelet.",
+    "Encrypt Secrets in etcd, and prove that it works."
+  ],
+  "concepts": [
+    {
+      "id": "m29-l02-benchmark",
+      "title": "CIS benchmark and component settings",
+      "scene": "m29-l02-locks"
+    },
+    {
+      "id": "m29-l02-encryption",
+      "title": "Encryption at rest",
+      "scene": "m29-l02-etcd"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Security checklist",
+      "url": "https://kubernetes.io/docs/concepts/security/security-checklist/"
+    },
+    {
+      "title": "Encrypting confidential data at rest",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/"
+    },
+    {
+      "title": "Kubelet authentication and authorization",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/"
+    },
+    {
+      "title": "CIS Kubernetes Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/kubernetes"
+    },
+    {
+      "title": "kube-bench",
+      "url": "https://github.com/aquasecurity/kube-bench"
+    }
+  ],
+  "lab": "m29",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "Is our cluster safe?"
+
+It is a simple question, and it is impossible to answer with yes. There are hundreds of settings. Who knows them all? And who remembers which of them somebody changed last year, just for a quick test?
+
+You need a list.
+
+<RealLife title="closing time at the restaurant">
+
+Every night, the last person goes through the Mango Tree with a list. Back door locked? Windows closed? Gas off? Till empty? Alarm on?
+
+They do not think, "I am sure that somebody locked the back door." They pull the handle.
+
+</RealLife>
+
+For Kubernetes, there is such a list. It is called the **CIS benchmark**. Experts have written it, and each point says: what you should check, how to check it, why it matters and how to repair it. A tool called **kube-bench** pulls all the handles for you:
+
+```text
+[INFO] 1.2 API Server
+[PASS] 1.2.1 Ensure that the --anonymous-auth argument is set to false
+[FAIL] 1.2.5 Ensure that the --kubelet-certificate-authority argument is set
+[WARN] 1.2.9 Ensure that the admission control plugin EventRateLimit is set
+
+== Remediations master ==
+1.2.5 Follow the Kubernetes documentation and set up the TLS connection ...
+```
+
+You run it on each machine: `kube-bench run --targets master`, or `node` on a worker. Do not try to get 100% blindly. Read *why*, and decide. Some points do not fit every cluster.
+
+<Scene id="m29-l02-locks" />
+
+## The front door: the API server
+
+Its settings are in `/etc/kubernetes/manifests/kube-apiserver.yaml`. Look at yours:
+
+```bash
+docker exec kv-lab-control-plane grep -E 'authorization-mode|anonymous-auth|enable-admission|profiling|encryption|insecure' /etc/kubernetes/manifests/kube-apiserver.yaml
+```
+
+| Setting | What it should be, and why |
+| --- | --- |
+| `--authorization-mode` | `Node,RBAC`. Never `AlwaysAllow`. |
+| `--enable-admission-plugins` | With `NodeRestriction`, a node can change only itself |
+| `--anonymous-auth` | `false`, or anonymous only for the health checks |
+| `--profiling` | `false`. Nobody outside needs to see inside. |
+| `--audit-log-path` | Set, as you saw in [the audit log](/learn/advanced/m22-l02/) |
+
+And the best protection of all: do not put the API server on the open internet. Let only your office network or a VPN in.
+
+## The side door: the kubelet
+
+Many people forget this one. Each kubelet has its own small API on port 10250. Whoever gets in there can read logs and run commands in **every** container on this node. RBAC in the API server would not notice anything.
+
+```bash
+docker exec kv-lab-worker grep -A12 '^authentication:' /var/lib/kubelet/config.yaml
+docker exec kv-lab-worker grep -E '^readOnlyPort|mode:' /var/lib/kubelet/config.yaml || true
+```
+
+This is what you want to see:
+
+```yaml
+# In /var/lib/kubelet/config.yaml, only the important parts:
+authentication:
+  anonymous:
+    enabled: false      # Nobody without a badge.
+  webhook:
+    enabled: true
+authorization:
+  mode: Webhook         # Ask the API server whether this person may do it.
+readOnlyPort: 0         # The old door without a lock stays shut.
+```
+
+Pull the handle. Without a badge, you should not get in:
+
+```bash
+docker exec kv-lab-worker curl -sk https://localhost:10250/pods
+```
+
+`Unauthorized`. Good. After a change you restart the kubelet with `systemctl restart kubelet`.
+
+## The safe: etcd
+
+Everything is in etcd, including all Secrets. So only the API server may talk to it, with a certificate (`--client-cert-auth=true`), and the port 2379 must not be open to anyone else.
+
+But what if somebody steals the disk, or a backup? By default, Secrets are stored in etcd **as they are**. Not encrypted. Look for yourself:
+
+```bash
+kubectl create secret generic safe-code --from-literal=code=mango-1234
+kubectl exec -n kube-system etcd-kv-lab-control-plane -- etcdctl get /registry/secrets/default/safe-code \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key | grep -a -o 'mango-1234'
+kubectl delete secret safe-code
+```
+
+There it is, in plain text. RBAC did not help at all, because you did not ask the API server.
+
+## Lock the safe
+
+You give the API server a key, and it encrypts before it writes:
+
+```yaml
+# /etc/kubernetes/enc/enc.yaml on every control plane machine
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources: [secrets]
+    providers:
+      - secretbox:                # The first one is used for writing.
+          keys:
+            - name: key1
+              secret: <32 random bytes, in base64>
+      - identity: {}              # Reads the old ones that are not encrypted yet.
+```
+
+<Scene id="m29-l02-etcd" />
+
+1. Make a key: `head -c 32 /dev/urandom | base64`.
+2. Save the file, and let only root read it: `chmod 600`.
+3. Add `--encryption-provider-config=/etc/kubernetes/enc/enc.yaml` to the API server, and mount the folder.
+4. Wait until the API server is back.
+5. The **old** Secrets are still in plain text. They are encrypted only when they are written again. So write them all once:
+
+```bash
+# After encryption has been switched on:
+kubectl get secrets -A -o json | kubectl replace -f -
+```
+
+Now the key lies on the same machine as the data. That is a little like a key under the doormat. It helps against a stolen backup, but not against somebody who is root on this machine. The better way is a **KMS** provider: the key stays in a separate system, for example in the key service of your cloud.
+
+And think of your backups. Without this key, every Secret in them is lost.
+
+## Did I get the right programs?
+
+You download `kubelet` from the internet and run it as root. Is it the real one? For each file, the project publishes a fingerprint. Compare them **before** you install:
+
+```bash
+# On a Linux machine:
+curl -LO "https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubelet"
+curl -LO "https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubelet.sha256"
+echo "$(cat kubelet.sha256)  kubelet" | sha256sum --check
+```
+
+`kubelet: OK`, or you do not install it. For a program that is already installed, compare `sha256sum /usr/bin/kubelet` with the published number. This is a popular exam task: four files, and one of them has been changed.
+
+## Mistakes people make
+
+**Fixing all FAILs in one go.** One wrong flag and the API server does not start. One after the other, with a copy of the file.
+
+**`identity` at the top of the list.** Then new Secrets are still written without encryption. The first one writes.
+
+**Forgetting step 5.** The new Secrets are safe, and the important old ones are not.
+
+**Checking only once.** Settings change. Let kube-bench run every week.
+
+<KeyPoints>
+
+- The CIS benchmark is the checklist, and kube-bench goes through it.
+- API server: `Node,RBAC`, `NodeRestriction`, not reachable for the whole world.
+- Kubelet: no anonymous access, authorization by webhook, no read-only port.
+- Secrets in etcd are plain text until you switch on encryption.
+- Compare checksums before you install anything.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+"Fix the findings of the CIS benchmark" usually means: two flags in `kube-apiserver.yaml`, two settings in the kubelet's `config.yaml`, and one in etcd. After the kubelet, do not forget `systemctl restart kubelet`. For encryption, search for "encrypting confidential data" in the documentation, and at the end prove it with `etcdctl get`: the value must begin with `k8s:enc:`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>You have switched on encryption. A backup from last week is stolen. Are the Secrets in it safe?</summary>
+
+No. When this backup was made, they were in plain text. Change the passwords and keys that were in it.
+
+</details>
+
+<details>
+
+<summary>RBAC is perfect, but the kubelets allow anonymous access. What can somebody do who can reach port 10250?</summary>
+
+Look into every container on that node, read its logs and run commands in it, without any trace in the audit log. RBAC only guards the API server. The kubelet needs its own lock.
+
+</details>
+
+Practise in the [security lab](/labs/m29/). Next: a thicker wall between your Pods and the machine.

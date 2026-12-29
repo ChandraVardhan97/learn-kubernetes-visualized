@@ -1,39 +1,104 @@
 ---
-lessonId: "m14-l01"
-title: "Request lifecycle and admission"
-description: "Follow a Kubernetes write through identity, authorization, admission, and storage."
-level: "advanced"
-module: "m14"
-order: 1
-minutes: 16
-prerequisites: ["m13-l03"]
-objectives: ["Identify which part of the request path rejects a bad credential, missing grant, or invalid object.", "Explain where admission mutation and validation change the outcome.", "Use a lab policy binding to see how authorization and admission answer different questions."]
-concepts: [{"id": "m14-l01-request-gates", "title": "Identity, permission, admission, persistence", "scene": "m14-l01-request-gates"}, {"id": "m14-l01-admission-mechanisms", "title": "Mutating webhook and CEL validation", "scene": "m14-l01-admission-mechanisms"}]
-sources: [{"title": "Admission control", "url": "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/"}, {"title": "Dynamic admission webhooks", "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"}, {"title": "ValidatingAdmissionPolicy", "url": "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"}, {"title": "MutatingAdmissionPolicy", "url": "https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/"}]
-lab: "m14"
-reviewed: "2026-12-25"
-kubernetesVersion: "1.38"
+{
+  "lessonId": "m14-l01",
+  "title": "What happens to your request",
+  "description": "Follow one change through the API server: who are you, may you do this, is it a good idea, and only then is it saved.",
+  "level": "advanced",
+  "module": "m14",
+  "order": 1,
+  "minutes": 13,
+  "prerequisites": [
+    "m13-l03"
+  ],
+  "objectives": [
+    "Say which check refused a request, just from the message.",
+    "Write a rule that refuses or repairs new resources.",
+    "Explain when a webhook is needed, and what happens when it does not answer."
+  ],
+  "concepts": [
+    {
+      "id": "m14-l01-request-gates",
+      "title": "Identity, permission, admission, persistence",
+      "scene": "m14-l01-request-gates"
+    },
+    {
+      "id": "m14-l01-admission-mechanisms",
+      "title": "Mutating webhook and CEL validation",
+      "scene": "m14-l01-admission-mechanisms"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Admission control",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/"
+    },
+    {
+      "title": "Dynamic admission webhooks",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"
+    },
+    {
+      "title": "ValidatingAdmissionPolicy",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"
+    },
+    {
+      "title": "MutatingAdmissionPolicy",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/"
+    },
+    {
+      "title": "API Priority and Fairness",
+      "url": "https://kubernetes.io/docs/concepts/cluster-administration/flow-control/"
+    }
+  ],
+  "lab": "m14",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-successful-http-request-is-only-the-beginning" aria-hidden="true" />Where the API can reject a write
+## Three people say no, for three reasons
 
-A deployer submits a Deployment in a team namespace. The deployer has permission to create Deployments, but the request omits the label required for ownership. Kubernetes evaluates the request through several gates. **Authentication** establishes the caller’s identity. **Authorization** evaluates the operation, resource, and namespace for that identity. **Admission** acts on the proposed change after those checks. The API server also validates the object and, for an accepted ordinary write, persists the result to storage. Controllers learn about it and work on it afterwards.
+Asha sends a Deployment to the cluster. It is refused. Ben sends one, and it is refused too. So does Maya. All three see an error, but each of them has a different problem.
 
-A bad credential can yield an authentication error. A correctly identified identity may get a forbidden response from authorization. A permitted writer can get a denial from admission. Identify the gate using the API’s status and message. In the scene, try the same Deployment with different callers and labels.
+If you know the way that a request takes, one look at the message is enough to know which problem it is.
+
+<RealLife title="a parcel for the kitchen">
+
+A driver brings a parcel to the back door of the Mango Tree.
+
+First the porter asks: **"Who are you?"** Without a badge, the driver goes no further. Then: **"May you deliver to this kitchen?"** The badge is real, but it is for another branch. Then the porter opens the parcel: **"Is this in order?"** Meat without a cooling pack is not accepted, even from the best driver. Perhaps the porter also puts a label with today's date on it.
+
+Only then does the parcel go into the storeroom, and somebody writes it in the book.
+
+</RealLife>
+
+The API server is this porter. Every request, from you or from a controller, passes the same stations:
+
+1. **Authentication:** Who are you? If it fails, you get the code **401**, `Unauthorized`.
+2. **Authorization:** May you do this? This is RBAC. If it fails, you get **403**, `Forbidden`, with "User ... cannot create resource ...".
+3. **Admission:** Is this change in order? Here, rules can change the object or refuse it. The message then names the rule.
+4. **Saving:** The object goes into etcd. From now on the controllers can see it.
+
+Reading does not go through admission. Only changes do.
 
 <Scene id="m14-l01-request-gates" />
 
-## <span id="walkthrough-mutation-has-consequences-for-validation" aria-hidden="true" />Add and validate a required team label
+## Admission has two halves
 
-**Mutating admission** can change an incoming object. A webhook might add labels or defaults before **validating admission** checks what would be written. A **ValidatingAdmissionPolicy** uses CEL, the Common Expression Language, for in-process validation. It needs a matching binding to apply. In the example, the policy checks for the `team` label on a Deployment’s own metadata during create or update. The `Deny` binding applies in namespaces labeled `training-policy=enabled`. A team label only on the Pod template does not satisfy that expression.
+First come the rules that **change** something, and this is called *mutating*. They add a label, a default or a sidecar. Then come the rules that only **check**, and this is called *validating*. The order makes sense: you check the parcel after the label is on it.
+
+Some rules are built in. You know them already: ResourceQuota, LimitRange and Pod Security are all admission. You can add your own in two ways.
+
+## Way 1: a rule in one line
+
+A **ValidatingAdmissionPolicy** is a rule that the API server checks by itself. The rule is a short expression in a language called CEL. This one wants every Deployment to say which team it belongs to. Save it as `team-policy.yaml`:
 
 ```yaml
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: kv-team-label
+  name: need-team
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -44,30 +109,49 @@ spec:
         resources: [deployments]
   validations:
     - expression: "has(object.metadata.labels) && 'team' in object.metadata.labels"
-      message: "metadata.labels.team is required"
+      message: "Please add the label team."
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: kv-team-label
+  name: need-team
 spec:
-  policyName: kv-team-label
+  policyName: need-team
   validationActions: [Deny]
   matchResources:
     namespaceSelector:
       matchLabels:
-        training-policy: enabled
+        rules: "on"
 ```
 
-<Scene id="m14-l01-admission-mechanisms" />
+There are two objects. The first is the text of the rule. The second hangs it on the wall: it says where the rule counts, and what happens. Without the binding, nothing happens at all. `Deny` refuses the change. `Warn` only shows a warning, and that is a good way to start.
 
-The same idea works for changes. A **MutatingAdmissionPolicy**, stable since Kubernetes 1.36, sets fields with CEL inside the API server. For simple defaults it saves you from running a webhook that has to be up for every write. This one gives a Deployment without a `team` label the value `unassigned`. It needs a `MutatingAdmissionPolicyBinding` as well, just like the policy above.
+```bash
+kubectl apply -f team-policy.yaml
+kubectl create namespace rules-demo
+kubectl label namespace rules-demo rules=on
+sleep 10
+kubectl auth can-i create deployments -n rules-demo
+kubectl create deployment menu -n rules-demo --image=nginx:1.28.0-alpine --dry-run=server
+```
+
+`can-i` says **yes**, and still the Deployment is refused: `Please add the label team.` That is no contradiction. `can-i` asks station 2, and the refusal comes from station 3.
+
+Now with the label. `--dry-run=server` sends the request through all stations but does not save it:
+
+```bash
+kubectl create deployment menu -n rules-demo --image=nginx:1.28.0-alpine --dry-run=client -o yaml |
+  kubectl label --local -f - team=kitchen -o yaml |
+  kubectl apply -n rules-demo --dry-run=server -f -
+```
+
+A **MutatingAdmissionPolicy** works the same way, but it repairs instead of refusing. It has been stable since Kubernetes 1.36. This one adds a label to Deployments that have no team:
 
 ```yaml
 apiVersion: admissionregistration.k8s.io/v1
 kind: MutatingAdmissionPolicy
 metadata:
-  name: kv-default-team
+  name: default-team
 spec:
   failurePolicy: Fail
   reinvocationPolicy: Never
@@ -84,47 +168,108 @@ spec:
     - patchType: ApplyConfiguration
       applyConfiguration:
         expression: |
-          Object{metadata: Object.metadata{labels: Object.metadata.labels{team: "unassigned"}}}
+          Object{metadata: Object.metadata{labels: {"team": "unknown"}}}
 ```
 
-Mutation runs before validation. With both policies bound, every Deployment passes the check, because the first policy has already added the label. Decide which of the two you want: a default that is always there, or a person who has to choose.
-
-## <span id="practice-predict-the-boundary-before-inspecting-the-result" aria-hidden="true" />Test authorization and admission separately
-
-Save the manifest as `team-policy.yaml`. Use a disposable `kind-kv-lab` cluster and an authorized account before applying the cluster-scoped objects. Label only the `kv-lab` namespace for the policy. Run `kubectl auth can-i` to check the verb. Then submit a Deployment with and without the label using server-side dry run. The dry run exercises admission without storing the Deployment, subject to admission support. When finished, remove the binding and policy using the cleanup commands.
+It needs a binding too, a `MutatingAdmissionPolicyBinding`. If you use both rules together, nobody is refused any more, because the first one has already added the label. So decide what you want: a default, or a person who has to think.
 
 ```bash
-kubectl --context kind-kv-lab apply -f team-policy.yaml
-# An authorization check does not execute this admission policy.
-kubectl --context kind-kv-lab auth can-i create deployments -n kv-lab
-kubectl --context kind-kv-lab label namespace kv-lab training-policy=enabled
-# Give the new binding a few seconds, then send a Deployment without the label.
-kubectl --context kind-kv-lab create deployment policy-test -n kv-lab \
-  --image=nginx:1.28.0-alpine --dry-run=server
-# The same Deployment with metadata.labels.team set.
-kubectl create deployment policy-test -n kv-lab --image=nginx:1.28.0-alpine --dry-run=client -o yaml |
-  kubectl label --local -f - team=web -o yaml |
-  kubectl --context kind-kv-lab apply --dry-run=server -f -
-# Clean up the optional cluster-scoped objects explicitly.
-kubectl --context kind-kv-lab delete validatingadmissionpolicybinding kv-team-label
-kubectl --context kind-kv-lab delete validatingadmissionpolicy kv-team-label
-kubectl --context kind-kv-lab label namespace kv-lab training-policy-
+kubectl delete -f team-policy.yaml
+kubectl delete namespace rules-demo
 ```
 
-The authorization check answers `yes`. The first Deployment is refused with `metadata.labels.team is required`. The second is accepted, and nothing is stored either time.
+## Way 2: ask your own program
 
-The [API mechanics lab](/labs/m14/) provides a disposable baseline and exercises for distinguishing API decisions from controller progress.
+Some questions do not fit in one line. "Is this image signed?" "Does this team still have budget?" For these, the API server can call a program of yours. This is a **webhook**.
 
-## <span id="pitfalls-protect-the-write-path" aria-hidden="true" />Plan for admission failures
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: check-images
+webhooks:
+  - name: images.mangotree.example
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    timeoutSeconds: 5
+    failurePolicy: Fail
+    clientConfig:
+      service:
+        namespace: image-checker
+        name: image-checker
+        path: /check
+      # caBundle: the certificate that the API server should trust
+    namespaceSelector:
+      matchLabels:
+        check-images: "yes"
+    rules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+```
 
-A webhook runs in the critical path of affected requests. Its timeout and availability matter. A webhook’s `failurePolicy` controls how invocation errors such as timeouts are handled. An explicit denial from a successfully called webhook still rejects the request. Keep matching scopes tight and decide how operators can recover if admission blocks an important change.
+A `MutatingWebhookConfiguration` looks almost the same. Service meshes use one to put their sidecar into every Pod.
+
+<Scene id="m14-l01-admission-mechanisms" />
+
+The dangerous line is `failurePolicy`. What should happen when your program does not answer? With `Fail`, every matching change is refused. With `Ignore`, it is let through unchecked. `Fail` is safer, but if your webhook covers *all* Pods and its own Pod is down, it cannot start again: its new Pod would need a yes from the webhook that is not running.
+
+So leave out the namespace of the webhook itself and `kube-system`. If it has already happened, an admin can delete the webhook configuration. That always works, because webhooks are never asked about their own configuration.
+
+## When too many people stand at the door
+
+A badly written program can send thousands of requests per second. So that it does not block everyone else, the API server has several waiting lines. This is **API Priority and Fairness**. A `FlowSchema` says who goes to which line, and a `PriorityLevelConfiguration` says how much of the server a line gets.
+
+```bash
+kubectl get flowschemas
+kubectl get prioritylevelconfigurations
+```
+
+You see that the nodes and the leader elections have lines of their own. If a line is full, the answer is **429**, `Too Many Requests`. Good clients wait and try again. Most clusters never need to change the defaults. You find an example of both under [all resources](/resources/#kind-flow-schema).
+
+## Mistakes people make
+
+**Changing RBAC when admission said no.** Read the message. "cannot create resource" is RBAC. The name of a policy or a webhook is admission.
+
+**Forgetting the binding.** The policy is there, and nothing happens.
+
+**A webhook for something simple.** A label check does not need a program that must run day and night. Use a policy.
+
+**Switching on `Deny` right away.** Start with `[Warn, Audit]`, see who would be affected, and tell them.
+
+<KeyPoints>
+
+- A change passes four stations: who are you, may you, is it in order, save.
+- 401 is the badge, 403 is either RBAC or admission. The message tells you which.
+- Changing rules run before checking rules.
+- A policy needs a binding. A webhook needs a running program.
+- `failurePolicy` decides what happens when a webhook is silent.
+
+</KeyPoints>
+
+<ExamTip for="CKAD, CKA, CKS">
+
+Admission plugins are switched on with the flag `--enable-admission-plugins` in `/etc/kubernetes/manifests/kube-apiserver.yaml`. The API server starts again by itself when you save the file. For CKS, know `ImagePolicyWebhook`: it needs that flag, `--admission-control-config-file`, and a mounted folder with its settings. `defaultAllow: false` means that nothing is let in when the checker is silent.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>kubectl auth can-i says yes, but your Deployment without a team label is rejected. Which check actually rejected it?</summary>
+<summary>`kubectl auth can-i create deployments` says yes, but your Deployment is refused. Who refused it?</summary>
 
-Authorization allowed that identity to create a Deployment. Admission then evaluated the proposed object and found it lacked a required label. The response message and a labeled dry-run request help show the difference.
+Admission. RBAC only answered "may you create Deployments in general?" A rule then looked at this one Deployment and did not like it. The message names the rule.
 
 </details>
+
+<details>
+
+<summary>After a power cut no new Pod can start in the whole cluster. The error names a webhook that times out. What do you do?</summary>
+
+The webhook has `failurePolicy: Fail`, and its own Pods cannot start because they would need its yes. Save its configuration, delete it, wait until the webhook runs, and create it again. This time, leave out its own namespace.
+
+</details>
+
+Practise in the [API lab](/labs/m14/). Next: how thousands of programs keep up with every change.

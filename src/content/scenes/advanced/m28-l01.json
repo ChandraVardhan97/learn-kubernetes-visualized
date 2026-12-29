@@ -1,0 +1,557 @@
+[
+  {
+    "id": "m28-l01-machines",
+    "title": "Water and electricity first",
+    "kind": "cluster",
+    "description": "See what a machine needs before it can become a node.",
+    "assumption": "Debian or Ubuntu. The steps are the same everywhere.",
+    "frames": [
+      {
+        "title": "An empty machine",
+        "narration": "It has a name of its own and enough room.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Empty machine",
+            "type": "node",
+            "state": "active",
+            "detail": "Linux, 2 CPUs, 2 GB"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Prepare Linux",
+        "narration": "Switch off swap, and allow Linux to pass on packets for the Pods.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Machine",
+            "type": "node",
+            "state": "active",
+            "detail": "Swap off, forwarding on"
+          },
+          {
+            "id": "f",
+            "label": "Firewall",
+            "type": "object",
+            "state": "active",
+            "detail": "6443 and 10250 open"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "m",
+            "label": "the right ports",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A runtime",
+        "narration": "containerd will run the containers. It must use the same method to measure as the kubelet.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Machine",
+            "type": "node",
+            "state": "ready",
+            "detail": "Swap off, forwarding on"
+          },
+          {
+            "id": "r",
+            "label": "containerd",
+            "type": "control",
+            "state": "active",
+            "detail": "Runs containers"
+          },
+          {
+            "id": "f",
+            "label": "Firewall",
+            "type": "object",
+            "state": "ready",
+            "detail": "6443 and 10250 open"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "m",
+            "label": "install",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Three programs",
+        "narration": "kubelet, kubeadm and kubectl. Hold their version, so that no system update changes it.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Machine",
+            "type": "node",
+            "state": "ready",
+            "detail": "Swap off, forwarding on"
+          },
+          {
+            "id": "r",
+            "label": "containerd",
+            "type": "control",
+            "state": "ready",
+            "detail": "Runs containers"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Installed, waits"
+          },
+          {
+            "id": "t",
+            "label": "kubeadm, kubectl",
+            "type": "object",
+            "state": "active",
+            "detail": "Your tools"
+          },
+          {
+            "id": "f",
+            "label": "Firewall",
+            "type": "object",
+            "state": "ready",
+            "detail": "6443 and 10250 open"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "r",
+            "label": "will talk to it",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "m",
+            "label": "install",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Swap was forgotten",
+        "description": "One step was left out.",
+        "frames": [
+          {
+            "title": "The kubelet starts",
+            "narration": "It looks at the machine first.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Machine",
+                "type": "node",
+                "state": "ready",
+                "detail": "Swap is on"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "active",
+                "detail": "Installed, waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "m",
+                "label": "is everything ready?",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "And stops again",
+            "narration": "Swap is on. By default the kubelet does not accept that.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Machine",
+                "type": "node",
+                "state": "warning",
+                "detail": "Swap is on"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "failed",
+                "detail": "Refuses to start"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "m",
+                "label": "swap is on",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Now and after a restart",
+            "narration": "swapoff -a helps now. Remove the line in /etc/fstab too, or it comes back.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Machine",
+                "type": "node",
+                "state": "ready",
+                "detail": "Swap off, forwarding on"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "ready",
+                "detail": "Installed, waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "m",
+                "label": "all fine",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m28-l01-kubeadm",
+    "title": "init, a network, join",
+    "kind": "flow",
+    "description": "Watch a cluster being built out of three commands.",
+    "assumption": "One control plane machine and one worker.",
+    "frames": [
+      {
+        "title": "kubeadm init",
+        "narration": "It makes keys and certificates, and puts four files into a folder. The kubelet starts them.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Machine A",
+            "type": "node",
+            "state": "active",
+            "detail": "NotReady"
+          },
+          {
+            "id": "c",
+            "label": "Control plane",
+            "type": "pod",
+            "state": "active",
+            "detail": "Four static Pods"
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "a",
+            "label": "kubeadm init",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "start",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "NotReady is normal",
+        "narration": "The office is open, but there are no lines between the rooms yet.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Machine A",
+            "type": "node",
+            "state": "warning",
+            "detail": "NotReady"
+          },
+          {
+            "id": "c",
+            "label": "Control plane",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Four static Pods"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "a",
+            "label": "no network yet",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Install a network",
+        "narration": "You choose one, for example Cilium or Calico. Now the node is Ready.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Machine A",
+            "type": "node",
+            "state": "ready",
+            "detail": "Ready"
+          },
+          {
+            "id": "c",
+            "label": "Control plane",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Four static Pods"
+          },
+          {
+            "id": "n",
+            "label": "Network plugin",
+            "type": "service",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "n",
+            "label": "apply",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "a",
+            "label": "connect",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A worker joins",
+        "narration": "It shows its token, checks the cluster, and gets a certificate of its own.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Machine A",
+            "type": "node",
+            "state": "ready",
+            "detail": "Ready"
+          },
+          {
+            "id": "c",
+            "label": "Control plane",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Four static Pods"
+          },
+          {
+            "id": "n",
+            "label": "Network plugin",
+            "type": "service",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Token",
+            "type": "object",
+            "state": "active",
+            "detail": "Valid for 24 hours"
+          },
+          {
+            "id": "b",
+            "label": "Machine B",
+            "type": "node",
+            "state": "active",
+            "detail": "Ready"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "b",
+            "label": "your ticket",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "may I come in?",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The ticket has run out",
+        "description": "You want to add a machine a week later.",
+        "frames": [
+          {
+            "title": "The old line",
+            "narration": "You still have it in your notes.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Token",
+                "type": "object",
+                "state": "warning",
+                "detail": "Ran out yesterday"
+              },
+              {
+                "id": "b",
+                "label": "Machine B",
+                "type": "node",
+                "state": "active",
+                "detail": "Empty"
+              },
+              {
+                "id": "c",
+                "label": "Control plane",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Four static Pods"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "c",
+                "label": "may I come in?",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Refused",
+            "narration": "A token is valid for 24 hours, and that is a good thing.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Token",
+                "type": "object",
+                "state": "failed",
+                "detail": "Ran out yesterday"
+              },
+              {
+                "id": "b",
+                "label": "Machine B",
+                "type": "node",
+                "state": "warning",
+                "detail": "Empty"
+              },
+              {
+                "id": "c",
+                "label": "Control plane",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Four static Pods"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "b",
+                "label": "I do not know this token",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Make a new one",
+            "narration": "kubeadm token create --print-join-command gives you the whole line again.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "Control plane",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Four static Pods"
+              },
+              {
+                "id": "t",
+                "label": "Token",
+                "type": "object",
+                "state": "active",
+                "detail": "Valid for 24 hours"
+              },
+              {
+                "id": "b",
+                "label": "Machine B",
+                "type": "node",
+                "state": "ready",
+                "detail": "Ready"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "t",
+                "label": "a new one",
+                "state": "active"
+              },
+              {
+                "from": "t",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "c",
+                "label": "welcome",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

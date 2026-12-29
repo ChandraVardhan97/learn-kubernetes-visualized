@@ -63,23 +63,23 @@ test('the expanded curriculum preserves visible results and interactive model de
 
   await page.goto('/learn/advanced/m17-l02/#scene-m17-l02-hpa-formula');
   const hpa = page.getByRole('region', { name: 'HPA estimate' });
-  await expect(hpa.getByRole('status')).toContainText('6 replicas');
+  await expect(hpa.getByRole('status')).toContainText('6 copies');
   // The slider is already on the page before its script is ready to answer.
   await expect(page.locator('#scene-m17-l02-hpa-formula astro-island[ssr]')).toHaveCount(0);
-  await hpa.getByRole('slider', { name: 'Change average CPU utilization' }).fill('100');
-  await expect(hpa.getByRole('status')).toContainText('8 replicas');
+  await hpa.getByRole('slider', { name: 'How busy are the Pods?' }).fill('100');
+  await expect(hpa.getByRole('status')).toContainText('8 copies');
   const accessibility = await new AxeBuilder({ page }).include('#scene-m17-l02-hpa-formula')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations.map(violation => violation.id)).toEqual([]);
 
   await page.goto('/learn/advanced/m18-l01/#scene-m18-l01-etcd-quorum');
   const etcd = page.getByRole('region', { name: 'etcd majority' });
-  const voters = etcd.getByRole('slider', { name: 'Available voting members' });
+  const voters = etcd.getByRole('slider', { name: 'How many members are running?' });
   await expect(page.locator('#scene-m18-l01-etcd-quorum astro-island[ssr]')).toHaveCount(0);
   await voters.fill('2');
-  await expect(etcd.getByRole('status')).toContainText('Writes can commit');
+  await expect(etcd.getByRole('status')).toContainText('etcd can save');
   await voters.fill('1');
-  await expect(etcd.getByRole('status')).toContainText('New writes cannot commit');
+  await expect(etcd.getByRole('status')).toContainText('etcd saves nothing new');
 });
 
 test('starting a guided scene brings its diagram into view and keeps the animation running', async ({ page }) => {
@@ -107,26 +107,26 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   const scene = page.locator(hash);
 
   await scene.getByText('Explore another case', { exact: true }).click();
-  await scene.getByRole('link', { name: 'Request missing', exact: true }).click();
-  const heading = scene.getByRole('heading', { name: 'Request missing', exact: true });
+  await scene.getByRole('link', { name: 'No request', exact: true }).click();
+  const heading = scene.getByRole('heading', { name: 'No request', exact: true });
   await expect(heading).toBeFocused();
-  await expect(scene.getByRole('button', { name: /Denominator unavailable$/ })).toBeVisible();
+  await expect(scene.getByRole('button', { name: /80m of what\?$/ })).toBeVisible();
   await expect(scene.locator('.scene-player')).toHaveCount(0);
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
-  await expect(scene.getByRole('link', { name: 'Request missing', exact: true })).toHaveCount(0);
+  await expect(scene.getByRole('link', { name: 'No request', exact: true })).toHaveCount(0);
 
   const comparison = scene.getByRole('region', { name: 'CPU request comparison', exact: true });
-  const request = comparison.getByRole('checkbox', { name: 'Set CPU request to 100m' });
+  const request = comparison.getByRole('checkbox', { name: 'Set the CPU request to 100m' });
   const outcome = comparison.getByRole('status');
   await expect(comparison).toBeVisible();
-  await expect(comparison.getByRole('definition')).toHaveText(['80m', 'Missing', 'Undefined']);
-  await expect(outcome).toHaveText('No CPU-based recommendation');
+  await expect(comparison.getByRole('definition')).toHaveText(['80m', 'Nothing', 'Unknown']);
+  await expect(outcome).toHaveText('The HPA cannot decide');
   await request.focus();
   await request.press('Space');
   await expect(comparison.getByRole('definition')).toHaveText(['80m', '100m', '80%']);
-  await expect(outcome).toContainText('5 replicas');
+  await expect(outcome).toContainText('5 copies');
   await request.press('Space');
-  await expect(outcome).toHaveText('No CPU-based recommendation');
+  await expect(outcome).toHaveText('The HPA cannot decide');
 
   await scene.getByRole('link', { name: 'Back to the main visual', exact: true }).click();
   await expect(scene.getByRole('region', { name: 'HPA estimate' })).toBeVisible();
@@ -135,7 +135,7 @@ test('alternate cases and saved steps stay in the redesigned lesson visual', asy
   await expect(heading).toBeVisible();
 
   await page.goto(lesson + '?scene=' + id + '&variant=failure&step=1' + hash);
-  await expect(scene.getByRole('heading', { name: 'Denominator unavailable', exact: true })).toBeVisible();
+  await expect(scene.getByRole('heading', { name: '80m of what?', exact: true })).toBeVisible();
   await expect(scene.getByText('Explore another case', { exact: true })).toHaveCount(0);
 
   const pilotId = 'm05-l01-scale';

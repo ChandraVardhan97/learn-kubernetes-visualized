@@ -1,0 +1,570 @@
+[
+  {
+    "id": "m22-l02-record",
+    "title": "The visitors' book",
+    "kind": "flow",
+    "description": "See how a request gets into the audit log.",
+    "assumption": "The audit log has been switched on.",
+    "frames": [
+      {
+        "title": "A request comes in",
+        "narration": "Everything goes through the API server, so this is the right place for the book.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "Asha",
+            "type": "actor",
+            "state": "active",
+            "detail": "Wants to delete an app"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "u",
+            "to": "a",
+            "label": "delete the app menu",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "How much to write?",
+        "narration": "The first rule in the policy that fits decides.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "Asha",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Wants to delete an app"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Policy",
+            "type": "control",
+            "state": "active",
+            "detail": "How much to write down"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "p",
+            "label": "what do you say?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Do it and write it down",
+        "narration": "Asha may do this, so the app is deleted. The line in the book has her name, the time and the answer.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Policy",
+            "type": "control",
+            "state": "ready",
+            "detail": "How much to write down"
+          },
+          {
+            "id": "d",
+            "label": "Deployment",
+            "type": "object",
+            "state": "idle",
+            "detail": "Deleted"
+          },
+          {
+            "id": "l",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "active",
+            "detail": "Who, what, when, answer"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "d",
+            "label": "delete",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "l",
+            "label": "asha, delete, menu, 200",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Bring it to a safe place",
+        "narration": "Another system keeps the lines, so that nobody can tear out a page.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Who, what, when, answer"
+          },
+          {
+            "id": "s",
+            "label": "Another system",
+            "type": "storage",
+            "state": "active",
+            "detail": "Only for reading"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": "On Monday morning"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "s",
+            "label": "copy",
+            "state": "active"
+          },
+          {
+            "from": "y",
+            "to": "s",
+            "label": "who was it?",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A shell inside a container",
+        "description": "Not everything goes past the porter.",
+        "frames": [
+          {
+            "title": "The door is in the book",
+            "narration": "Somebody opened a shell with kubectl exec. That request is in the log.",
+            "nodes": [
+              {
+                "id": "u",
+                "label": "Asha",
+                "type": "actor",
+                "state": "active",
+                "detail": "Wants to delete an app"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Audit log",
+                "type": "storage",
+                "state": "active",
+                "detail": "Who, what, when, answer"
+              }
+            ],
+            "edges": [
+              {
+                "from": "u",
+                "to": "a",
+                "label": "exec",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "l",
+                "label": "asha, exec, 101",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "What happens inside is not",
+            "narration": "The commands in the container do not go through the API server.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Program in a container",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "idle",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Audit log",
+                "type": "storage",
+                "state": "warning",
+                "detail": "Nothing here"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "a",
+                "label": "does not ask",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "For that you need another tool",
+            "narration": "You will meet it in the lesson about runtime detection.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Program in a container",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": "On Monday morning"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "c",
+                "label": "look inside",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m22-l02-levels",
+    "title": "The first rule that fits",
+    "kind": "policy",
+    "description": "See why the order in the policy is important.",
+    "assumption": "A policy with three rules.",
+    "frames": [
+      {
+        "title": "Somebody reads a Secret",
+        "narration": "Rule 1 fits. The line says who it was, but never what is in the Secret.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Request",
+            "type": "actor",
+            "state": "active",
+            "detail": "Read the Secret payroll"
+          },
+          {
+            "id": "a",
+            "label": "Rule 1",
+            "type": "object",
+            "state": "active",
+            "detail": "Secrets: Metadata"
+          },
+          {
+            "id": "b",
+            "label": "Rule 2",
+            "type": "object",
+            "state": "idle",
+            "detail": "Reading: None"
+          },
+          {
+            "id": "c",
+            "label": "Rule 3",
+            "type": "object",
+            "state": "idle",
+            "detail": "Everything else: Metadata"
+          },
+          {
+            "id": "l",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "a",
+            "label": "fits",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "l",
+            "label": "who and when",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Somebody lists the Pods",
+        "narration": "Rule 1 does not fit, rule 2 does. It is only noise, so nothing is written.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Request",
+            "type": "actor",
+            "state": "active",
+            "detail": "Read the list of Pods"
+          },
+          {
+            "id": "a",
+            "label": "Rule 1",
+            "type": "object",
+            "state": "ready",
+            "detail": "Secrets: Metadata"
+          },
+          {
+            "id": "b",
+            "label": "Rule 2",
+            "type": "object",
+            "state": "active",
+            "detail": "Reading: None"
+          },
+          {
+            "id": "c",
+            "label": "Rule 3",
+            "type": "object",
+            "state": "idle",
+            "detail": "Everything else: Metadata"
+          },
+          {
+            "id": "l",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "a",
+            "label": "no",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "b",
+            "label": "fits",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everything else",
+        "narration": "What no other rule wants ends up at rule 3, and gets a short line.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Rule 1",
+            "type": "object",
+            "state": "ready",
+            "detail": "Secrets: Metadata"
+          },
+          {
+            "id": "b",
+            "label": "Rule 2",
+            "type": "object",
+            "state": "ready",
+            "detail": "Reading: None"
+          },
+          {
+            "id": "c",
+            "label": "Rule 3",
+            "type": "object",
+            "state": "active",
+            "detail": "Everything else: Metadata"
+          },
+          {
+            "id": "l",
+            "label": "Audit log",
+            "type": "storage",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "everything else",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "l",
+            "label": "short",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The wrong order",
+        "description": "Somebody put the rule for reading at the top.",
+        "frames": [
+          {
+            "title": "The same request",
+            "narration": "Somebody reads the Secret payroll.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Request",
+                "type": "actor",
+                "state": "active",
+                "detail": "Read the Secret payroll"
+              },
+              {
+                "id": "a",
+                "label": "Rule 1",
+                "type": "object",
+                "state": "active",
+                "detail": "Reading: None"
+              },
+              {
+                "id": "b",
+                "label": "Rule 2",
+                "type": "object",
+                "state": "idle",
+                "detail": "Secrets: Metadata"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "a",
+                "label": "fits",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Rule 1 already fits",
+            "narration": "Reading a Secret is reading. So nothing is written down, and rule 2 never gets a chance.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Request",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Read the Secret payroll"
+              },
+              {
+                "id": "a",
+                "label": "Rule 1",
+                "type": "object",
+                "state": "warning",
+                "detail": "Reading: None"
+              },
+              {
+                "id": "b",
+                "label": "Rule 2",
+                "type": "object",
+                "state": "idle",
+                "detail": "Secrets: Metadata"
+              },
+              {
+                "id": "l",
+                "label": "Audit log",
+                "type": "storage",
+                "state": "failed",
+                "detail": "Empty"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "l",
+                "label": "nothing",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "You never hear about it",
+            "narration": "Put the narrow rules at the top and the wide ones at the bottom.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Rule 1",
+                "type": "object",
+                "state": "ready",
+                "detail": "Secrets: Metadata"
+              },
+              {
+                "id": "b",
+                "label": "Rule 2",
+                "type": "object",
+                "state": "ready",
+                "detail": "Reading: None"
+              },
+              {
+                "id": "l",
+                "label": "Audit log",
+                "type": "storage",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "l",
+                "label": "who and when",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

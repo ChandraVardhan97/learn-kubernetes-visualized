@@ -1,0 +1,329 @@
+[
+  {
+    "id": "m29-l03-walls",
+    "title": "A menu, closed rooms, a guest house",
+    "kind": "policy",
+    "description": "See three walls between a container and the machine.",
+    "assumption": "One container that somebody has broken into.",
+    "frames": [
+      {
+        "title": "All share one kitchen",
+        "narration": "Every container asks the same kernel. A mistake in it concerns everybody.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Container",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Somebody is in it"
+          },
+          {
+            "id": "k",
+            "label": "Kernel",
+            "type": "node",
+            "state": "ready",
+            "detail": "Shared by all Pods"
+          },
+          {
+            "id": "o",
+            "label": "Other Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "k",
+            "label": "open, write, connect",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "k",
+            "label": "open, write, connect",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "seccomp: only what is on the menu",
+        "narration": "Rare and dangerous questions are refused before the kernel does anything.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Container",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Somebody is in it"
+          },
+          {
+            "id": "s",
+            "label": "seccomp",
+            "type": "control",
+            "state": "active",
+            "detail": "Only questions on the list"
+          },
+          {
+            "id": "k",
+            "label": "Kernel",
+            "type": "node",
+            "state": "ready",
+            "detail": "Shared by all Pods"
+          },
+          {
+            "id": "o",
+            "label": "Other Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "s",
+            "label": "mount?",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "k",
+            "label": "not on the list",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "AppArmor: closed rooms",
+        "narration": "Even with an allowed question, some files stay closed.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Container",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Somebody is in it"
+          },
+          {
+            "id": "s",
+            "label": "seccomp",
+            "type": "control",
+            "state": "ready",
+            "detail": "Only questions on the list"
+          },
+          {
+            "id": "a",
+            "label": "AppArmor",
+            "type": "control",
+            "state": "active",
+            "detail": "Only certain files"
+          },
+          {
+            "id": "k",
+            "label": "Kernel",
+            "type": "node",
+            "state": "ready",
+            "detail": "Shared by all Pods"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "s",
+            "label": "write?",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "a",
+            "label": "allowed",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "k",
+            "label": "not this file",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Sandbox: a guest house",
+        "narration": "For strangers, there is a small kernel in between. The real one is not touched.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Container",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Somebody is in it"
+          },
+          {
+            "id": "g",
+            "label": "Sandbox",
+            "type": "control",
+            "state": "active",
+            "detail": "A kernel of its own"
+          },
+          {
+            "id": "k",
+            "label": "Kernel",
+            "type": "node",
+            "state": "ready",
+            "detail": "Shared by all Pods"
+          },
+          {
+            "id": "o",
+            "label": "Other Pods",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "g",
+            "label": "anything",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "k",
+            "label": "only a little",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "No walls at all",
+        "description": "The Pod runs as privileged.",
+        "frames": [
+          {
+            "title": "Every question is allowed",
+            "narration": "privileged switches off seccomp and AppArmor.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Container",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Somebody is in it"
+              },
+              {
+                "id": "k",
+                "label": "Kernel",
+                "type": "node",
+                "state": "warning",
+                "detail": "Shared by all Pods"
+              },
+              {
+                "id": "o",
+                "label": "Other Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "k",
+                "label": "anything",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Now the machine is theirs",
+            "narration": "From here they can reach every other Pod on this node.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Container",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Somebody is in it"
+              },
+              {
+                "id": "k",
+                "label": "Kernel",
+                "type": "node",
+                "state": "failed",
+                "detail": "Broken into"
+              },
+              {
+                "id": "o",
+                "label": "Other Pods",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "k",
+                "label": "anything",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "o",
+                "label": "here too",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "One line closes it",
+            "narration": "Pod Security with restricted refuses privileged Pods from the start.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Container",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Somebody is in it"
+              },
+              {
+                "id": "k",
+                "label": "Kernel",
+                "type": "node",
+                "state": "ready",
+                "detail": "Shared by all Pods"
+              },
+              {
+                "id": "o",
+                "label": "Other Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "seccomp",
+                "type": "control",
+                "state": "ready",
+                "detail": "Only questions on the list"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "k",
+                "label": "only what is on the list",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

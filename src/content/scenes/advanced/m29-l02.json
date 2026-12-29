@@ -1,0 +1,560 @@
+[
+  {
+    "id": "m29-l02-locks",
+    "title": "Pull every handle",
+    "kind": "policy",
+    "description": "Walk around the cluster and check the doors.",
+    "assumption": "Three doors that are often forgotten.",
+    "frames": [
+      {
+        "title": "The front door",
+        "narration": "The API server asks everyone for a badge, and then what they may do: Node,RBAC.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Stranger",
+            "type": "actor",
+            "state": "active",
+            "detail": "Has no badge"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": "Front door"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "a",
+            "label": "401",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The side door",
+        "narration": "Each kubelet has its own small API. Without a badge, it must say no too.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Stranger",
+            "type": "actor",
+            "state": "active",
+            "detail": "Has no badge"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": "Side door, port 10250"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Front door"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "k",
+            "label": "Unauthorized",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The safe",
+        "narration": "Only the API server may talk to etcd, and only with a certificate.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Stranger",
+            "type": "actor",
+            "state": "active",
+            "detail": "Has no badge"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Front door"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "Side door, port 10250"
+          },
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "active",
+            "detail": "The safe, port 2379"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "e",
+            "label": "my certificate",
+            "state": "active"
+          },
+          {
+            "from": "x",
+            "to": "e",
+            "label": "no",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Somebody checks every week",
+        "narration": "kube-bench goes through the list and tells you which door is open.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "kube-bench",
+            "type": "actor",
+            "state": "active",
+            "detail": "Has the checklist"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Front door"
+          },
+          {
+            "id": "k",
+            "label": "Kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "Side door, port 10250"
+          },
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "The safe, port 2379"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "a",
+            "label": "ok",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "ok",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "e",
+            "label": "ok",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "The side door was open",
+        "description": "An old setting in one kubelet.",
+        "frames": [
+          {
+            "title": "The front door is well locked",
+            "narration": "RBAC is set up perfectly.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Stranger",
+                "type": "actor",
+                "state": "active",
+                "detail": "Has no badge"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Front door"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "a",
+                "label": "401",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "But nobody asks at the side door",
+            "narration": "Whoever gets in here can run commands in every container of this node.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Stranger",
+                "type": "actor",
+                "state": "active",
+                "detail": "Has no badge"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "failed",
+                "detail": "Anonymous access is on"
+              },
+              {
+                "id": "p",
+                "label": "Pods",
+                "type": "pod",
+                "state": "warning",
+                "detail": "On this node"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "k",
+                "label": "come in",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "p",
+                "label": "run a command",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The API server never saw it",
+            "narration": "Switch off anonymous access, let the kubelet ask the API server, and restart it.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Stranger",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Has no badge"
+              },
+              {
+                "id": "k",
+                "label": "Kubelet",
+                "type": "control",
+                "state": "ready",
+                "detail": "Side door, port 10250"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Front door"
+              },
+              {
+                "id": "p",
+                "label": "Pods",
+                "type": "pod",
+                "state": "ready",
+                "detail": "On this node"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "k",
+                "label": "Unauthorized",
+                "state": "blocked"
+              },
+              {
+                "from": "k",
+                "to": "a",
+                "label": "may they do this?",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m29-l02-etcd",
+    "title": "Secret writing in the order book",
+    "kind": "storage",
+    "description": "See what somebody finds who steals the disk.",
+    "assumption": "Only Secrets are encrypted.",
+    "frames": [
+      {
+        "title": "A Secret comes in",
+        "narration": "The API server encrypts it with its key before it writes.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Secret",
+            "type": "object",
+            "state": "active",
+            "detail": "password: mango-1234"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": "Has the key"
+          },
+          {
+            "id": "k",
+            "label": "Key",
+            "type": "object",
+            "state": "active",
+            "detail": "On the machine, or in a KMS"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "a",
+            "label": "save",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "a",
+            "label": "encrypt",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "In etcd it is unreadable",
+        "narration": "Even somebody with the whole disk sees only noise.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Has the key"
+          },
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "k8s:enc:secretbox..."
+          },
+          {
+            "id": "t",
+            "label": "Thief",
+            "type": "actor",
+            "state": "warning",
+            "detail": "Has a copy of the disk"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "e",
+            "label": "secret writing",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "e",
+            "label": "cannot read it",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "For you, nothing changes",
+        "narration": "If you may read the Secret, the API server decrypts it for you.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "etcd",
+            "type": "storage",
+            "state": "ready",
+            "detail": "k8s:enc:secretbox..."
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Has the key"
+          },
+          {
+            "id": "k",
+            "label": "Key",
+            "type": "object",
+            "state": "ready",
+            "detail": "On the machine, or in a KMS"
+          },
+          {
+            "id": "s",
+            "label": "Secret",
+            "type": "object",
+            "state": "ready",
+            "detail": "password: mango-1234"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "a",
+            "label": "decrypt",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alt",
+        "label": "Without encryption",
+        "description": "This is the normal setting.",
+        "frames": [
+          {
+            "title": "It is written as it is",
+            "narration": "base64 is not encryption, only another way to write it.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Secret",
+                "type": "object",
+                "state": "active",
+                "detail": "password: mango-1234"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "No key set"
+              },
+              {
+                "id": "e",
+                "label": "etcd",
+                "type": "storage",
+                "state": "warning",
+                "detail": "password: mango-1234"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "a",
+                "label": "save",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "e",
+                "label": "as it is",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The thief can read it",
+            "narration": "RBAC does not help, because he never asks the API server.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Thief",
+                "type": "actor",
+                "state": "active",
+                "detail": "Has a copy of the disk"
+              },
+              {
+                "id": "e",
+                "label": "etcd",
+                "type": "storage",
+                "state": "failed",
+                "detail": "password: mango-1234"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "e",
+                "label": "password: mango-1234",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Switching on is not enough",
+            "narration": "Old Secrets stay in plain text until you write them again.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Has the key"
+              },
+              {
+                "id": "e",
+                "label": "etcd",
+                "type": "storage",
+                "state": "ready",
+                "detail": "k8s:enc:secretbox..."
+              },
+              {
+                "id": "o",
+                "label": "Old Secret",
+                "type": "storage",
+                "state": "warning",
+                "detail": "Still in plain text"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "o",
+                "label": "write it once more",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

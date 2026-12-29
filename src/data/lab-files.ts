@@ -189,6 +189,35 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "RECOVERY.md",
     "backup-path.py"
   ],
+  "m28": [
+    "README.md",
+    "_common.sh",
+    "machines.sh",
+    "kind-machines.yaml",
+    "cluster.yaml",
+    "build.sh",
+    "break.sh",
+    "cleanup.sh"
+  ],
+  "m29": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "oven.yaml",
+    "badge.sh",
+    "open-door.sh",
+    "rattle.sh",
+    "cleanup.sh"
+  ],
+  "m30": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "apps.yaml",
+    "look.sh",
+    "quarantine.yaml",
+    "cleanup.sh"
+  ],
   "m19": [
     "README.md",
     "_common.sh",

@@ -1,92 +1,193 @@
 ---
-lessonId: "m14-l02"
-title: "Watches and server-side apply"
-description: "Keep a client’s object view current and resolve conflicts when two writers declare the same field."
-level: "advanced"
-module: "m14"
-order: 2
-minutes: 16
-prerequisites: ["m14-l01"]
-objectives: ["Describe how a list response and resourceVersion establish a watch starting point.", "Explain how to recover a watch when its history is no longer available.", "Inspect managed fields and resolve a server-side apply conflict deliberately."]
-concepts: [{"id": "m14-l02-watch-cursor", "title": "List, resume, and rebuild a watch", "scene": "m14-l02-watch-cursor"}, {"id": "m14-l02-apply-owners", "title": "Two managers and one declared field", "scene": "m14-l02-apply-owners"}]
-sources: [{"title": "API list and watch semantics", "url": "https://kubernetes.io/docs/reference/using-api/api-concepts/"}, {"title": "Server-side apply ownership", "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"}]
-lab: "m14"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m14-l02",
+  "title": "Watching for changes and sharing an object",
+  "description": "How programs hear about every change without asking all the time, and what happens when two of them want the same field.",
+  "level": "advanced",
+  "module": "m14",
+  "order": 2,
+  "minutes": 12,
+  "prerequisites": [
+    "m14-l01"
+  ],
+  "objectives": [
+    "Explain how list and watch keep a program up to date.",
+    "Say what a program does after it has missed too much.",
+    "Read a conflict from server-side apply and solve it on purpose."
+  ],
+  "concepts": [
+    {
+      "id": "m14-l02-watch-cursor",
+      "title": "List, resume, and rebuild a watch",
+      "scene": "m14-l02-watch-cursor"
+    },
+    {
+      "id": "m14-l02-apply-owners",
+      "title": "Two managers and one declared field",
+      "scene": "m14-l02-apply-owners"
+    }
+  ],
+  "sources": [
+    {
+      "title": "API list and watch",
+      "url": "https://kubernetes.io/docs/reference/using-api/api-concepts/"
+    },
+    {
+      "title": "Server-side apply",
+      "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"
+    }
+  ],
+  "lab": "m14",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-observation-and-ownership-solve-different-problems" aria-hidden="true" />How a client keeps its object view current
+## "Anything new?" "No." "Anything new?" "No."
 
-A controller needs to know which ConfigMaps exist and keep track of changes. It can **list** the relevant objects to build an initial view, then **watch** for later additions, modifications, and deletions. A list response includes a `resourceVersion` the client can use to request changes after that snapshot. This gives the client a way to avoid missing a change between its initial read and the start of the watch.
+A controller has to know about every change. It could ask the API server every second for the complete list. With hundreds of controllers and kubelets, the server would do nothing else.
 
-If the connection drops, the client can resume from a suitable recent version. If the API server has discarded too much history, a `410 Gone` response tells the client to list again and rebuild its view before watching further. A resource version is a cursor for API state and should be passed back as provided; use the API’s documented comparison guarantees only where they apply. It is distinct from a wall-clock time or a count of application changes.
+There is a better way, and you know it from your phone.
 
-Open **Inspect the watch** to follow each resource version. Step through a ConfigMap update, a reconnect with expired history, and the fresh list that lets the client resume.
+<RealLife title="the group chat">
+
+You join the group chat of the kitchen team. First you scroll up and read what is there. After that, new messages simply arrive. You do not ask for them.
+
+Then your phone is in a tunnel for ten minutes. When you come out, it says "the last message I have is number 4021", and it gets everything after that.
+
+But after three weeks without a phone, the old messages are gone. Then there is only one thing to do: ask what is true today, and go on from there.
+
+</RealLife>
+
+Kubernetes does exactly this:
+
+- **List:** "Give me all ConfigMaps." The answer also has a number, the `resourceVersion`. That is your place in the chat.
+- **Watch:** "Tell me everything that happens after this number." The connection stays open, and changes arrive as they happen: `ADDED`, `MODIFIED`, `DELETED`.
+- **Too late:** The API server keeps old changes only for a while. If your number is too old, the answer is **410 Gone**. Then the program makes a new list and watches from there.
 
 <Scene id="m14-l02-watch-cursor" />
 
-## <span id="walkthrough-watch-current-state-negotiate-field-changes" aria-hidden="true" />What happens when field managers disagree
+Look at it yourself. The first command waits in the background and prints what it hears:
 
-Now imagine two writers setting the ConfigMap’s `data.release` field. One declares `git-declared` from a repository and another applies a manual change. **Server-side apply** tracks each writer’s declared fields under a field manager in `metadata.managedFields`. Applying a different value to a field owned by another manager can cause a conflict. A different manager can apply the same value and share ownership. Compare both outcomes in the scene.
+```bash
+kubectl get configmaps --watch --output-watch-events --request-timeout=12s &
+sleep 2
+kubectl create configmap chat --from-literal=text=hello
+kubectl patch configmap chat -p '{"data":{"text":"bye"}}'
+kubectl delete configmap chat
+wait
+```
+
+You see `ADDED`, `MODIFIED` and `DELETED`. The first few `ADDED` lines are the list of what was already there.
+
+After a 410, some changes in between are lost for this program. That is not bad, because good controllers do not collect events. They look at how things **are** and compare it with how they **should be**. If you know that the stove is cold, you do not need to know how often it was on and off yesterday.
+
+## Two people, one recipe card
+
+Now the other question. The recipe card for a ConfigMap is in Git. A tool applies it every few minutes. At night, somebody changes one value by hand. A little later the tool writes the old value back, without a word.
+
+Neither of them knew about the other. **Server-side apply** solves that, because the API server remembers who is responsible for which **field**.
+
+<RealLife title="initials on the recipe card">
+
+Everyone who writes a line on the recipe card puts their initials next to it. Asha wrote "2 spoons of salt". If Ben wants 3 spoons, he sees Asha's initials and has to talk to her.
+
+But Ben can add a line of his own about pepper. Nobody minds.
+
+</RealLife>
+
+The initials are the **field manager**. You find them in `metadata.managedFields`. If somebody else applies a *different* value to your field, that is a **conflict**, and it is refused. If they apply the *same* value, then both of you own the field.
+
+<Scene id="m14-l02-apply-owners" />
+
+## <span id="practice-capture-a-conflict-instead-of-suppressing-it" aria-hidden="true" />Try it: make a conflict
+
+Save this as `ownership.yaml`:
 
 ```yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: m14-ownership
-  namespace: kv-lab
-  labels:
-    lab: m14
-# Only this key is part of this manager's intention.
+  name: recipe
 data:
-  release: git-declared
+  salt: two-spoons
 ```
 
-<Scene id="m14-l02-apply-owners" />
-
-Open **Inspect the apply conflict** to see what the API server retains after rejecting a second manager’s value. Compare that with both managers applying the same value and sharing ownership of the field.
-
-## <span id="practice-capture-a-conflict-instead-of-suppressing-it" aria-hidden="true" />Reproduce and inspect an apply conflict
-
-Use the [disposable kind lab cluster](/labs/#setup) and source `lab-env.sh`. Save the ConfigMap as `ownership.yaml` and start with the `kv-gitops` manager. Apply a different value as `kv-human` and read which manager and field the conflict names. A rejected apply leaves the live `data.release` value unchanged.
+First comes the tool that reads from Git:
 
 ```bash
-kubectl --context kind-kv-lab get namespace kv-lab >/dev/null 2>&1 || \
-  kubectl --context kind-kv-lab create namespace kv-lab
-kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops -f ownership.yaml
-kubectl --context kind-kv-lab -n kv-lab get configmap m14-ownership -o yaml --show-managed-fields
+kubectl apply --server-side --field-manager=git-tool -f ownership.yaml
+kubectl get configmap recipe -o yaml --show-managed-fields
 ```
 
-This command should return a conflict naming `kv-gitops` and `.data.release`.
+Look for `manager: git-tool` and, below it, `f:data` with `f:salt`. That is its initial on this line. Now Ben wants more salt. This command should **fail**:
 
 ```bash
-sed 's/^  release: git-declared$/  release: human-declared/' ownership.yaml | \
-  kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-human -f -
+sed 's/two-spoons/three-spoons/' ownership.yaml |
+  kubectl apply --server-side --field-manager=ben -f -
+kubectl get configmap recipe -o jsonpath='{.data.salt}{"\n"}'
 ```
 
-Now apply the original file as `kv-human`. Both managers agree on the value, so both can own `data.release`. In `managedFields`, look for `f:data` and `f:release` under each manager. Delete the teaching ConfigMap when you finish.
+The message says: `conflict with "git-tool": .data.salt`. The value is still `two-spoons`.
+
+If Ben applies the same value, it works, and now both have their initials on it:
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab get configmap m14-ownership -o jsonpath='{.data.release}{"\n"}'
-kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-human -f ownership.yaml
-kubectl --context kind-kv-lab -n kv-lab get configmap m14-ownership -o yaml --show-managed-fields
-kubectl --context kind-kv-lab -n kv-lab delete configmap m14-ownership
+kubectl apply --server-side --field-manager=ben -f ownership.yaml
+kubectl get configmap recipe -o yaml --show-managed-fields | grep "manager:"
+kubectl delete configmap recipe
 ```
 
-Try this in the [API mechanics lab](/labs/m14/). For a shared cluster, resolve a conflict by deciding who should manage the field. Remove the field from a manager’s declared configuration where appropriate, coordinate an update through the owner, or take ownership deliberately with a reviewed force apply. Transferring ownership changes what other reconcilers may be able to apply.
+## How to solve a real conflict
 
-## <span id="pitfalls-persistence-is-not-cache-synchronization" aria-hidden="true" />Check whether the controller saw the write
+A conflict is a question: **who should decide about this field?** There are three good answers:
 
-A watch observes API writes. A controller may still need to process the update and report its progress. Compare object status and values produced by reconciliation separately. After a relist, evaluate current state instead of assuming every intermediate change was available to the client.
+1. **The other one decides.** Remove the field from your file. The most common example is `replicas`. If an autoscaler looks after the number of copies, the number should not be in your YAML.
+2. **You change it at the source.** Ben changes the salt in Git, and the tool brings it into the cluster.
+3. **You take over.** `--force-conflicts` puts your initials there and removes the others. Do it only when you know what the other one is doing. If the other tool also uses force, you two will fight for ever.
+
+## Mistakes people make
+
+**Using `--force-conflicts` because it works.** You have won against a colleague or a controller that will come back.
+
+**Reading `resourceVersion` as a time or a counter.** Give it back as you got it. The numbers have gaps, and they say nothing about how often an object changed.
+
+**Thinking that "saved" means "done".** A watch tells you what was written. If a controller has already reacted, you find that in `status`.
+
+<KeyPoints>
+
+- List first, then watch from the number that came with the list.
+- 410 Gone means: too old, make a new list.
+- Controllers compare states. They do not count events.
+- Server-side apply remembers an owner for each field.
+- A conflict asks who should decide. Force is the last answer.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`kubectl get pods -w` is a watch, and it saves you from pressing the same keys again and again. If `kubectl replace` or `kubectl edit` says "the object has been modified", somebody was faster than you. Get the object again and repeat your change.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A controller reconnects with a stale watch resourceVersion and the server sends 410 Gone. What happens to its cached view?</summary>
+<summary>A controller was offline for an hour. Its watch now gets 410 Gone. Has it lost anything important?</summary>
 
-The client refreshes its view from a new list response and watches from that version. That works even if some intermediate events are unavailable, because the controller can reconcile from current desired and observed state.
+No. It makes a new list, sees what is true now, and repairs the differences. It does not know what happened in between, and it does not need to.
 
 </details>
+
+<details>
+
+<summary>Every ten minutes your Deployment jumps from 8 copies back to 3. What is probably going on?</summary>
+
+An autoscaler sets 8, and a tool applies a file that says `replicas: 3`. Two managers fight over one field. Remove `replicas` from the file.
+
+</details>
+
+Practise in the [API lab](/labs/m14/). Next: why some things refuse to be deleted.

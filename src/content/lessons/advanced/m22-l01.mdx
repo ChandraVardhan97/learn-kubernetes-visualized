@@ -1,0 +1,196 @@
+---
+{
+  "lessonId": "m22-l01",
+  "title": "When a node goes silent",
+  "description": "Learn how a new machine proves who it is, what Kubernetes does when a node stops talking, and how to bring it back.",
+  "level": "advanced",
+  "module": "m22",
+  "order": 1,
+  "minutes": 12,
+  "prerequisites": [
+    "m28-l03"
+  ],
+  "objectives": [
+    "Explain how a machine becomes a member of the cluster.",
+    "Say what happens to the Pods when a node goes silent.",
+    "Find the reason on the machine itself."
+  ],
+  "concepts": [
+    {
+      "id": "m22-l01-bootstrap",
+      "title": "Joining a node",
+      "scene": "m22-l01-join"
+    },
+    {
+      "id": "m22-l01-silent-node",
+      "title": "A node that stops reporting",
+      "scene": "m22-l01-notready"
+    }
+  ],
+  "sources": [
+    {
+      "title": "TLS bootstrapping",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-tls-bootstrapping/"
+    },
+    {
+      "title": "Nodes",
+      "url": "https://kubernetes.io/docs/concepts/architecture/nodes/"
+    },
+    {
+      "title": "Leases",
+      "url": "https://kubernetes.io/docs/concepts/architecture/leases/"
+    },
+    {
+      "title": "Adding Linux worker nodes",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/adding-linux-nodes/"
+    },
+    {
+      "title": "Monitor node health",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/monitor-node-health/"
+    }
+  ],
+  "lab": "m22-node",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## NotReady
+
+It is the word that no operator likes to see. A node is `NotReady`. Is it dead? Is it only a bad cable? Are the apps on it still running? Kubernetes does not know either, and this is exactly why it behaves in the way you will see now.
+
+But first: how does a machine become a member at all?
+
+## The first day at work
+
+<RealLife title="a new cook, a letter and a badge">
+
+A new cook comes to the door. He has no badge yet. But he has a **letter** from the office: "This person may come in today to pick up a badge." The letter is valid for one day, and it opens only one door, the one to the office.
+
+He looks around too: is this really the Mango Tree? The letter tells him the name on the sign, so that he does not give it to somebody in the wrong house.
+
+In the office he gets a **badge with his name**. From then on he uses the badge. The letter goes into the bin.
+
+</RealLife>
+
+- The letter is the **bootstrap token**. It is valid for 24 hours and allows hardly anything except asking for a certificate.
+- The sign on the house is the hash in the join command. With it the machine checks the cluster.
+- The badge is the **certificate of the kubelet**. It makes a request, a CertificateSigningRequest, and the cluster signs it by itself. Later the kubelet renews it on its own.
+
+<Scene id="m22-l01-join" />
+
+The badge says `system:node:kv-lab-worker`. With it, a kubelet may read only what belongs to the Pods on **its own** node. So if somebody takes over one machine, they do not get the Secrets of all the others.
+
+## The daily "I am still here"
+
+Every 10 seconds, each kubelet renews its Lease. You know it already from [Who is the boss right now?](/learn/advanced/m15-l03/). When the signatures stop, two clocks start running:
+
+| Time without a sign | What happens |
+| --- | --- |
+| 50 seconds | The node becomes `NotReady`. Its Pods get no more requests from Services. |
+| 5 minutes more | The Pods are marked for deletion. A Deployment starts new ones on other nodes. |
+
+<Scene id="m22-l01-notready" />
+
+<RealLife title="a colleague does not answer">
+
+A colleague works from home and does not answer the phone. Are they ill? Or has their phone run out of battery, and they are working happily? You do not know.
+
+So you do the sensible thing. After a minute, you stop passing on new customers to them. After five more minutes, you ask somebody else to take over their work.
+
+</RealLife>
+
+**Silent does not mean dead.** The containers go on without the kubelet. For a website this does not matter much: then there are a few copies too many for a while. For a database it can be terrible, if two copies write to the same disk. That is why a StatefulSet does **not** start a replacement. It waits until the node comes back, or until a person says: "This machine is really switched off." You say that with a taint, `node.kubernetes.io/out-of-service`, or by deleting the node object.
+
+## Look for the reason
+
+From the outside, you see only that nobody answers. The last thing that the node said is still there:
+
+```bash
+kubectl get nodes
+kubectl describe node LAB_WORKER | sed -n '/^Conditions/,/^Addresses/p'
+```
+
+If the conditions say `Unknown` with "Kubelet stopped posting node status", then go to the machine. Take the steps you know, from the bottom up:
+
+```bash
+# On the node:
+systemctl status kubelet
+journalctl -u kubelet -n 50 --no-pager
+systemctl status containerd
+crictl ps
+df -h /var/lib/kubelet
+free -m
+```
+
+| What you find | What helps |
+| --- | --- |
+| kubelet is "inactive (dead)" | `systemctl enable --now kubelet` |
+| kubelet starts again and again | Its log names a mistake in the settings, or swap is on |
+| containerd is not running | Start it, and then the kubelet |
+| The disk is full | Clean up images and logs, then ask who filled it |
+| "certificate has expired" | The node was off for too long. Join it again. |
+| Everything looks healthy | Then the network between the node and the API server |
+
+And if the node says NotReady but the kubelet **is** talking? Then read the message in the conditions. After `kubeadm join` it is nearly always the network plugin that is still missing.
+
+You can try it safely. In the [node repair lab](/labs/m22-node/), a worker goes silent, and you find out why.
+
+## Leaving on purpose
+
+If you know that a machine will go, do not simply switch it off. Then the cluster would have to wait for more than five minutes. Tell it beforehand:
+
+```bash
+kubectl drain NODE --ignore-daemonsets --delete-emptydir-data
+kubectl delete node NODE
+# And on the machine, so that it is clean:
+sudo kubeadm reset
+```
+
+A node can also shut down politely by itself. The kubelet notices when Linux is shutting down, and gives the Pods some time to finish. You set the time with `shutdownGracePeriod`.
+
+## Mistakes people make
+
+**Deleting the Pods of a silent node by force.** `--force` removes the *object*. The container may still be running there, and now nobody sees it any more.
+
+**Deleting the node object because it is NotReady.** First find out why. If the kubelet comes back, everything goes on by itself.
+
+**Looking for hours from the outside.** The API knows nothing. The answer is on the machine.
+
+<KeyPoints>
+
+- A machine comes in with a token and leaves with its own certificate.
+- After 50 seconds of silence, a node is NotReady. Five minutes later its Pods are replaced.
+- Silent does not mean dead. The containers may still be running.
+- On the node: kubelet, containerd, disk, memory, network.
+- Drain a node before you take it away.
+
+</KeyPoints>
+
+<ExamTip for="CKA">
+
+"Node X is NotReady. Repair it, and make sure that it stays repaired." Connect with `ssh`, then `sudo -i`, `systemctl status kubelet`, `journalctl -u kubelet`. Do not forget `systemctl enable`, or the kubelet will be off again after a restart. Then leave the machine again with `exit` before you do the next task.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A node has been NotReady for two minutes. Its web Pod still shows Running, but nobody can reach it through the Service. Is it running?</summary>
+
+Probably, but nobody knows. Running is the last thing that the kubelet said. Kubernetes no longer sends it any requests, just in case. If the kubelet comes back in time, the same Pod carries on.
+
+</details>
+
+<details>
+
+<summary>A node is switched off for good. The Pod of a StatefulSet hangs in Terminating and does not start anywhere else. Is this a mistake?</summary>
+
+No, it is caution. Kubernetes cannot see whether the machine is really off, and two database Pods on one disk would destroy the data. Check that it is off, and then delete the node object or set the taint `out-of-service`. Then the Pod starts somewhere else.
+
+</details>
+
+Repair one in the [node repair lab](/labs/m22-node/). Next: find out who did what in your cluster.

@@ -1,75 +1,240 @@
 ---
-lessonId: "m19-l01"
-title: "GitOps and drift reconciliation"
-description: "Follow a Git revision into a running cluster and decide who should repair a conflicting change."
-level: "advanced"
-module: "m19"
-order: 1
-minutes: 16
-prerequisites: ["m14-l02", "m16-l03"]
-objectives: ["Trace a GitOps controller’s source revision, render, comparison, sync, and health checks.", "Distinguish automatic sync, self-healing, and pruning.", "Inspect field ownership before restoring a value changed by hand."]
-concepts: [{"id": "m19-l01-gitops-loop", "title": "Revision, render, diff, sync, health", "scene": "m19-l01-gitops-loop"}, {"id": "m19-l01-gitops-field-takeover", "title": "Drift repair includes an ownership decision", "scene": "m19-l01-gitops-field-takeover"}]
-sources: [{"title": "Argo CD automated sync policy", "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/"}, {"title": "Argo CD sync options", "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/"}, {"title": "Server-side apply", "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"}]
-lab: "m19"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m19-l01",
+  "title": "GitOps: the repository decides",
+  "description": "Let a program keep the cluster exactly as it is written in Git, and learn what that means for a quick fix by hand.",
+  "level": "advanced",
+  "module": "m19",
+  "order": 1,
+  "minutes": 12,
+  "prerequisites": [
+    "m14-l02",
+    "m16-l03"
+  ],
+  "objectives": [
+    "Explain what a GitOps controller does all day.",
+    "Build a very small one yourself, and watch it repair a change.",
+    "Decide which changes may happen automatically, including deleting."
+  ],
+  "concepts": [
+    {
+      "id": "m19-l01-gitops-loop",
+      "title": "Revision, render, diff, sync, health",
+      "scene": "m19-l01-gitops-loop"
+    },
+    {
+      "id": "m19-l01-gitops-field-takeover",
+      "title": "Drift repair includes an ownership decision",
+      "scene": "m19-l01-gitops-field-takeover"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Argo CD automated sync",
+      "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/"
+    },
+    {
+      "title": "Flux documentation",
+      "url": "https://fluxcd.io/flux/"
+    },
+    {
+      "title": "OpenGitOps principles",
+      "url": "https://opengitops.dev/"
+    },
+    {
+      "title": "Declarative object management",
+      "url": "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/"
+    }
+  ],
+  "lab": "m19",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-the-source-of-intent-is-another-dependency" aria-hidden="true" />How a Git change reaches Kubernetes
+## Which version is running?
 
-A teammate changes a live ConfigMap to troubleshoot checkout. The fix works for today, but the repository still declares the old value. The live object and the source disagree. **GitOps** uses versioned, declarative configuration as the source of desired state and a controller to compare and reconcile that state with the environment. Someone reviewing a change can see the proposed configuration, and someone responding to an incident can identify the revision the controller last observed.
+You have all YAML files in Git. Very good. But is the cluster really like that? Last Tuesday, somebody quickly changed something by hand. On Wednesday, somebody applied a file from an old branch. Nobody wrote it down. Now Git says one thing, the cluster says another, and **nobody knows** which is right.
 
-Follow one revision in the scene. The controller fetches the source, renders manifests if needed, compares them with live resources, and attempts a sync when configured to do so. It then evaluates health using its knowledge of the resources. Fetching a revision, applying its manifests, and verifying that an app works are separate checkpoints. A green diff can coexist with a broken backend.
+<RealLife title="the thermostat and the cold hand">
+
+On the wall there is a thermostat. You set 21 degrees. All day it does just one thing: measure, compare, heat or not.
+
+Somebody opens a window. The thermostat does not ask who it was. It only sees 18, wants 21, and heats.
+
+If you want it to be 23, it makes no sense to hold a lighter under the thermometer. You have to **turn the dial**.
+
+</RealLife>
+
+This is **GitOps**. The dial is your Git repository. The thermostat is a program in the cluster that compares Git with the cluster, again and again, and removes the difference. The best-known ones are **Argo CD** and **Flux**.
 
 <Scene id="m19-l01-gitops-loop" />
 
-Open **Inspect the drift repair** to see what the comparison reports after a manual edit, then verify the live value after applying the approved declaration again.
+What do you get out of it?
 
-## <span id="walkthrough-automatic-sync-has-independent-controls" aria-hidden="true" />Decide when to sync, repair drift, and prune
+- **A history.** `git log` says who changed what, when and why.
+- **A review.** Nothing gets in without a second person looking at it.
+- **A way back.** `git revert`, and the old state returns.
+- **A new cluster in an hour.** Point the program at the same repository, and it builds everything again.
+- **Fewer keys.** Nobody outside needs access to the cluster. The program *inside* fetches the changes.
 
-In Argo CD, for example, automated sync, self-healing of live drift, and automatic pruning are distinct controls. A manual change can remain until another sync if self-healing is disabled. Pruning authorizes removal of resources that the source no longer declares, subject to the application’s settings. Before allowing that behavior, inspect what the controller tracks and how it handles resources whose state must be retained. Check compatibility with your Kubernetes version before installing a production controller.
+## Build a tiny one
 
-## <span id="practice-observe-state-and-ownership-before-restoring-it" aria-hidden="true" />Inspect a manual change before restoring it
+You do not need a big tool to understand the idea. You need a folder with Git and a loop of a few lines. Start with a repository:
 
-Use the ConfigMap as a small declaration. The module’s commands apply it with field manager `kv-gitops`, then change the live value with a manual patch. Inspect the declared value, the live value, and the managers. The final command deliberately takes ownership of the changed field in the disposable lab. In a shared environment, choose whether to keep the emergency value by committing it, undo it through the repository, or coordinate an intentional change in ownership.
-
-```yaml
+```bash
+mkdir gitops-demo
+git -C gitops-demo init -q
+cat > gitops-demo/menu.yaml <<'YAML'
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: m19
-  namespace: kv-lab
-  labels:
-    lab: m19
+  name: menu
 data:
-  release: git-declared
+  soup: tomato
+YAML
+git -C gitops-demo add menu.yaml
+git -C gitops-demo -c user.name=me -c user.email=me@example.com commit -qm "The first menu"
 ```
 
+And here is the thermostat. Every three seconds it takes what is in the last **commit**, and applies it. Save it as `thermostat.sh`:
+
 ```bash
-# Run from the downloaded m19 directory.
-kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops -f resources.yaml
-kubectl --context kind-kv-lab -n kv-lab patch configmap m19 --type=merge -p '{"data":{"release":"manual-drift"}}'
-kubectl --context kind-kv-lab -n kv-lab get configmap m19 -o yaml --show-managed-fields
-# Intentional takeover of this disposable lab field only.
-kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops --force-conflicts -f resources.yaml
+cat > thermostat.sh <<'SH'
+#!/usr/bin/env bash
+# A GitOps controller in five lines.
+for round in $(seq 1 12); do
+  git -C gitops-demo show HEAD:menu.yaml |
+    kubectl apply --server-side --field-manager=gitops --force-conflicts -f - >/dev/null
+  sleep 3
+done
+SH
 ```
+
+Start it. Then break the rule and change the cluster by hand:
+
+```bash
+bash thermostat.sh &
+sleep 4
+kubectl patch configmap menu --type=merge -p '{"data":{"soup":"pumpkin"}}'
+kubectl get configmap menu -o jsonpath='by hand: {.data.soup}{"\n"}'
+sleep 6
+kubectl get configmap menu -o jsonpath='a bit later: {.data.soup}{"\n"}'
+
+# The right way: turn the dial.
+sed -i.old 's/tomato/lentil/' gitops-demo/menu.yaml
+git -C gitops-demo -c user.name=me -c user.email=me@example.com commit -qam "Lentil soup this week"
+sleep 6
+kubectl get configmap menu -o jsonpath='after the commit: {.data.soup}{"\n"}'
+wait
+```
+
+Pumpkin did not last long. Lentil came by itself, and nobody typed `kubectl apply`. Notice, too, that changing the file was not enough. Only the **commit** counted.
+
+```bash
+kubectl delete configmap menu
+rm -rf gitops-demo thermostat.sh
+```
+
+## What the big ones can do in addition
+
+This is how you tell Argo CD what to look after:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/example/shop-config
+    targetRevision: main
+    path: production       # YAML, Kustomize or a Helm chart
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop
+  syncPolicy:
+    automated:
+      selfHeal: true       # Undo changes that were made by hand.
+      prune: true          # Delete what is no longer in Git.
+```
+
+There are three different switches, and you should decide about each of them:
+
+1. **`automated`**: should a new commit go into the cluster by itself, or should a person press a button?
+2. **`selfHeal`**: should changes made by hand be undone?
+3. **`prune`**: should something that disappears from Git also be **deleted** in the cluster?
+
+The third one is the dangerous one. If somebody moves a folder in Git by mistake, it can look as if everything had been deleted. For databases and volumes, set an exception so that they are never pruned.
+
+## Synced is not healthy
+
+Argo CD shows two words. `Synced` means that the cluster is like Git. `Healthy` means that it also works. If somebody commits a wrong image name, you get: `Synced` and `Degraded`. The thermostat did its work perfectly. The dial was turned to the wrong number.
+
+## At three in the morning
+
+The shop is down. You have to change something **now**. But `selfHeal` puts it back after three minutes.
+
+- Usually the quickest way is a small commit. If your pipeline is fast, that takes two minutes, and it is written down.
+- If that is not possible, **pause** the automatic sync for this app, repair it by hand, and tell everyone.
+- In the morning, bring the change into Git, and switch the sync on again.
+
+It is the last step that people forget. Then the repair disappears three weeks later, and nobody knows why the shop is down again.
 
 <Scene id="m19-l01-gitops-field-takeover" />
 
-The [platform operations lab](/labs/m19/) models drift repair with server-side apply. It does not run a background GitOps controller. Observe what persists until the next apply and compare that with the automatic reconciliation shown in the scene.
+And what about fields that somebody else looks after, such as `replicas` with an autoscaler? Leave them out of the file. Two thermostats for one room only fight, as you know from [Watching for changes and sharing an object](/learn/advanced/m14-l02/).
 
-## <span id="pitfalls-emergency-changes-need-a-return-path" aria-hidden="true" />Keep emergency changes reviewable
+## Secrets do not belong in Git
 
-A controller depends on its source, credentials, rendering tools, and cluster permissions. Diagnose a failed fetch differently from a sync rejected by admission. For emergency edits, document who made the edit, how long it should remain, and how the team will restore a single source of intent.
+At least not in plain text. There are two good ways. You encrypt them in Git and only the cluster can open them (**Sealed Secrets**, **SOPS**). Or Git contains only a pointer, and the **External Secrets Operator** fetches the real value from a vault.
+
+## Mistakes people make
+
+**`prune` on the first day.** First watch for a week what it *would* delete.
+
+**Repairing by hand and forgetting about it.** It comes back.
+
+**Everybody may write to the main branch.** Whoever can write to Git now has the cluster. Protect the branch.
+
+**One huge repository without structure.** Separate the code of the app from its configuration, and give each environment a folder.
+
+<KeyPoints>
+
+- Git says how it should be. A program in the cluster takes care that it is so.
+- Changes by hand are undone. Changes come in as commits.
+- Automatic sync, self-healing and pruning are three separate decisions.
+- Synced means "like Git", not "it works".
+- Access to the repository is now access to the cluster.
+
+</KeyPoints>
+
+<ExamTip for="KCNA">
+
+KCNA likes these four principles: the state is **declarative**, it is **versioned**, it is **pulled** automatically, and it is **continuously reconciled**. Know Argo CD and Flux as examples, and the difference between push (the pipeline does `kubectl apply`) and pull (the cluster fetches it).
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A bad live edit keeps returning to the repository’s old value after you patch it again. Where should a lasting fix go?</summary>
+<summary>Argo CD says Synced, but the app does not start. Is the tool broken?</summary>
 
-Change the versioned desired state and let the controller apply the reviewed revision. If the live edit is part of emergency response, coordinate the reconciliation policy while the approved value is prepared.
+No. The cluster looks exactly like Git. The mistake is in Git, for example a wrong image name or a value that is missing. Correct it there, or revert the last commit.
 
 </details>
+
+<details>
+
+<summary>At night you raised the memory limit by hand, and it helped. In the morning the app crashes again. What happened, and what do you do?</summary>
+
+Self-healing has restored the old limit from Git. Write the higher limit into the repository. Then it stays.
+
+</details>
+
+Practise in the [platform lab](/labs/m19/). Next: many teams, one cluster.

@@ -1,10 +1,10 @@
-# Repair declarative drift and inspect ownership
+# The file says one thing, the cluster another
 
 Troubleshooting challenge
 
 ## Objective
 
-Detect divergence from a declared ConfigMap and restore it with the designated field manager.
+Find out what somebody changed by hand, and bring the cluster back to what is written in the file.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Detect divergence from a declared ConfigMap and restore it with the designated f
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Use the disposable ConfigMap only. The compatibility note is optional reading.
+- Work in m19. You play the GitOps tool yourself, under the name kv-gitops.
 
 **Initial state**
 
-kv-gitops applies release=git-declared. A manual patch changes the live value to manual-drift.
+The file says release: git-declared. Somebody changed it in the cluster to manual-drift.
 
 **Expected results**
 
-- The diff identifies the drift.
-- The live value returns to git-declared, and managed fields show kv-gitops owning the declared field.
+- You can say what was changed, and by whom.
+- The value is git-declared again, and the field belongs to kv-gitops.
 
 ## Setup
 
@@ -31,7 +31,7 @@ kv-gitops applies release=git-declared. A manual patch changes the live value to
    bash -c 'source ./_common.sh'
    ```
 
-2. Apply the declaration, then introduce a manual edit.
+2. Apply the file, then let somebody change the value by hand.
 
    ```bash
    (
@@ -43,7 +43,7 @@ kv-gitops applies release=git-declared. A manual patch changes the live value to
 
 ## Diagnose
 
-1. Read the field managers and compare declared versus live state. The kubectl diff exit code 1 means there is a difference.
+1. Look at the field managers, and compare the file with the cluster. kubectl diff ends with code 1 if there is a difference.
 
    ```bash
    (
@@ -60,7 +60,7 @@ kv-gitops applies release=git-declared. A manual patch changes the live value to
 <details>
 <summary>Reveal solution</summary>
 
-1. After confirming the declaration is authoritative for this lab, apply it as kv-gitops with an explicit ownership takeover. This local exercise models one reconciliation step.
+1. Here the file decides. So apply it as kv-gitops, and take the field over. A GitOps tool does the same, every few minutes.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops --force-conflicts -f resources.yaml
@@ -70,7 +70,7 @@ kv-gitops applies release=git-declared. A manual patch changes the live value to
 
 ## Verify
 
-1. Check the restored field and inspect the resulting owner.
+1. Check the value and its owner.
 
    ```bash
    (

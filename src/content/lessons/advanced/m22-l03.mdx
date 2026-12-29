@@ -1,0 +1,252 @@
+---
+{
+  "lessonId": "m22-l03",
+  "title": "Images you can trust",
+  "description": "Ship less, check it for known problems, sign it, and let only signed images into the cluster.",
+  "level": "advanced",
+  "module": "m22",
+  "order": 3,
+  "minutes": 12,
+  "prerequisites": [
+    "m14-l01",
+    "m24-l01"
+  ],
+  "objectives": [
+    "Build an image that contains only what the app needs.",
+    "Decide what to do about the findings of a scanner.",
+    "Explain what a signature proves, and what it does not."
+  ],
+  "concepts": [
+    {
+      "id": "m22-l03-minimal-image",
+      "title": "Multi-stage builds and scanning",
+      "scene": "m22-l03-build"
+    },
+    {
+      "id": "m22-l03-image-signature",
+      "title": "Signing and verifying an image",
+      "scene": "m22-l03-sign"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Security checklist",
+      "url": "https://kubernetes.io/docs/concepts/security/security-checklist/"
+    },
+    {
+      "title": "Images",
+      "url": "https://kubernetes.io/docs/concepts/containers/images/"
+    },
+    {
+      "title": "Distroless base images",
+      "url": "https://github.com/GoogleContainerTools/distroless"
+    },
+    {
+      "title": "Trivy documentation",
+      "url": "https://trivy.dev/latest/"
+    },
+    {
+      "title": "Signing images with cosign",
+      "url": "https://docs.sigstore.dev/cosign/signing/overview/"
+    },
+    {
+      "title": "Verify signed Kubernetes images",
+      "url": "https://kubernetes.io/docs/tasks/administer-cluster/verify-signed-artifacts/"
+    }
+  ],
+  "lab": "m22-audit",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## What is really in the box?
+
+You wrote 500 lines of code. The image is 900 MB. What is in the rest? A complete Linux, a shell, a package manager, a compiler, and hundreds of small programs that you have never heard of. Each of them can have a hole. And you got all of it from somewhere on the internet.
+
+<RealLife title="a jar of jam from the market">
+
+You buy a jar of jam. Four things make you feel safe.
+
+There is a **short list of ingredients**: strawberries and sugar, and not forty things that you cannot pronounce. Somebody **tests** the jam regularly. There is a **seal** on the lid, and it is not broken. And your shop **does not accept** jars without a seal.
+
+But notice: an unbroken seal does not mean that the jam tastes good. It only says who closed the jar, and that nobody has opened it since.
+
+</RealLife>
+
+This is the whole lesson: few ingredients, test, seal, and a doorman who looks at the seal. All together it is called the security of the **supply chain**.
+
+## 1. Few ingredients
+
+Build in one image, and ship another. You know this from [Build a container image](/learn/intermediate/m24-l01/):
+
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /app .
+
+# No shell and no package manager. It does not run as root.
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+
+<Scene id="m22-l03-build" />
+
+If somebody breaks into this container, they find nothing there: no shell, no `curl`, no compiler. You do not either, though. If you need to look inside, use `kubectl debug` with a toolbox, as you know from [Debug the failing workload](/learn/intermediate/m12-l01/).
+
+For Python, Java or Node.js, take a `slim` image that has only the language itself.
+
+## 2. Test it
+
+A scanner such as **Trivy** or **Grype** makes a list of all packages in the image and compares it with databases of known holes. Each hole has a number, a **CVE**.
+
+```bash
+trivy image --severity HIGH,CRITICAL --ignore-unfixed registry.example.com/shop/api:1.4
+```
+
+The first time you will get a fright: 143 findings! Stay calm, and ask three questions about each one:
+
+1. Is there already a repaired version? Then use it. That is usually only a newer base image.
+2. Does your app use this part at all?
+3. Can anyone from outside get at it?
+
+An image that was clean in March can have findings in June, although nobody has changed it. New holes are found every day. So also scan what is **running**, and build your images again regularly.
+
+Such a list of ingredients can also be saved as a file, an **SBOM**. When a new hole is in the news, you look in the lists and not in the images. `trivy image --format spdx-json` makes one.
+
+## 3. Test your YAML too
+
+The best image is no help if the Pod runs as root. There are tools that read your manifests and point at risky lines, for example **KubeLinter**, **kubesec** or `trivy config`:
+
+```bash
+kube-linter lint deployment.yaml
+trivy config ./manifests
+```
+
+They find things such as "no memory limit", "runs as root" or "uses the tag latest". Let them run on every pull request. Then the mistake is found when it is still cheap.
+
+## 4. Seal it
+
+A tag such as `1.4` is only a sticker. Somebody can put it on another image. The **digest**, the long number after `@sha256:`, is calculated from the content. It is a fingerprint and always means exactly this image.
+
+A **signature** connects a fingerprint with a name: "This image was built by our build system." A well-known tool for this is **cosign**:
+
+```bash
+# In the build system, right after the push. Sign the digest, not the tag.
+cosign sign registry.example.com/shop/api@sha256:<digest>
+
+# Anywhere. Say whom you expect, because otherwise any signature would do.
+cosign verify registry.example.com/shop/api@sha256:<digest> \
+  --certificate-identity=https://github.com/example/shop/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer=https://token.actions.githubusercontent.com
+```
+
+Normally cosign writes the signature into a **public** list. The name of your project can be read there. Think about it before you sign something secret.
+
+<Scene id="m22-l03-sign" />
+
+## 5. The doorman
+
+Kubernetes does not look at signatures by itself. You need somebody in admission who refuses unsigned images: **Kyverno**, the Sigstore **policy controller**, or an `ImagePolicyWebhook`.
+
+One simple rule needs no extra program: "Only images from our own registry." You know the tool for it from [What happens to your request](/learn/advanced/m14-l01/). Save it as `registry-policy.yaml`:
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: our-registry-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, c.image.startsWith('registry.example.com/')) &&
+        (!has(object.spec.initContainers) ||
+        object.spec.initContainers.all(c, c.image.startsWith('registry.example.com/')))
+      message: "Only images from registry.example.com are allowed here."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: our-registry-only
+spec:
+  policyName: our-registry-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        images: trusted
+```
+
+```bash
+kubectl apply -f registry-policy.yaml
+kubectl create namespace trusted-demo
+kubectl label namespace trusted-demo images=trusted
+sleep 10
+kubectl run stranger -n trusted-demo --image=nginx:1.28.0-alpine --dry-run=server || true
+kubectl run ours -n trusted-demo --image=registry.example.com/web:1.0 --dry-run=server
+kubectl delete -f registry-policy.yaml
+kubectl delete namespace trusted-demo
+```
+
+The first Pod is refused, the second one may come in. Notice that the rule also looks at the init containers. A doorman who checks only the front door is not much use.
+
+## What the seal does not say
+
+It says **who** signed and that nobody has changed the image since. It does not say that the content is good. If somebody breaks into your build system, it will happily sign the wrong image. So look carefully at who may change the build files. That is the real key to your shop.
+
+## Mistakes people make
+
+**The tag `latest` in production.** Nobody knows what is running, and tomorrow it is something else.
+
+**Zero findings as a goal.** Then people switch the scanner off. Repair what can be repaired and is reachable.
+
+**Scanning only when building.** The holes are found later.
+
+**Verifying a signature without a name.** Then the seal of a thief counts too.
+
+<KeyPoints>
+
+- What is not in the image cannot be attacked.
+- Scan images and YAML, when you build and while they run.
+- A tag can move. A digest cannot.
+- A signature says who, not whether it is good.
+- Kubernetes needs a policy or a webhook to check it.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+Typical tasks: scan several images with `trivy image --severity CRITICAL` and delete the Pods that use the worst one. Make a Dockerfile better: no `latest`, no root, no secrets in `ENV`, fewer layers. Find the insecure lines in a manifest: `privileged`, `runAsUser: 0`, `hostPath`. Make an SBOM with `trivy` or `bom`.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A Deployment uses `shop/api:1.4`. Yesterday everything was fine. Today a new Pod starts from the same tag and behaves differently. How can that be?</summary>
+
+Somebody has pushed another image with the same tag, and this node has fetched the new one. Write the digest into the Deployment. Then every node always gets exactly the same image.
+
+</details>
+
+<details>
+
+<summary>The scanner reports a critical hole in a program inside your image that your app never calls. Can you ignore it?</summary>
+
+It is less urgent, but do not simply ignore it. If there is a repaired version, take it. Better still: take the program out of the image. An intruder could use it, even if your app does not.
+
+</details>
+
+You can look at the other side of this in the [audit lab](/labs/m22-audit/). Next: you check the locks of your cluster.

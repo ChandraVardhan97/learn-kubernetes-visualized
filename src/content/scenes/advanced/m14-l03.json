@@ -1,163 +1,105 @@
 [
   {
-    "title": "A named barrier requires a controller",
+    "id": "m14-l03-finalizer-hold",
+    "title": "A list that has to be empty first",
     "kind": "lifecycle",
-    "description": "After cleanup evidence, the controller removes its own finalizer and deletion can complete.",
-    "assumption": "An external cleanup obligation illustrates the mechanism; the lab ConfigMap deliberately has none.",
+    "description": "See why an object can stay in Terminating.",
+    "assumption": "The controller has to clean up something outside the cluster.",
     "frames": [
       {
-        "title": "Object enters termination",
-        "narration": "The API records deletionTimestamp while preserving an object that still has a finalizer.",
+        "title": "You delete it",
+        "narration": "The API server only writes down the date. The list is not empty, so the object stays.",
         "nodes": [
           {
-            "id": "delete",
-            "label": "Delete request",
+            "id": "u",
+            "label": "You",
             "type": "actor",
-            "detail": "Requests removal",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "active",
+            "detail": "Delete the object"
           },
           {
-            "id": "object",
-            "label": "ConfigMap",
+            "id": "o",
+            "label": "Object",
             "type": "object",
-            "detail": "Finalizer + deletionTimestamp",
-            "x": 290,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "controller",
-            "label": "Cleanup controller",
-            "type": "control",
-            "detail": "Performs cleanup if implemented",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "external",
-            "label": "External resource",
-            "type": "storage",
-            "detail": "Cleanup obligation",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "warning",
+            "detail": "List: read the meter"
           }
         ],
         "edges": [
           {
-            "to": "object",
-            "label": "set termination",
-            "state": "active",
-            "from": "delete"
-          },
-          {
-            "to": "controller",
-            "label": "observe finalizer",
-            "state": "active",
-            "from": "object"
+            "from": "u",
+            "to": "o",
+            "label": "delete",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Controller fulfills obligation",
-        "narration": "The responsible controller cleans its external resource; the finalizer string itself runs no code.",
+        "title": "The controller cleans up",
+        "narration": "It sees the date and removes the disk in the cloud.",
         "nodes": [
           {
-            "id": "delete",
-            "label": "Delete request",
-            "type": "actor",
-            "detail": "Requests removal",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "object",
-            "label": "ConfigMap",
+            "id": "o",
+            "label": "Object",
             "type": "object",
-            "detail": "Finalizer + deletionTimestamp",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
+            "state": "warning",
+            "detail": "List: read the meter"
           },
           {
-            "id": "controller",
-            "label": "Cleanup controller",
+            "id": "c",
+            "label": "Controller",
             "type": "control",
-            "detail": "Performs cleanup if implemented",
-            "x": 545,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "Knows this list entry"
           },
           {
-            "id": "external",
-            "label": "External resource",
+            "id": "x",
+            "label": "Disk in the cloud",
             "type": "storage",
-            "detail": "Cleanup obligation",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Belongs to the object"
           }
         ],
         "edges": [
           {
-            "to": "external",
-            "label": "idempotent cleanup",
-            "state": "active",
-            "from": "controller"
+            "from": "o",
+            "to": "c",
+            "label": "please clean up",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "x",
+            "label": "remove",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Barrier is removed",
-        "narration": "After cleanup evidence, the controller removes its own finalizer and deletion can complete.",
+        "title": "It crosses out its entry",
+        "narration": "Now the list is empty, and the object disappears.",
         "nodes": [
           {
-            "id": "delete",
-            "label": "Delete request",
-            "type": "actor",
-            "detail": "Requests removal",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "object",
-            "label": "ConfigMap",
+            "id": "o",
+            "label": "Object",
             "type": "object",
-            "detail": "Finalizer + deletionTimestamp",
-            "x": 290,
-            "y": 45,
-            "state": "active"
+            "state": "idle",
+            "detail": "List: empty"
           },
           {
-            "id": "controller",
-            "label": "Cleanup controller",
+            "id": "c",
+            "label": "Controller",
             "type": "control",
-            "detail": "Performs cleanup if implemented",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "external",
-            "label": "External resource",
-            "type": "storage",
-            "detail": "Cleanup obligation",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Knows this list entry"
           }
         ],
         "edges": [
           {
-            "to": "object",
-            "label": "remove own key",
-            "state": "active",
-            "from": "controller"
+            "from": "c",
+            "to": "o",
+            "label": "done",
+            "state": "active"
           }
         ]
       }
@@ -165,355 +107,264 @@
     "variants": [
       {
         "id": "failure",
-        "label": "No implementation for the key",
-        "description": "An artificial training finalizer holds the ConfigMap indefinitely.",
+        "label": "Nobody reads the list",
+        "description": "The controller is not running any more.",
         "frames": [
           {
-            "title": "Training key is present",
-            "narration": "The object has labs.kv.example/hold, but no controller implements that key.",
+            "title": "You delete it",
+            "narration": "The object has a date and waits.",
             "nodes": [
               {
-                "id": "delete",
-                "label": "Delete request",
+                "id": "u",
+                "label": "You",
                 "type": "actor",
-                "detail": "Requests removal",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "active",
+                "detail": "Delete the object"
               },
               {
-                "id": "object",
-                "label": "ConfigMap",
+                "id": "o",
+                "label": "Object",
                 "type": "object",
-                "detail": "Finalizer + deletionTimestamp",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
+                "state": "warning",
+                "detail": "List: read the meter"
               },
               {
-                "id": "controller",
-                "label": "Cleanup controller",
+                "id": "c",
+                "label": "Controller",
                 "type": "control",
-                "detail": "No controller implements this key",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "external",
-                "label": "External resource",
-                "type": "storage",
-                "detail": "Cleanup obligation",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "idle",
+                "detail": "Not there"
               }
             ],
             "edges": [
               {
-                "to": "controller",
-                "label": "observe finalizer",
-                "state": "blocked",
-                "from": "object"
-              }
-            ]
-          },
-          {
-            "title": "Delete remains pending",
-            "narration": "deletionTimestamp is present and the object remains retrievable because its finalizer list is nonempty.",
-            "nodes": [
-              {
-                "id": "delete",
-                "label": "Delete request",
-                "type": "actor",
-                "detail": "Requests removal",
-                "x": 35,
-                "y": 45,
+                "from": "u",
+                "to": "o",
+                "label": "delete",
                 "state": "active"
               },
               {
-                "id": "object",
-                "label": "ConfigMap",
-                "type": "object",
-                "detail": "Deletion timestamp set; key remains",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "controller",
-                "label": "Cleanup controller",
-                "type": "control",
-                "detail": "No controller implements this key",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "external",
-                "label": "External resource",
-                "type": "storage",
-                "detail": "Cleanup obligation",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "object",
-                "label": "set termination",
-                "state": "active",
-                "from": "delete"
-              },
-              {
-                "to": "object",
-                "label": "no automatic removal",
-                "state": "blocked",
-                "from": "controller"
+                "from": "o",
+                "to": "c",
+                "label": "nobody hears it",
+                "state": "blocked"
               }
             ]
           },
           {
-            "title": "Inspect before intervening",
-            "narration": "Only the isolated training key is removed manually; real cleanup obligations require investigation.",
+            "title": "Terminating since yesterday",
+            "narration": "Nobody removes the entry, so nothing happens. The disk is still there.",
             "nodes": [
               {
-                "id": "delete",
-                "label": "Delete request",
-                "type": "actor",
-                "detail": "Requests removal",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "object",
-                "label": "ConfigMap",
+                "id": "o",
+                "label": "Object",
                 "type": "object",
-                "detail": "Isolated training key removed manually",
-                "x": 290,
-                "y": 45,
-                "state": "ready"
+                "state": "warning",
+                "detail": "List: read the meter"
               },
               {
-                "id": "controller",
-                "label": "Cleanup controller",
+                "id": "c",
+                "label": "Controller",
                 "type": "control",
-                "detail": "Performs cleanup if implemented",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
+                "state": "failed",
+                "detail": "Not there"
               },
               {
-                "id": "external",
-                "label": "External resource",
+                "id": "x",
+                "label": "Disk in the cloud",
                 "type": "storage",
-                "detail": "Cleanup obligation",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
+                "state": "warning",
+                "detail": "Belongs to the object"
               }
             ],
-            "edges": []
+            "edges": [
+              {
+                "from": "o",
+                "to": "c",
+                "label": "nobody hears it",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "First bring the controller back",
+            "narration": "If you tear up the list by hand, the object goes, but the disk stays and costs money.",
+            "nodes": [
+              {
+                "id": "o",
+                "label": "Object",
+                "type": "object",
+                "state": "ready",
+                "detail": "List: read the meter"
+              },
+              {
+                "id": "c",
+                "label": "Controller",
+                "type": "control",
+                "state": "active",
+                "detail": "Knows this list entry"
+              },
+              {
+                "id": "x",
+                "label": "Disk in the cloud",
+                "type": "storage",
+                "state": "active",
+                "detail": "Belongs to the object"
+              }
+            ],
+            "edges": [
+              {
+                "from": "o",
+                "to": "c",
+                "label": "please clean up",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "x",
+                "label": "remove",
+                "state": "active"
+              }
+            ]
           }
         ]
       }
-    ],
-    "id": "m14-l03-finalizer-hold"
+    ]
   },
   {
-    "title": "Garbage collection follows owner identity",
+    "id": "m14-l03-owner-uid",
+    "title": "Children know their parent by its number",
     "kind": "ownership",
-    "description": "Eligible ReplicaSets and Pods are removed through their owner graph; unrelated objects remain.",
-    "assumption": "The diagram summarizes garbage collection; foreground blocking and cache timing affect the exact removal sequence.",
+    "description": "See how Kubernetes knows who belongs to whom.",
+    "assumption": "One Deployment with one ReplicaSet and one Pod.",
     "frames": [
       {
-        "title": "Record actual owner",
-        "narration": "The ReplicaSet references Deployment UID A; labels do not define this lifecycle edge.",
+        "title": "Each child has a tag",
+        "narration": "On it are the kind, the name and the UID of the parent.",
         "nodes": [
           {
-            "id": "deploy",
-            "label": "Deployment UID A",
+            "id": "d",
+            "label": "Deployment family",
             "type": "object",
-            "detail": "Owner of ReplicaSet",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "ready",
+            "detail": "UID 11"
           },
           {
-            "id": "rs",
+            "id": "r",
             "label": "ReplicaSet",
             "type": "object",
-            "detail": "ownerReference UID A",
-            "x": 290,
-            "y": 45,
-            "state": "active"
+            "state": "active",
+            "detail": "Owner: UID 11"
           },
           {
-            "id": "pod",
+            "id": "p",
             "label": "Pod",
             "type": "pod",
-            "detail": "Owned by ReplicaSet",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "gc",
-            "label": "Garbage collector",
-            "type": "control",
-            "detail": "Traverses owner references",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          },
-          {
-            "id": "replacement",
-            "label": "Deployment UID B",
-            "type": "object",
-            "detail": "Same name, new identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "active",
+            "detail": "Owner: the ReplicaSet"
           }
         ],
         "edges": [
           {
-            "to": "rs",
-            "label": "owns by UID",
-            "state": "active",
-            "from": "deploy"
+            "from": "r",
+            "to": "d",
+            "label": "belongs to",
+            "state": "active"
           },
           {
-            "to": "pod",
-            "label": "owns by UID",
-            "state": "active",
-            "from": "rs"
+            "from": "p",
+            "to": "r",
+            "label": "belongs to",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Choose propagation",
-        "narration": "Deleting UID A initiates background, foreground or orphan behavior according to the selected policy.",
+        "title": "The parent is deleted",
+        "narration": "The garbage collector finds children whose parent is gone.",
         "nodes": [
           {
-            "id": "deploy",
-            "label": "Deployment UID A",
+            "id": "d",
+            "label": "Deployment family",
             "type": "object",
-            "detail": "Owner of ReplicaSet",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
+            "state": "idle",
+            "detail": "UID 11, deleted"
           },
           {
-            "id": "rs",
-            "label": "ReplicaSet",
-            "type": "object",
-            "detail": "ownerReference UID A",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pod",
-            "label": "Pod",
-            "type": "pod",
-            "detail": "Owned by ReplicaSet",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "gc",
+            "id": "g",
             "label": "Garbage collector",
             "type": "control",
-            "detail": "Traverses owner references",
-            "x": 35,
-            "y": 230,
-            "state": "active"
+            "state": "active",
+            "detail": "Clears up"
           },
           {
-            "id": "replacement",
-            "label": "Deployment UID B",
+            "id": "r",
+            "label": "ReplicaSet",
             "type": "object",
-            "detail": "Same name, new identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "warning",
+            "detail": "Owner: UID 11"
+          },
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Owner: the ReplicaSet"
           }
         ],
         "edges": [
           {
-            "to": "rs",
-            "label": "collect eligible dependent",
-            "state": "active",
-            "from": "gc"
+            "from": "g",
+            "to": "r",
+            "label": "the owner is gone",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "r",
+            "label": "",
+            "state": "active"
           }
         ]
       },
       {
-        "title": "Collect dependent chain",
-        "narration": "Eligible ReplicaSets and Pods are removed through their owner graph; unrelated objects remain.",
+        "title": "The children go too",
+        "narration": "First the ReplicaSet, then its Pod.",
         "nodes": [
           {
-            "id": "deploy",
-            "label": "Deployment UID A",
-            "type": "object",
-            "detail": "Owner of ReplicaSet",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "rs",
-            "label": "ReplicaSet",
-            "type": "object",
-            "detail": "ownerReference UID A",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "pod",
-            "label": "Pod",
-            "type": "pod",
-            "detail": "Owned by ReplicaSet",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "gc",
+            "id": "g",
             "label": "Garbage collector",
             "type": "control",
-            "detail": "Traverses owner references",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
+            "state": "ready",
+            "detail": "Clears up"
           },
           {
-            "id": "replacement",
-            "label": "Deployment UID B",
+            "id": "r",
+            "label": "ReplicaSet",
             "type": "object",
-            "detail": "Same name, new identity",
-            "x": 290,
-            "y": 230,
-            "state": "idle"
+            "state": "idle",
+            "detail": "Owner: UID 11"
+          },
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Owner: the ReplicaSet"
           }
         ],
         "edges": [
           {
-            "to": "rs",
-            "label": "collect eligible dependent",
-            "state": "active",
-            "from": "gc"
+            "from": "g",
+            "to": "r",
+            "label": "clear up",
+            "state": "active"
           },
           {
-            "to": "pod",
-            "label": "owns by UID",
-            "state": "active",
-            "from": "rs"
+            "from": "g",
+            "to": "p",
+            "label": "clear up",
+            "state": "active"
           }
         ]
       }
@@ -521,506 +372,375 @@
     "variants": [
       {
         "id": "failure",
-        "label": "Name reuse is not adoption",
-        "description": "A new Deployment with UID B does not become the old dependent owner.",
+        "label": "The same name, another person",
+        "description": "You left the children behind with orphan and created a new Deployment.",
         "frames": [
           {
-            "title": "Owner A is gone",
-            "narration": "The dependent still names owner UID A even after the original name becomes available.",
+            "title": "The children stay",
+            "narration": "With orphan, only the parent goes. The Pod keeps running without an owner.",
             "nodes": [
               {
-                "id": "deploy",
-                "label": "Deployment UID A",
+                "id": "d",
+                "label": "Deployment family",
                 "type": "object",
-                "detail": "Original owner UID A deleted",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
+                "state": "idle",
+                "detail": "UID 11, deleted"
               },
               {
-                "id": "rs",
+                "id": "r",
                 "label": "ReplicaSet",
                 "type": "object",
-                "detail": "Still references UID A",
-                "x": 290,
-                "y": 45,
+                "state": "warning",
+                "detail": "Owner: UID 11"
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Owner: the ReplicaSet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "r",
+                "label": "belongs to",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A new Deployment comes",
+            "narration": "It has the same name but another UID. The name alone does not make it the parent.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Deployment family",
+                "type": "object",
+                "state": "active",
+                "detail": "UID 22, new"
+              },
+              {
+                "id": "r",
+                "label": "ReplicaSet",
+                "type": "object",
+                "state": "warning",
+                "detail": "Owner: UID 11"
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Owner: the ReplicaSet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "r",
+                "label": "not automatically",
+                "state": "blocked"
+              },
+              {
+                "from": "p",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Always look at the UID",
+            "narration": "Names are given out again. A UID never is.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Deployment family",
+                "type": "object",
+                "state": "ready",
+                "detail": "UID 22, new"
+              },
+              {
+                "id": "r",
+                "label": "ReplicaSet",
+                "type": "object",
+                "state": "warning",
+                "detail": "Owner: UID 11"
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Owner: the ReplicaSet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "r",
+                "label": "belongs to",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m14-l03-api-evolution",
+    "title": "Exchange the old banknotes in time",
+    "kind": "flow",
+    "description": "See what to do before an old API version is removed.",
+    "assumption": "Removal takes several releases, and you see a warning before.",
+    "frames": [
+      {
+        "title": "Both are accepted",
+        "narration": "The old version still works, but you see a warning: deprecated.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "Old file in Git",
+            "type": "object",
+            "state": "warning",
+            "detail": "v1beta1"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Speaks v1beta1 and v1"
+          },
+          {
+            "id": "s",
+            "label": "Saved object",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Still fine"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "a",
+            "label": "works, with a warning",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Look into the drawers",
+        "narration": "Search Git, charts and scripts for the old version, and rewrite them.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "File in Git",
+            "type": "object",
+            "state": "active",
+            "detail": "v1"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Speaks v1beta1 and v1"
+          },
+          {
+            "id": "s",
+            "label": "Saved object",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Still fine"
+          }
+        ],
+        "edges": [
+          {
+            "from": "u",
+            "to": "f",
+            "label": "change the first line",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Then upgrade",
+        "narration": "The new cluster speaks only v1, and all your files do too.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "File in Git",
+            "type": "object",
+            "state": "ready",
+            "detail": "v1"
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "ready",
+            "detail": "Speaks only v1"
+          },
+          {
+            "id": "s",
+            "label": "Saved object",
+            "type": "storage",
+            "state": "ready",
+            "detail": "Still fine"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "a",
+            "label": "accepted",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Upgraded too early",
+        "description": "One old file was forgotten.",
+        "frames": [
+          {
+            "title": "The old version is gone",
+            "narration": "After the upgrade, the API server does not know it any more.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "Old file in Git",
+                "type": "object",
+                "state": "warning",
+                "detail": "v1beta1"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "active",
+                "detail": "Speaks only v1"
+              },
+              {
+                "id": "s",
+                "label": "Saved object",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Still fine"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "a",
+                "label": "apply",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The file is refused",
+            "narration": "The message says: no matches for kind. The app still runs, but you cannot change it with this file.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "Old file in Git",
+                "type": "object",
+                "state": "failed",
+                "detail": "v1beta1"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Speaks only v1"
+              },
+              {
+                "id": "s",
+                "label": "Saved object",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Still fine"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "a",
+                "label": "refused",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Your objects are not gone",
+            "narration": "The saved object can be read as v1. Only the file has to be repaired.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "File in Git",
+                "type": "object",
+                "state": "ready",
+                "detail": "v1"
+              },
+              {
+                "id": "a",
+                "label": "API server",
+                "type": "control",
+                "state": "ready",
+                "detail": "Speaks only v1"
+              },
+              {
+                "id": "s",
+                "label": "Saved object",
+                "type": "storage",
+                "state": "ready",
+                "detail": "Still fine"
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "a",
+                "label": "accepted",
                 "state": "active"
               },
               {
-                "id": "pod",
-                "label": "Pod",
-                "type": "pod",
-                "detail": "Owned by ReplicaSet",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
-                "label": "Garbage collector",
-                "type": "control",
-                "detail": "Traverses owner references",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "replacement",
-                "label": "Deployment UID B",
-                "type": "object",
-                "detail": "Replacement has yet to appear",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "rs",
-                "label": "owns by UID",
-                "state": "active",
-                "from": "deploy"
-              }
-            ]
-          },
-          {
-            "title": "Replacement appears",
-            "narration": "A Deployment reuses the name but receives UID B. The reference remains tied to UID A.",
-            "nodes": [
-              {
-                "id": "deploy",
-                "label": "Deployment UID A",
-                "type": "object",
-                "detail": "Original owner UID A deleted",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "rs",
-                "label": "ReplicaSet",
-                "type": "object",
-                "detail": "Still references UID A",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "pod",
-                "label": "Pod",
-                "type": "pod",
-                "detail": "Owned by ReplicaSet",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
-                "label": "Garbage collector",
-                "type": "control",
-                "detail": "Traverses owner references",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "replacement",
-                "label": "Deployment UID B",
-                "type": "object",
-                "detail": "Same name, different UID B",
-                "x": 290,
-                "y": 230,
-                "state": "ready"
-              }
-            ],
-            "edges": [
-              {
-                "to": "rs",
-                "label": "does not match UID A",
-                "state": "blocked",
-                "from": "replacement"
-              }
-            ]
-          },
-          {
-            "title": "No implicit repair",
-            "narration": "Garbage collection and controllers do not treat equal names as equal identities. Investigate intended adoption.",
-            "nodes": [
-              {
-                "id": "deploy",
-                "label": "Deployment UID A",
-                "type": "object",
-                "detail": "Original owner UID A deleted",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "rs",
-                "label": "ReplicaSet",
-                "type": "object",
-                "detail": "Still references UID A",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "pod",
-                "label": "Pod",
-                "type": "pod",
-                "detail": "Owned by ReplicaSet",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "gc",
-                "label": "Garbage collector",
-                "type": "control",
-                "detail": "Traverses owner references",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              },
-              {
-                "id": "replacement",
-                "label": "Deployment UID B",
-                "type": "object",
-                "detail": "Same name, new identity",
-                "x": 290,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "rs",
-                "label": "does not match UID A",
-                "state": "blocked",
-                "from": "replacement"
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
               }
             ]
           }
         ]
       }
-    ],
-    "id": "m14-l03-owner-uid"
-  },
-  {
-    "title": "Migrate consumers before removing an API",
-    "kind": "flow",
-    "description": "Check stored-version migration and release policy before disabling the old representation.",
-    "assumption": "Specific removal releases and CRD conversion mechanics must be checked for the chosen resource and upgrade path.",
-    "frames": [
-      {
-        "title": "Inventory consumers",
-        "narration": "Identify controllers, manifests and webhook rules using the deprecated endpoint before an upgrade.",
-        "nodes": [
-          {
-            "id": "old",
-            "label": "Old API client",
-            "type": "actor",
-            "detail": "Uses deprecated version",
-            "x": 35,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "api",
-            "label": "API server",
-            "type": "control",
-            "detail": "Served representations",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "storage",
-            "label": "Stored objects",
-            "type": "storage",
-            "detail": "Storage representation",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "new",
-            "label": "Updated client",
-            "type": "actor",
-            "detail": "Uses supported version",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          }
-        ],
-        "edges": [
-          {
-            "to": "api",
-            "label": "old request version",
-            "state": "active",
-            "from": "old"
-          }
-        ]
-      },
-      {
-        "title": "Migrate representation",
-        "narration": "Update clients and test conversion while old and new supported versions are still available.",
-        "nodes": [
-          {
-            "id": "old",
-            "label": "Old API client",
-            "type": "actor",
-            "detail": "Uses deprecated version",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "API server",
-            "type": "control",
-            "detail": "Served representations",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "storage",
-            "label": "Stored objects",
-            "type": "storage",
-            "detail": "Storage representation",
-            "x": 545,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "new",
-            "label": "Updated client",
-            "type": "actor",
-            "detail": "Uses supported version",
-            "x": 35,
-            "y": 230,
-            "state": "active"
-          }
-        ],
-        "edges": [
-          {
-            "to": "api",
-            "label": "new request version",
-            "state": "active",
-            "from": "new"
-          },
-          {
-            "to": "storage",
-            "label": "convert and persist",
-            "state": "active",
-            "from": "api"
-          }
-        ]
-      },
-      {
-        "title": "Verify storage and removal path",
-        "narration": "Check stored-version migration and release policy before disabling the old representation.",
-        "nodes": [
-          {
-            "id": "old",
-            "label": "Old API client",
-            "type": "actor",
-            "detail": "Uses deprecated version",
-            "x": 35,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "api",
-            "label": "API server",
-            "type": "control",
-            "detail": "Served representations",
-            "x": 290,
-            "y": 45,
-            "state": "idle"
-          },
-          {
-            "id": "storage",
-            "label": "Stored objects",
-            "type": "storage",
-            "detail": "Storage representation",
-            "x": 545,
-            "y": 45,
-            "state": "active"
-          },
-          {
-            "id": "new",
-            "label": "Updated client",
-            "type": "actor",
-            "detail": "Uses supported version",
-            "x": 35,
-            "y": 230,
-            "state": "idle"
-          }
-        ],
-        "edges": [
-          {
-            "to": "storage",
-            "label": "convert and persist",
-            "state": "active",
-            "from": "api"
-          }
-        ]
-      }
-    ],
-    "variants": [
-      {
-        "id": "failure",
-        "label": "Endpoint removed too early",
-        "description": "Old clients fail even when equivalent objects still exist in storage.",
-        "frames": [
-          {
-            "title": "Server no longer serves old version",
-            "narration": "The upgrade removes the endpoint expected by the old client.",
-            "nodes": [
-              {
-                "id": "old",
-                "label": "Old API client",
-                "type": "actor",
-                "detail": "Uses deprecated version",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "api",
-                "label": "API server",
-                "type": "control",
-                "detail": "Old endpoint removed",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "storage",
-                "label": "Stored objects",
-                "type": "storage",
-                "detail": "Storage representation",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "new",
-                "label": "Updated client",
-                "type": "actor",
-                "detail": "Uses supported version",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "api",
-                "label": "old request version",
-                "state": "blocked",
-                "from": "old"
-              }
-            ]
-          },
-          {
-            "title": "Client request fails",
-            "narration": "An old manifest or controller cannot use its requested representation.",
-            "nodes": [
-              {
-                "id": "old",
-                "label": "Old API client",
-                "type": "actor",
-                "detail": "Uses deprecated version",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "api",
-                "label": "API server",
-                "type": "control",
-                "detail": "Requested version no longer served",
-                "x": 290,
-                "y": 45,
-                "state": "warning"
-              },
-              {
-                "id": "storage",
-                "label": "Stored objects",
-                "type": "storage",
-                "detail": "Storage representation",
-                "x": 545,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "new",
-                "label": "Updated client",
-                "type": "actor",
-                "detail": "Uses supported version",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": [
-              {
-                "to": "api",
-                "label": "old request version",
-                "state": "blocked",
-                "from": "old"
-              }
-            ]
-          },
-          {
-            "title": "Stored object is not a client upgrade",
-            "narration": "Existing persisted state does not rewrite Git manifests or update client libraries.",
-            "nodes": [
-              {
-                "id": "old",
-                "label": "Old API client",
-                "type": "actor",
-                "detail": "Uses deprecated version",
-                "x": 35,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "api",
-                "label": "API server",
-                "type": "control",
-                "detail": "Served representations",
-                "x": 290,
-                "y": 45,
-                "state": "idle"
-              },
-              {
-                "id": "storage",
-                "label": "Stored objects",
-                "type": "storage",
-                "detail": "Stored data remains available",
-                "x": 545,
-                "y": 45,
-                "state": "ready"
-              },
-              {
-                "id": "new",
-                "label": "Updated client",
-                "type": "actor",
-                "detail": "Uses supported version",
-                "x": 35,
-                "y": 230,
-                "state": "idle"
-              }
-            ],
-            "edges": []
-          }
-        ]
-      }
-    ],
-    "id": "m14-l03-api-evolution"
+    ]
   }
 ]
