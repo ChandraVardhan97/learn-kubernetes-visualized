@@ -82,7 +82,7 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | m19 | Declarative drift replay and Argo CD compatibility research | Replay is not a running GitOps controller |
 | m20 | Three complete cumulative procedures | File backup is not database backup |
 
-## Four optional practice challenges
+## Six optional practice challenges
 
 | ID | Task | Verification |
 | --- | --- | --- |
@@ -90,6 +90,8 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | p02 | Tolerate a teaching taint | The Pod lands on the designated worker, then cleanup restores its metadata. |
 | p03 | Recover an unbound claim with the correct class | The replacement claim binds and the mounted marker is readable. |
 | p04 | Grant one cross-namespace read | The named ConfigMap is accessible while other reads and writes remain denied. |
+| p05 | Repair an app that crashes | Every new Pod starts and stays ready. |
+| p06 | Move an app from Ingress to Gateway API | The Gateway answers the same requests, and the Ingress is gone. |
 
 ## Three cumulative capstones
 
