@@ -26,13 +26,13 @@ function CopyEventLink({ href, disabled }: { href: string; disabled: boolean }) 
 
   return (
     <div className="trace-share">
-      <button type="button" onClick={copyEventLink} disabled={disabled}>Copy event link</button>
+      <button type="button" onClick={copyEventLink} disabled={disabled}>Copy link to this step</button>
       <span className="trace-copy-status" role="status">
-        {feedback && (feedback.manualUrl ? 'Select and copy the URL.' : 'Link copied')}
+        {feedback && (feedback.manualUrl ? 'Select the address and copy it.' : 'Link copied')}
       </span>
       {feedback?.manualUrl && (
         <input
-          aria-label="Event link URL"
+          aria-label="Link to this step"
           value={feedback.manualUrl}
           readOnly
           onFocus={event => event.currentTarget.select()}
@@ -116,7 +116,7 @@ export default function TraceExplorer({ sceneId, trace }: { sceneId: string; tra
   const duration = trace.events.length * eventLength;
   const playback: Playback = {
     duration,
-    actions: [{ label: 'Play trace', until: duration }],
+    actions: [{ label: 'Play', until: duration }],
     moments: trace.events.map((event, index) => ({ at: index * eventLength, title: event.title, detail: event.detail })),
     model: trace.model,
   };
@@ -163,18 +163,18 @@ export default function TraceExplorer({ sceneId, trace }: { sceneId: string; tra
             return (
               <>
                 <div className="trace-toolbar">
-                  <div className="trace-views" role="group" aria-label="Trace view">
+                  <div className="trace-views" role="group" aria-label="View">
                     <button type="button" aria-pressed={view === 'diagram'} onClick={() => setView('diagram')} disabled={!hydrated}>Diagram</button>
-                    <button type="button" aria-pressed={view === 'sequence'} onClick={() => setView('sequence')} disabled={!hydrated}>Sequence</button>
+                    <button type="button" aria-pressed={view === 'sequence'} onClick={() => setView('sequence')} disabled={!hydrated}>List</button>
                   </div>
-                  <div className="trace-paging" role="group" aria-label="Event navigation">
-                    <button type="button" disabled={!hydrated || index === 0} onClick={() => choose(index - 1, seek)} aria-label="Previous event">←</button>
+                  <div className="trace-paging" role="group" aria-label="Steps">
+                    <button type="button" disabled={!hydrated || index === 0} onClick={() => choose(index - 1, seek)} aria-label="Previous step">←</button>
                     <span>Step {index + 1} of {trace.events.length}</span>
-                    <button type="button" disabled={!hydrated || index === trace.events.length - 1} onClick={() => choose(index + 1, seek)} aria-label="Next event">→</button>
+                    <button type="button" disabled={!hydrated || index === trace.events.length - 1} onClick={() => choose(index + 1, seek)} aria-label="Next step">→</button>
                   </div>
                 </div>
                 {view === 'diagram' ? <TraceDiagram trace={trace} event={event} progress={progress} /> : (
-                  <ol className="trace-sequence" aria-label="Events in order">
+                  <ol className="trace-sequence" aria-label="All steps in order">
                     {trace.events.map((item, position) => (
                       <li key={item.id}>
                         <a href={eventLink(sceneId, item.id)} aria-current={position === index ? 'step' : undefined} onClick={click => follow(click, position, seek)}>
@@ -185,7 +185,7 @@ export default function TraceExplorer({ sceneId, trace }: { sceneId: string; tra
                     ))}
                   </ol>
                 )}
-                <section className="trace-evidence" aria-label="Event evidence">
+                <section className="trace-evidence" aria-label="This step">
                   <div className="trace-evidence-heading">
                     <h4>{event.title}</h4>
                     <CopyEventLink href={eventLink(sceneId, event.id)} disabled={!hydrated} />
@@ -205,7 +205,7 @@ export default function TraceExplorer({ sceneId, trace }: { sceneId: string; tra
         </Demonstration>
         <div className="trace-lab">
           <strong>{trace.lab.question}</strong>
-          <details><summary>Reveal prediction answer</summary><p>{trace.lab.answer}</p></details>
+          <details><summary>Show the answer</summary><p>{trace.lab.answer}</p></details>
           <p>{trace.lab.check}</p>
           <a href={trace.lab.href}>{trace.lab.label} <span aria-hidden="true">→</span></a>
         </div>

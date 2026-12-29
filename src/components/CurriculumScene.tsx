@@ -84,7 +84,7 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
           <section className="pilot-scene lesson-visual-case" aria-labelledby={scene.id + '-case-title'}>
             <div className="lesson-case-header">
               <h4 id={scene.id + '-case-title'} tabIndex={-1} ref={caseHeading}>
-                {variant?.label ?? 'Saved sequence'}
+                {variant?.label ?? 'One step of this drawing'}
               </h4>
               <a href={caseLink(scene.id, 'default')} onClick={selectCase}>Back to the main visual</a>
             </div>
@@ -109,13 +109,13 @@ export default function CurriculumScene({ scene, story, experiment, eventTrace }
           {experiment && <MechanismExperiment kind={experiment} />}
           {codeFrames.length > 0 && (
             <details>
-              <summary>Inspect YAML or commands</summary>
+              <summary>See the YAML and commands</summary>
               {codeFrames.map(frame => <div key={frame.title}><p>{frame.title}</p><CodeBlock code={frame.code} /></div>)}
             </details>
           )}
           {otherVariants.length > 0 && (
             <details>
-              <summary>Explore another case</summary>
+              <summary>See another case</summary>
               <ul>
                 {otherVariants.map(entry => (
                   <li key={entry.id}>

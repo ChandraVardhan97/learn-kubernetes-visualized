@@ -60,7 +60,7 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
   const href=await link.getAttribute('href');expect(href).toBeTruthy();
   await page.goto(href!);
   const scene=page.locator('.scene').first();await scene.scrollIntoViewIfNeeded();
-  await scene.getByText('Explore another case',{exact:true}).click();
+  await scene.getByText('See another case',{exact:true}).click();
   const caseLink=scene.locator('.lesson-visual-extras a').first();
   const caseLabel=await caseLink.innerText();
   await caseLink.click();
@@ -79,14 +79,14 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
  await page.goto('/learn/intermediate/m07-l01/');
  const experiment=page.locator('.mechanism-experiment');
  await experiment.locator('summary').click();
- await experiment.getByRole('checkbox',{name:'Require a GPU-labelled node'}).check();
+ await experiment.getByRole('checkbox',{name:'It must run on a node with the GPU label'}).check();
  const manifest=parse(await experiment.locator('pre code').innerText());
  expect(manifest.spec.nodeSelector.accelerator).toBe('gpu');
  expect(manifest.spec.containers[0].resources.requests.cpu).toBe('1');
- await expect(experiment.locator('.scene-narration')).toContainText('Bind to worker-b');
+ await expect(experiment.locator('.scene-narration')).toContainText('The Pod goes to worker-b');
  await experiment.getByRole('slider',{name:'CPU request',exact:true}).fill('2');
  expect(parse(await experiment.locator('pre code').innerText()).spec.containers[0].resources.requests.cpu).toBe('2');
- await expect(experiment.locator('.scene-narration')).toContainText('Keep the Pod Pending');
+ await expect(experiment.locator('.scene-narration')).toContainText('The Pod stays Pending');
  await page.goto('/curriculum/');
  await expect(page.locator('.progress-panel')).toContainText('3 of 90 lessons');
  await expect(page.locator('.bookmark-list li')).toHaveCount(3);
