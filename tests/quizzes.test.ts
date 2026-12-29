@@ -8,7 +8,7 @@ const day = 86_400_000;
 describe('quizzes', () => {
   it('has three questions for every lesson, each with three different answers', () => {
     const lessons = modules.flatMap(module => module.lessons.map((_, index) => `${module.id}-l0${index + 1}`));
-    expect(Object.keys(quizzes).sort()).toEqual(lessons);
+    expect(Object.keys(quizzes).sort()).toEqual(lessons.sort());
     for (const [lesson, questions] of Object.entries(quizzes)) {
       expect(questions, lesson).toHaveLength(3);
       for (const { ask, right, wrong } of questions) expect(new Set([right, ...wrong].map(choice => choice.text)).size, ask).toBe(3);

@@ -1,0 +1,177 @@
+---
+{
+  "lessonId": "m23-l01",
+  "title": "Why Kubernetes exists",
+  "description": "Before any commands, see the everyday problem Kubernetes solves, and meet the restaurant that explains it through the whole course.",
+  "level": "foundations",
+  "module": "m23",
+  "order": 1,
+  "minutes": 10,
+  "prerequisites": [],
+  "objectives": [
+    "Describe four things that go wrong when an app lives on one machine.",
+    "Explain how a physical server, a virtual machine and a container differ.",
+    "Say what Kubernetes does for you, what it does not do, and when you do not need it."
+  ],
+  "concepts": [
+    {
+      "id": "m23-l01-orchestration",
+      "title": "Container orchestration",
+      "scene": "m23-l01-problem"
+    },
+    {
+      "id": "m23-l01-vm-container",
+      "title": "Virtual machines and containers",
+      "scene": "m23-l01-eras"
+    }
+  ],
+  "sources": [
+    {
+      "title": "What is Kubernetes?",
+      "url": "https://kubernetes.io/docs/concepts/overview/"
+    },
+    {
+      "title": "CNCF: Kubernetes project",
+      "url": "https://www.cncf.io/projects/kubernetes/"
+    }
+  ],
+  "lab": "m23",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## A restaurant that got popular
+
+Maya opens a small restaurant called the Mango Tree. It has one kitchen and one cook. Orders come in, food goes out, and everybody is happy.
+
+Then a food blogger writes about it, and four things happen in the same week:
+
+- The cook falls ill, and the restaurant has to close.
+- On Friday night there are more orders than one cook can handle.
+- Maya wants a new menu, but changing it means closing for a day.
+- A pipe bursts, and the only kitchen is under water.
+
+Now swap a few words. The kitchen is a computer. The cook is your app. The orders are requests from people using it. An app on one computer has exactly the same four problems: the app can crash, too many people can use it at once, updating it means switching it off, and the computer itself can die.
+
+Maya solves this by opening more kitchens and hiring a manager who keeps everything running. **Kubernetes is that manager for software.** You tell it what you want running, and it looks after a group of computers to keep it that way.
+
+<Scene id="m23-l01-problem" />
+
+## Three ways to run an app on a computer
+
+To see why Kubernetes looks the way it does, it helps to know how people ran apps before it.
+
+**One app on one physical server.** This is the oldest way. It is simple, but most of the machine sits idle most of the day, and you paid for all of it.
+
+**Virtual machines.** A virtual machine, or VM, is a complete pretend computer. One real server can host several of them. Each VM has its own operating system, so the apps are well separated. The price is size: every VM carries a whole operating system, takes up gigabytes, and needs a while to start.
+
+**Containers.** A container packs only the app and the files it needs. All containers on a machine share the operating system core that is already there. They are small, start in about a second, and a single machine can run dozens of them.
+
+<RealLife title="houses, flats and shared plumbing">
+
+A physical server with one app is a person living alone in a big house. A virtual machine is a full house of its own, squeezed onto a shared plot, with its own water, heating and electricity. A container is a flat in an apartment building. You have your own front door and your own furniture, but the plumbing in the walls is shared with everyone.
+
+That sharing makes flats cheaper and quicker to build. It also means the walls are thinner. We come back to that when we talk about security.
+
+</RealLife>
+
+<Scene id="m23-l01-eras" />
+
+Containers made it easy to run one app on one machine. Soon companies had hundreds of containers on dozens of machines, and a new question: who keeps track of all this? Starting, stopping and moving containers across many machines is called **container orchestration**. Kubernetes is the tool most people use for it.
+
+## What Kubernetes does for you
+
+Here is the same week at the Mango Tree, now with a good manager.
+
+| What goes wrong | What the manager does | What Kubernetes does |
+| --- | --- | --- |
+| A cook falls ill | Calls in a replacement | Starts a new copy when one crashes |
+| Friday night rush | Calls in extra cooks | Runs more copies when you ask, or by itself if you set that up |
+| New menu | Trains one cook at a time, so the kitchen never closes | Replaces copies one by one |
+| A kitchen floods | Moves the cooks to another kitchen | Starts the lost copies on a healthy machine |
+
+The most important idea is how you talk to this manager. You do not say "start a cook, now start another one". You say **"I want three cooks on duty"** and walk away. The manager counts, notices when the number is wrong, and fixes it, at three in the afternoon or three in the morning.
+
+In Kubernetes, that wish is a short text file. You do not need to understand every line yet. Look for the wish:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3 # "I want three copies."
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.28.0-alpine # "Of this app."
+```
+
+You will send a wish like this to a real cluster two lessons from now.
+
+## The words you will meet first
+
+The Mango Tree appears throughout this course. Here is the cast. There is no need to learn the list, because each one gets its own lesson.
+
+| In Kubernetes | At the restaurant |
+| --- | --- |
+| **Cluster**: a group of computers managed together | The whole restaurant business |
+| **Node**: one computer in the cluster | One kitchen |
+| **Container**: a running app with its files | A cook with their own tools and ingredients |
+| **Pod**: the wrapper Kubernetes puts around containers | The workstation where the cook stands |
+| **Control plane**: the parts that make decisions | The management office |
+
+<RealLife title="where the picture stops">
+
+No comparison is perfect. Real cooks remember yesterday and care about where they stand. Pods do not. A Pod is thrown away and replaced without a second thought, and the new one starts with a clean workstation. If you ever feel the picture and the facts disagree, trust the facts. The course will point out the places where that happens.
+
+</RealLife>
+
+## Where Kubernetes came from
+
+Google had been running its own services in containers for years, with an internal system called Borg. In 2014 it published Kubernetes as open source, built on that experience. In 2015 the project moved to a neutral home, the **Cloud Native Computing Foundation** (CNCF), so no single company owns it. Today it runs in every large cloud, in company data centers, and on laptops like yours.
+
+The name is Greek for the person who steers a ship. You will often see it written as **K8s**, because there are eight letters between the K and the s.
+
+## What Kubernetes does not do
+
+People are often disappointed because they expect more than it promises. Kubernetes does not write or build your app. It does not fix bugs in it: if your app crashes at every start, Kubernetes will patiently restart it forever. It does not come with a database, and it does not collect your logs in one searchable place. You add those things yourself.
+
+You may not need it at all. A blog or one small website runs perfectly well on a single server or a simple hosting service. Kubernetes starts to pay off when you have several apps, need them to stay up, and update them often. A restaurant with one table does not need a manager.
+
+<KeyPoints>
+
+- An app on one computer has four problems: it can crash, get too busy, need an update, or lose its computer.
+- A container shares the operating system core of its machine. A virtual machine brings its own.
+- Kubernetes manages containers across many machines. This job is called orchestration.
+- You describe what you want, and Kubernetes keeps working to make it true.
+
+</KeyPoints>
+
+<ExamTip for="KCNA">
+
+Expect questions on why containers are lighter than virtual machines (they share the kernel, the core of the operating system), and on what "orchestration" covers: starting, scaling, healing and updating containers. Remember that Kubernetes is hosted by the CNCF and does not build your code.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>Your app has a bug and crashes ten seconds after every start. You move it to Kubernetes. What changes?</summary>
+
+Kubernetes notices each crash and starts the app again, so it may work for ten seconds at a time. The bug is still there. Kubernetes helps with crashes that a fresh start cures, such as a rare memory problem. It cannot repair the app itself.
+
+</details>
+
+Next, you learn the small amount of Linux and YAML that the rest of the course uses. If you prefer to touch something first, the [first lab](/labs/m23/) puts a real app on a practice cluster on your own computer.

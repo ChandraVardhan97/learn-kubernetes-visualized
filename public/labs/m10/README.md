@@ -78,7 +78,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

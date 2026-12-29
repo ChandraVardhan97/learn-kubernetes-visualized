@@ -2,16 +2,18 @@
 {
   "lessonId": "m01-l01",
   "title": "Containers are processes",
-  "description": "Start a container, find its process, and see how Linux gives it a separate view and a resource budget.",
+  "description": "A container is not a tiny computer. It is an ordinary program with blinkers on and a spending limit.",
   "level": "foundations",
   "module": "m01",
   "order": 1,
-  "minutes": 14,
-  "prerequisites": [],
+  "minutes": 11,
+  "prerequisites": [
+    "m23-l03"
+  ],
   "objectives": [
-    "Explain what runs when a container starts.",
-    "Identify what namespaces hide and what control groups measure or limit.",
-    "Predict which files survive a stop, a restart, and a removal."
+    "Explain what really happens when a container starts and stops.",
+    "Tell apart the two tricks behind containers: what a program can see, and how much it can use.",
+    "Predict which files survive a stop, a restart and a removal."
   ],
   "concepts": [
     {
@@ -45,58 +47,129 @@
     }
   ],
   "lab": "m01",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-process-with-boundaries" aria-hidden="true" />What a container runs
+## <span id="mental-model-a-process-with-boundaries" aria-hidden="true" />What is actually inside a container?
 
-Start with something familiar: a command such as `sleep 300` runs for five minutes and then exits. A container runs a program too. When Docker starts the example below, the program it launches is a shell. The shell prints a message, starts `sleep`, and eventually exits. The container's running state follows the lifetime of its main process.
+People talk about containers as if they were little computers in a box. That picture causes most of the confusion later. So let us open the box and look.
 
-A **container** is a way to run one or more processes with an isolated view of parts of the system and a configured share of resources. On Linux, those processes use a Linux kernel shared with other processes on the same host. On Docker Desktop for Mac or Windows, Linux containers run inside a Linux environment, so the shared kernel in this explanation is the Linux kernel there.
+There is no computer inside. There is only a program. When you start a container, Linux starts an ordinary process, like the `sleep` from the last lesson. It then does two extra things to that process:
 
-A **Linux namespace** gives a process its own view of a system resource. For example, a PID namespace controls which processes show up in `ps`, and a network namespace gives the processes a view of network interfaces and ports. Two containers using separate network namespaces can both listen on port 80. Their listeners belong to different views of the network. This is the reason to ask *which process can see this port?* before changing a port number.
+1. It limits what the process can **see**.
+2. It limits how much the process can **use**.
+
+That is the whole trick. When the main process ends, the container has stopped, because there was never anything else in it.
+
+<RealLife title="a cook in a private booth">
+
+Imagine one huge kitchen with many cooks. Maya puts walls around each cook. From inside a booth, a cook sees only their own stove, shelf and door number, and believes they are alone. Those walls are what Linux calls **namespaces**.
+
+Each booth also has a meter for gas and electricity with a maximum. That meter is a **control group**, or **cgroup**.
+
+All the booths still stand in the same building and share its pipes. In the same way, all containers on a machine share one **kernel**, the core of the operating system that talks to the hardware. A virtual machine would bring its own building.
+
+</RealLife>
+
+## Walls: what the process can see
+
+A **Linux namespace** gives a process its own private view of one thing. There are several kinds, and each hides something different:
+
+| Namespace | What the process sees |
+| --- | --- |
+| PID | Only its own processes |
+| Network | Its own network address and its own set of ports |
+| Mount | Its own files and folders |
+| UTS | Its own computer name |
+
+This is why two containers can both use port 80 on one machine. They are not fighting over the same port. Each has its own port 80 behind its own wall, just as two flats can both have a "kitchen".
+
+(Kubernetes has something called a namespace too. It is a completely different thing, a folder for organizing objects. The shared name is bad luck.)
 
 <Scene id="m01-l01-isolation" />
 
-## <span id="walkthrough-visibility-and-consumption-are-different" aria-hidden="true" />What the container can see and use
+## <span id="walkthrough-visibility-and-consumption-are-different" aria-hidden="true" />The meter: how much the process can use
 
-A **control group**, or cgroup, groups processes so the kernel can track and limit resources they use. In this example, `--memory 64m` sets a memory limit and `--cpus 0.5` gives the container up to about half a CPU of execution time under the runtime's quota. The scheduler may run that work on different cores. Use `ps` to see the process view and `docker stats` to read current usage. One observation answers *what is visible?* The other answers *what is being consumed?*
+Walls do not stop a cook from burning all the gas. A process that only sees itself can still eat all the memory of the machine and make every other app slow. The **control group** prevents that. It counts what a group of processes uses, and it can set a maximum.
+
+The two kinds of maximum behave very differently, and this matters for the rest of your Kubernetes life:
+
+- **Too much CPU:** the process is slowed down. It waits its turn and carries on.
+- **Too much memory:** the process can be killed. Memory that is in use cannot be "slowed down".
+
+<Scene id="m01-l01-resource-boundary" />
+
+## Try it
+
+This needs only Docker. The first command starts a container that prints its own process number and then waits. It has half a CPU and 64 MB of memory to spend.
 
 ```bash
-# The foreground executable is a shell running a finite command.
 docker run --name process-demo --memory 64m --cpus 0.5 \
-  alpine:3.20 sh -c 'echo "container PID: $$"; sleep 300'
-# In another terminal, inspect that process from inside its boundary.
-docker exec process-demo ps
-# Resource reporting comes from runtime/host accounting.
-docker stats --no-stream process-demo
-# Stop the demo and remove its container metadata and writable layer.
+  alpine:3.20 sh -c 'echo "I am process number $$"; sleep 300'
+```
+
+It says **1**. Inside its walls, this process believes it is the very first process on the computer. Leave it running and open a second terminal:
+
+```bash
+docker exec process-demo ps         # the view from inside: only a few processes
+docker stats --no-stream process-demo   # the meter: memory used out of 64 MB
+```
+
+`docker exec` starts one more process behind the same walls. It is like stepping into the booth and looking around. Now stop it and clean up:
+
+```bash
 docker stop process-demo
 docker rm process-demo
 ```
 
-The first command stays in the foreground because it starts the container without `-d`. Leave it running while you use a second terminal for `docker exec` and `docker stats`. The printed PID comes from inside the container. The same process can have a different PID in the host's view. When `sleep` finishes or you stop the container, the main process exits and Docker reports the container as stopped.
+## <span id="practice-reason-about-the-writable-layer" aria-hidden="true" />What happens to its files?
 
-<Scene id="m01-l01-resource-boundary" />
+A container starts with a set of files from its **image**. You can picture the image as a printed recipe card. Nobody can change what is printed, but each container gets a sheet of clear plastic on top to scribble on. That sheet is the **writable layer**.
 
-## <span id="practice-reason-about-the-writable-layer" aria-hidden="true" />Try writing a file inside the container
+| You do this | The scribbles |
+| --- | --- |
+| Stop the container and start it again | Still there |
+| Remove the container | Gone |
+| Start a new container from the same image | Fresh, empty sheet |
 
-An **image** supplies the starting files. Docker adds a writable layer to each container. If a process writes `/tmp/report.txt` there, stopping and starting that same container normally keeps the file. Removing the container deletes that writable layer. A new container made from the same image starts with a fresh layer. To keep a file beyond removal, put it on storage with its own lifetime, such as a named Docker volume.
+So never keep anything important only inside a container. Data that must last needs its own storage, and there is a whole part of the course about that.
 
-## <span id="pitfalls" aria-hidden="true" />What survives when the container is removed
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
 
-When a container stops immediately, first check what its main command did. A program that prints a report and exits with code 0 may have finished exactly as intended. A service is different because people expect it to stay available for new requests. For that case, inspect the exit code and logs. The [module lab](/labs/m01/) lets you compare a short-lived Docker process with a web server running in a Kubernetes Pod.
+**"My container stops immediately, it must be broken."** Look at what its program does. If it prints a line and finishes, the container is done, and exit code 0 says so. A web server keeps running because it never finishes.
+
+**"It is in a container, so it is safe."** The walls are good, but they share a building. A program that breaks the shared kernel, or that you gave extra powers, can get out. Containers are one layer of safety, never the only one.
+
+**"I will just log in and fix it."** Any change you make by hand sits on the plastic sheet and disappears with the container. Fix the image or the settings instead.
+
+<KeyPoints>
+
+- A container is a normal Linux process with limits on what it sees and what it uses.
+- Namespaces are the walls. Control groups are the meter.
+- Containers on one machine share its kernel. Virtual machines do not.
+- The container lives exactly as long as its main process.
+- Removing a container throws away the files it wrote inside itself.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKS">
+
+KCNA likes the pair "namespaces isolate, cgroups limit". CKS builds on the shared kernel: it is the reason sandboxed containers such as gVisor and Kata exist, which put an extra barrier between a container and the host.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Both containers use port 80. What decides whether they can run at the same time?</summary>
+<summary>Two containers both listen on port 80 on the same machine. Why is there no conflict, and when would there be one?</summary>
 
-With separate network namespaces, each can bind port 80 inside its own network. If you also publish both on the same host IP, port, and protocol, the second publication conflicts on the host. The port number is meaningful only within its network boundary.
+Each container has its own network namespace, so each has its own port 80. The conflict appears when you publish both to the same port of the machine itself. The machine has only one port 8080, just as a building has only one main entrance with that number.
 
 </details>
+
+The [Containers lab](/labs/m01/) lets you compare a container started by Docker with one started by Kubernetes. Next, we look at where a container's files come from.

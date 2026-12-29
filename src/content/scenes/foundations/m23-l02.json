@@ -1,0 +1,529 @@
+[
+  {
+    "id": "m23-l02-process",
+    "title": "A program starts, works and leaves",
+    "kind": "lifecycle",
+    "description": "Follow one process from start to exit code.",
+    "assumption": "An ordinary Linux process is shown. Processes started by other processes are left out.",
+    "frames": [
+      {
+        "title": "The recipe is on the shelf",
+        "narration": "A program is a file on the disk. It does nothing until somebody starts it.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Program file",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Linux",
+            "type": "control",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Somebody cooks it",
+        "narration": "Linux starts the program and gives the process a number, the PID. It also hands over the notes for the start, the environment variables.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Program file",
+            "type": "storage",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Linux",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Process 4711",
+            "type": "pod",
+            "state": "ready",
+            "detail": "GREETING=hello"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "r",
+            "label": "starts",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "It leaves a number behind",
+        "narration": "The process ends with exit code 0. That means everything went well. Any other number means trouble.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Process 4711",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Has ended"
+          },
+          {
+            "id": "c",
+            "label": "Exit code 0",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Whoever started it",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "c",
+            "label": "leaves",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "k",
+            "label": "is read by",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When it does not want to stop",
+        "description": "A process is asked to leave. If it does not listen, it is forced.",
+        "frames": [
+          {
+            "title": "First comes a polite request",
+            "narration": "SIGTERM means \"please finish and leave\". The process can use the time to save its work.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Linux",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Process 4711",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "r",
+                "label": "SIGTERM",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It ignores the request",
+            "narration": "Some programs never react to SIGTERM. The clock is running.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Process 4711",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Still working"
+              },
+              {
+                "id": "t",
+                "label": "Time to leave",
+                "type": "object",
+                "state": "warning",
+                "detail": "Almost over"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Then the lights go off",
+            "narration": "SIGKILL ends the process at once. It cannot save anything. The exit code is 137, which stands for 128 plus signal number 9.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Linux",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Process 4711",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Ended by force"
+              },
+              {
+                "id": "c",
+                "label": "Exit code 137",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "r",
+                "label": "SIGKILL",
+                "state": "active"
+              },
+              {
+                "from": "r",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m23-l02-yaml",
+    "title": "Three shapes, one form",
+    "kind": "flow",
+    "description": "Read a small YAML file the way Kubernetes reads it.",
+    "assumption": "A menu is used here. A Kubernetes file is built in the same way.",
+    "frames": [
+      {
+        "title": "A label with a value",
+        "narration": "name: Mango Tree is one box on the form. The label comes first, then a colon and a space, then the value.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "The form",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "name",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "v",
+            "label": "Mango Tree",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A group",
+        "narration": "street and number are moved to the right, so they belong to address.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "The form",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "address",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "street: Market Road",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "u",
+            "label": "number: 5",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "s",
+            "label": "belongs to",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "u",
+            "label": "belongs to",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A list",
+        "narration": "Every dash starts a new item. This menu has two items, and each one is a small group.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "menu",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i1",
+            "label": "First dash",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i2",
+            "label": "Second dash",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Mango curry, 9",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Lentil soup, 6",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "i1",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "i2",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "i1",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "i2",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When a line slips to the left",
+        "description": "Two missing spaces change what a line belongs to.",
+        "frames": [
+          {
+            "title": "number belongs to address",
+            "narration": "With two spaces in front, number: 5 is the number of the house.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "address",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "street: Market Road",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "u",
+                "label": "number: 5",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "u",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Now it belongs to nobody",
+            "narration": "Without the spaces, number is a box of its own. The file can still be read, but it says something else.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "The form",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "address",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "street: Market Road",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "u",
+                "label": "number: 5",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "u",
+                "label": "wrong place",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Move it back",
+            "narration": "When Kubernetes says \"unknown field\", check the spaces first.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "address",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "street: Market Road",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "u",
+                "label": "number: 5",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "u",
+                "label": "two spaces",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

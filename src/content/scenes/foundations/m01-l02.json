@@ -1,14 +1,14 @@
 [
   {
     "id": "m01-l02-image-layers",
-    "title": "Image identity and writable changes",
+    "title": "What is inside the box, and what is added on top",
     "kind": "storage",
-    "description": "Separate image layers, a tag reference, and a container writable layer.",
-    "assumption": "A single-platform image is shown; registries can instead return a multi-platform index.",
+    "description": "See which parts of an image never change, and where a running container writes its own files.",
+    "assumption": "One image for one type of computer is shown. A real registry can hold versions for several types under one name.",
     "frames": [
       {
-        "title": "Publish layered content",
-        "narration": "The image manifest describes immutable layer content and configuration. A repository tag points to a manifest identity.",
+        "title": "The box is packed in layers",
+        "narration": "An image is a stack of read-only layers plus a list of what is inside. A tag, such as 1.27.5, is a label stuck on that list.",
         "nodes": [
           {
             "id": "tag",
@@ -19,7 +19,7 @@
           },
           {
             "id": "manifest",
-            "label": "Manifest digest",
+            "label": "List with a fingerprint",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -35,21 +35,21 @@
         "edges": [
           {
             "to": "manifest",
-            "label": "resolves to",
+            "label": "points to",
             "state": "active",
             "from": "tag"
           },
           {
             "to": "layers",
-            "label": "references hashes",
+            "label": "names the layers",
             "state": "active",
             "from": "manifest"
           }
         ]
       },
       {
-        "title": "Create a container",
-        "narration": "The runtime assembles the image filesystem and adds a writable layer for this container instance.",
+        "title": "Each container gets a blank sheet on top",
+        "narration": "When a container starts, it gets its own thin layer for writing. The image below does not change, so many containers can share it.",
         "nodes": [
           {
             "id": "layers",
@@ -60,14 +60,14 @@
           },
           {
             "id": "write",
-            "label": "Container writable layer",
+            "label": "Layer for writing",
             "type": "storage",
             "state": "active",
             "detail": ""
           },
           {
             "id": "process",
-            "label": "Web executable",
+            "label": "Web server",
             "type": "actor",
             "state": "active",
             "detail": ""
@@ -82,15 +82,15 @@
           },
           {
             "to": "write",
-            "label": "runtime writes",
+            "label": "writes here",
             "state": "active",
             "from": "process"
           }
         ]
       },
       {
-        "title": "Move a tag, preserve identity",
-        "narration": "A tag may point somewhere new. A recorded digest still identifies the original content; the existing process does not silently switch.",
+        "title": "Labels can move, fingerprints cannot",
+        "narration": "Somebody can move a tag to a new image. The digest is a fingerprint of the exact content, so it always means the same image. A running container does not change when a tag moves.",
         "nodes": [
           {
             "id": "tag",
@@ -124,13 +124,13 @@
         "edges": [
           {
             "to": "new",
-            "label": "new resolution",
+            "label": "new meaning",
             "state": "active",
             "from": "tag"
           },
           {
             "to": "process",
-            "label": "original content",
+            "label": "same content",
             "state": "active",
             "from": "old"
           }
@@ -140,12 +140,12 @@
     "variants": [
       {
         "id": "m01-l02-image-layers-failure",
-        "label": "Failure: runtime writes are mistaken for image changes",
-        "description": "Failure: runtime writes are mistaken for image changes",
+        "label": "When you save files in the wrong place",
+        "description": "A file written inside a container is gone after the container is replaced.",
         "frames": [
           {
-            "title": "Write application state",
-            "narration": "The process writes a file into its container filesystem, above the immutable image layers.",
+            "title": "The app saves a file",
+            "narration": "It lands on the blank sheet that belongs to this one container. It does not go into the image.",
             "nodes": [
               {
                 "id": "process",
@@ -156,7 +156,7 @@
               },
               {
                 "id": "write",
-                "label": "Writable state file",
+                "label": "File on the writing layer",
                 "type": "storage",
                 "state": "active",
                 "detail": ""
@@ -179,8 +179,8 @@
             ]
           },
           {
-            "title": "Replace the container",
-            "narration": "A replacement starts from the same image but receives a fresh writable layer. The old runtime file is absent.",
+            "title": "The container is replaced",
+            "narration": "The new container starts from the same image and gets a new blank sheet. The file is not there.",
             "nodes": [
               {
                 "id": "old",
@@ -207,15 +207,15 @@
             "edges": [
               {
                 "to": "new",
-                "label": "fresh starting state",
+                "label": "empty again",
                 "state": "active",
                 "from": "layers"
               }
             ]
           },
           {
-            "title": "Choose the right state lifetime",
-            "narration": "Use an explicit volume for state that must follow a Pod or outlive it. Rebuilding an image and mounting storage solve different problems.",
+            "title": "Give important files a real home",
+            "narration": "Keep files that must survive in a volume, which is storage outside the container. You will meet volumes in the Pods and storage parts.",
             "nodes": [
               {
                 "id": "process",
@@ -226,7 +226,7 @@
               },
               {
                 "id": "volume",
-                "label": "Explicit volume",
+                "label": "Volume",
                 "type": "storage",
                 "state": "ready",
                 "detail": ""
@@ -235,7 +235,7 @@
             "edges": [
               {
                 "to": "volume",
-                "label": "state written to mount",
+                "label": "saves its files",
                 "state": "active",
                 "from": "process"
               }
@@ -247,18 +247,18 @@
   },
   {
     "id": "m01-l02-registry-pull",
-    "title": "The node pulls the image",
+    "title": "How an image reaches the node",
     "kind": "flow",
-    "description": "Follow a kubelet/runtime image request through registry resolution and cache reuse.",
-    "assumption": "Registry access is from the worker runtime; one node and one image are shown.",
+    "description": "Follow an image from the warehouse to a running program.",
+    "assumption": "One node and one image are shown. The node itself fetches the image, not your laptop.",
     "frames": [
       {
-        "title": "Pod names an image",
-        "narration": "The assigned Pod asks for nginx:1.27.5. The kubelet delegates image work through the container runtime interface.",
+        "title": "The order names an image",
+        "narration": "A Pod on this node asks for nginx:1.27.5. The kubelet, the head chef of this node, hands the job to the container runtime.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Pod image reference",
+            "label": "Pod: nginx:1.27.5",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -281,21 +281,21 @@
         "edges": [
           {
             "to": "kubelet",
-            "label": "assigned specification",
+            "label": "what to run",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "runtime",
-            "label": "ensure image",
+            "label": "get the image",
             "state": "active",
             "from": "kubelet"
           }
         ]
       },
       {
-        "title": "Resolve and reuse content",
-        "narration": "When a pull is required, the runtime resolves the manifest and downloads only missing layers. Cached content can still be reused with Always.",
+        "title": "Fetch only what is missing",
+        "narration": "The runtime asks the registry what is in the image. It downloads the layers it does not have yet and uses the rest from its own shelf.",
         "nodes": [
           {
             "id": "runtime",
@@ -313,7 +313,7 @@
           },
           {
             "id": "layers",
-            "label": "Verified layer content",
+            "label": "Image layers",
             "type": "storage",
             "state": "ready",
             "detail": ""
@@ -322,27 +322,27 @@
         "edges": [
           {
             "to": "registry",
-            "label": "resolve / authenticate",
+            "label": "what is in it?",
             "state": "active",
             "from": "runtime"
           },
           {
             "to": "layers",
-            "label": "missing content",
+            "label": "missing layers",
             "state": "active",
             "from": "registry"
           },
           {
             "to": "runtime",
-            "label": "local cache",
+            "label": "already here",
             "state": "active",
             "from": "layers"
           }
         ]
       },
       {
-        "title": "Start the executable",
-        "narration": "After image preparation and sandbox setup, the runtime creates the container. The required image must be available, either from a permitted local cache or a pull; that does not establish application health.",
+        "title": "Open the box and start",
+        "narration": "When all layers are there, the runtime starts the program. That proves the box arrived. It does not yet prove the app works.",
         "nodes": [
           {
             "id": "runtime",
@@ -375,7 +375,7 @@
           },
           {
             "to": "kubelet",
-            "label": "container status",
+            "label": "status",
             "state": "active",
             "from": "runtime"
           }
@@ -385,12 +385,12 @@
     "variants": [
       {
         "id": "m01-l02-registry-pull-failure",
-        "label": "Failure: registry refuses the pull",
-        "description": "Failure: registry refuses the pull",
+        "label": "When the warehouse says no",
+        "description": "The name or the password is wrong, so the image never arrives.",
         "frames": [
           {
-            "title": "Invalid image reference",
-            "narration": "The Pod object exists, but its image tag cannot be resolved at the registry.",
+            "title": "The label does not exist",
+            "narration": "The Pod was accepted, but the registry has no image with this tag.",
             "nodes": [
               {
                 "id": "pod",
@@ -417,15 +417,15 @@
             "edges": [
               {
                 "to": "registry",
-                "label": "manifest request",
+                "label": "ask for the tag",
                 "state": "active",
                 "from": "runtime"
               }
             ]
           },
           {
-            "title": "Retry with backoff",
-            "narration": "The kubelet reports image pull failure and delayed retry. No application process exists to produce application logs.",
+            "title": "The node keeps trying, more and more slowly",
+            "narration": "The Pod shows ErrImagePull and then ImagePullBackOff. The app has not started, so it has no logs to read.",
             "nodes": [
               {
                 "id": "kubelet",
@@ -436,7 +436,7 @@
               },
               {
                 "id": "pod",
-                "label": "No running container",
+                "label": "No container yet",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -445,15 +445,15 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "waiting status",
+                "label": "status: waiting",
                 "state": "active",
                 "from": "kubelet"
               }
             ]
           },
           {
-            "title": "Inspect the concrete reason",
-            "narration": "Describe the Pod and correct the reference or credentials. Do not treat this as a liveness or application exit problem.",
+            "title": "Read the reason, then fix the name or the password",
+            "narration": "kubectl describe shows the exact message from the registry. Nothing is wrong with the app itself.",
             "nodes": [
               {
                 "id": "operator",
@@ -464,7 +464,7 @@
               },
               {
                 "id": "pod",
-                "label": "Correct image reference",
+                "label": "Correct image name",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -473,7 +473,7 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "fix manifest",
+                "label": "fix the YAML",
                 "state": "active",
                 "from": "operator"
               }

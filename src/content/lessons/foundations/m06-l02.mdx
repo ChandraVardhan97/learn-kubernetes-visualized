@@ -2,18 +2,18 @@
 {
   "lessonId": "m06-l02",
   "title": "DNS and service exposure",
-  "description": "Find a Service by name inside Kubernetes and choose how callers outside the cluster can connect.",
+  "description": "Why a short name works in one place and not in another, and how visitors from outside get in.",
   "level": "foundations",
   "module": "m06",
   "order": 2,
-  "minutes": 14,
+  "minutes": 13,
   "prerequisites": [
     "m06-l01"
   ],
   "objectives": [
-    "Read a client Pod’s DNS search domains and resolve a Service in its namespace.",
-    "Connect the front door of a ClusterIP, NodePort, or LoadBalancer Service to the intended caller.",
-    "Recognize what a port-forward proves when diagnosing a backend."
+    "Explain why the same Service name works in one namespace and fails in another.",
+    "Choose between ClusterIP, NodePort and LoadBalancer.",
+    "Use port-forward for what it is: a personal side door."
   ],
   "concepts": [
     {
@@ -52,39 +52,83 @@
     }
   ],
   "lab": "m06",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-name-is-not-an-exposure-rule" aria-hidden="true" />Which callers can resolve a Service name
+## <span id="mental-model-a-name-is-not-an-exposure-rule" aria-hidden="true" />"It works from the Pod, but not from my laptop"
 
-The catalog frontend can reach `service-demo` from a Pod, but typing the same name on your laptop does not open the catalog. Those callers are in different networks and use different DNS settings. **Service DNS** gives clients inside the cluster a name for a Service. A typical fully qualified name is `service-demo.default.svc.cluster.local`, with the Service name, namespace, and configured cluster domain. From the same namespace, a client can usually use `service-demo` because the Pod’s resolver searches there.
+In the last lesson a Pod opened `http://service-demo:8080`. Type the same into your browser, and you get nothing. Same name, same second. Why?
 
-A normal ClusterIP Service resolves to its cluster IP. Once your client knows the address, it still needs a viable network path, the right port, and a ready backend. Switch the caller in the scene to see how the same Service name is treated from inside and outside the cluster.
+Because a name only means something to those who have the right phone book.
+
+<RealLife title="extension numbers inside the company">
+
+Inside the Mango Tree, you pick up the phone and say "the bakery". The company's own phone book knows it. In the bakery's own branch the short word is enough. From another branch you say "the bakery, north branch".
+
+Call from your phone at home and ask for "the bakery", and nobody knows what you mean. You are outside. You need the public number, if there is one.
+
+</RealLife>
+
+## The cluster's own phone book
+
+Every cluster runs its own DNS server, usually **CoreDNS**. It knows every Service. The full name of one looks long, but it is built simply:
+
+```text
+service-demo . default   . svc . cluster.local
+the Service    namespace   a Service   this cluster
+```
+
+Nobody types all that. Each Pod has a small settings file that says: "if the name is short, try adding my own namespace". So the rule is easy:
+
+| Where is the caller? | What do they write? |
+| --- | --- |
+| In the same namespace | `service-demo` |
+| In another namespace | `service-demo.default` |
+| Anywhere in the cluster, to be exact | `service-demo.default.svc.cluster.local` |
+| Outside the cluster | None of these work |
 
 <Scene id="m06-l02-dns" />
 
-Open **Inspect the DNS lookup** to follow a short name from the client’s DNS search list to CoreDNS and then trace the connection to a backend. The final step shows which part breaks when the Service selector stops matching.
+Open **Inspect the DNS lookup** to follow a short name step by step, and to see what happens when the Service has nobody behind it.
 
-## <span id="walkthrough-inspect-the-callers-resolver" aria-hidden="true" />Check DNS from a client Pod
+## <span id="walkthrough-inspect-the-callers-resolver" aria-hidden="true" />Look at it from inside
 
-Use the `service-demo` Service and Deployment from the previous lesson. The client created here stays running long enough to execute several commands. Inside it, `/etc/resolv.conf` shows the search suffixes and the resolver address. Compare the result of `nslookup` with `wget`. A DNS answer tells you the name resolved. A successful HTTP response proves that the connection also reached a backend that could answer.
+Start a Pod that simply stays around, so that you can run commands in it. The app from the last lesson should still be there.
 
 ```bash
 kubectl run discovery-client --image=busybox:1.36.1 --restart=Never \
   --command -- sleep 3600
 kubectl wait --for=condition=Ready pod/discovery-client --timeout=90s
 kubectl exec discovery-client -- cat /etc/resolv.conf
-kubectl exec discovery-client -- nslookup service-demo
+kubectl exec discovery-client -- nslookup service-demo.default.svc.cluster.local
 kubectl exec discovery-client -- wget -qO- http://service-demo:8080/
 ```
 
-## <span id="choose-the-external-entry-point" aria-hidden="true" />Choose an entry point for external callers
+In `resolv.conf`, `nameserver` is the address of the cluster's phone book. The `search` line holds the endings that are tried for short names. The first one is the Pod's own namespace.
 
-A **NodePort** Service opens a chosen port across eligible node addresses in addition to providing an internal ClusterIP. A caller with network access to a node can connect to that node’s IP and the allocated port. A **LoadBalancer** Service requests a front door from a supporting cloud provider or cluster add-on. On a basic kind cluster, that external address can stay pending because no implementation is providing it.
+`nslookup` shows that the name leads to an address. `wget` shows that somebody answers there. These are two different proofs. Keep them apart, and you will find problems twice as fast.
+
+## <span id="choose-the-external-entry-point" aria-hidden="true" />Letting visitors in
+
+A normal Service is for the inside only. For visitors from outside, the Service has a `type`:
+
+| Type | In the restaurant | Who can reach it |
+| --- | --- | --- |
+| `ClusterIP` (the default) | An internal extension | Only Pods and nodes in the cluster |
+| `NodePort` | The same side door at every kitchen | Anyone who can reach a node |
+| `LoadBalancer` | A public number with a receptionist | The internet, if your cloud provides it |
+
+They build on each other. A `NodePort` opens the same high port (30000 to 32767) on every node, and it also has a ClusterIP. A `LoadBalancer` asks your cloud provider for a real load balancer with a public address, and usually sends its calls through a NodePort.
+
+<Scene id="m06-l02-exposure" />
+
+"Asks" is the important word. Kubernetes does not have load balancers in a cupboard. In a cloud, a program sees your request and orders one, and you pay for it. On your laptop nobody is listening, so `EXTERNAL-IP` stays `<pending>` forever.
+
+Try a NodePort. Save this as `node-entry-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -94,36 +138,76 @@ metadata:
 spec:
   type: NodePort
   selector:
-    app: service-demo # Existing web Pods from the prior lesson.
+    app: service-demo
   ports:
     - name: http
       port: 8080
       targetPort: http
-      # Omit nodePort: the API allocates from its configured range.
 ```
-
-<Scene id="m06-l02-exposure" />
-
-Save the file as `node-entry-demo.yaml`. Look for the allocated NodePort and the node IPs. In kind, the nodes are containers. Whether your laptop can reach a node address or NodePort depends on its network and any configured host port mappings. For a local debug connection, `kubectl port-forward` listens on your laptop and forwards through the Kubernetes API path to a selected Pod. Leave the command running and try `http://localhost:8080` in another terminal or browser tab.
 
 ```bash
 kubectl apply -f node-entry-demo.yaml
 kubectl get service node-entry-demo
 kubectl get nodes -o wide
-# A debugging tunnel to a selected backend, without external provisioning:
+```
+
+The `PORT(S)` column shows something like `8080:31542/TCP`. The second number is the side door. Go through it from inside, using a node's `INTERNAL-IP` from the list:
+
+```bash
+node=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[0].address}')
+port=$(kubectl get service node-entry-demo -o jsonpath='{.spec.ports[0].nodePort}')
+kubectl exec discovery-client -- wget -qO- -T 3 "http://$node:$port/"
+```
+
+For websites, you would not give each app its own load balancer. You put one receptionist at the front who looks at the web address and sends visitors to the right app. That is Ingress or the Gateway API, and it has its own lesson.
+
+## Your personal side door
+
+For a quick look from your own computer, there is `port-forward`. You have used it before:
+
+```bash
 kubectl port-forward service/service-demo 8080:8080
 ```
 
-## <span id="practice-and-pitfalls" aria-hidden="true" />Test the actual path your client uses
+It is a tunnel only for you, for as long as the command runs. It goes through the API server straight to **one** Pod. It does not use the Service's address or its forwarding rules. So if port-forward works, you know that the app is fine. You still know nothing about the Service.
 
-Compare a request from inside the cluster and a request from your machine in the [local Service networking lab](/labs/m06/). If a port-forward works while in-cluster requests fail, keep debugging the Service and client path. Stop the forward when finished, and clean up `discovery-client` after completing the next lesson or its practice.
+## <span id="practice-and-pitfalls" aria-hidden="true" />Mistakes people make
+
+**A short name across namespaces.** `http://catalog` works in the test namespace and fails when the caller moves to another one. Write `catalog.shop`.
+
+**Waiting for an address that never comes.** `<pending>` on a laptop or in your own data center is normal, unless you install something that hands out addresses.
+
+**Making everything public.** A database does not need a LoadBalancer. Leave it as a ClusterIP, and nobody outside can even try.
+
+Leave `discovery-client` and `service-demo` running for the next lesson. The NodePort can go:
+
+```bash
+kubectl delete service node-entry-demo
+```
+
+<KeyPoints>
+
+- Inside the same namespace, the Service's name is enough. From elsewhere, add the namespace.
+- A name that resolves only proves that the phone book works.
+- ClusterIP is inside only, NodePort is a door on every node, and LoadBalancer is a public address from your provider.
+- `port-forward` tests one Pod. It says nothing about the Service.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Learn the pattern `SERVICE.NAMESPACE.svc.cluster.local`. For quick tests: `kubectl run tmp --image=busybox:1.36.1 --rm -it --restart=Never -- wget -T 3 -qO- http://SERVICE.NAMESPACE:PORT`. If a task gives a fixed NodePort, set it with `nodePort: 30080` under `ports`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>Port-forward works from your laptop. Does that tell you an application in another namespace can resolve the Service and reach it?</summary>
+<summary>port-forward to the Service works from your laptop. Can an app in another namespace now reach it at http://service-demo:8080?</summary>
 
-The forward gives your laptop a working tunnel to one selected backend. Test from a client in the other namespace using the namespace-qualified Service name to check its DNS settings, network policy, Service routing, and backend availability.
+No, for two reasons. The short name only works inside the same namespace, so that app needs `service-demo.default`. And the tunnel proves only that one Pod answers. Test from a Pod in the other namespace to be sure.
 
 </details>
+
+Practise with the [Service lab](/labs/m06/). In the last lesson of this level, you put everything together and hunt down real problems.

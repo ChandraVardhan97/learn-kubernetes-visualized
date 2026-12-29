@@ -2,18 +2,18 @@
 {
   "lessonId": "m03-l03",
   "title": "kubectl and your cluster context",
-  "description": "Find out where kubectl is about to send a request and choose the command that answers your question.",
+  "description": "The scariest mistake in Kubernetes is a correct command in the wrong cluster. Learn where kubectl sends things, and what to ask it.",
   "level": "foundations",
   "module": "m03",
   "order": 3,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m03-l02"
   ],
   "objectives": [
-    "Identify a cluster, user, and context in a kubeconfig.",
-    "Target a specific context and namespace for inspection.",
-    "Choose between listing objects, reading events, viewing logs, and previewing changes."
+    "Explain what a kubeconfig file and a context are.",
+    "Check, before every risky command, which cluster and namespace it will reach.",
+    "Pick the right command for the question you have."
   ],
   "concepts": [
     {
@@ -47,70 +47,95 @@
     }
   ],
   "lab": "m03",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-every-command-has-a-destination" aria-hidden="true" />Where kubectl sends your command
+## <span id="mental-model-every-command-has-a-destination" aria-hidden="true" />The right command in the wrong place
 
-You have two Kubernetes clusters open on your laptop, one for practice and one at work. Both have a namespace called `default`. A command like `kubectl get pods` only makes sense once you know which cluster and namespace it targets, and which identity will make the request.
+It happens to experienced people. They want to clean up the practice cluster, type a perfectly good delete command, and press Enter. A second later they notice that the terminal was still connected to the real one.
 
-A **kubeconfig** is a client configuration file. Its **cluster** entries describe API endpoints and trust settings. Its **user** entries specify how the client obtains credentials. A **context** pairs a cluster with a user and can set a default namespace. The current context is the one `kubectl` uses unless you supply a different one. The `KUBECONFIG` environment variable can direct the client to other files; a command can also provide a specific file with `--kubeconfig`.
+`kubectl` never asks "are you sure this is the right cluster?". It sends the command wherever it was last pointed. This lesson shows you how to look first.
 
-The Workbench activates a dedicated kubeconfig by sourcing its `lab-env.sh`. A context name such as `kind-kv-lab` is a useful cue. Verify where it points if there is any doubt. A context called `test` is only a local name, so it is worth checking the endpoint before using it.
+<RealLife title="the contact list in your phone">
+
+You do not type phone numbers. You tap a name, such as "Mum" or "Work". Behind each name are a number and the SIM card you call with.
+
+kubectl has such a contact list. Each entry is called a **context**. It bundles three things: which cluster to call, who you are, and which room you want to talk to. And just like in your phone, the name proves nothing. If someone saved the wrong number under "Mum", you call a stranger.
+
+</RealLife>
+
+The contact list is a file called the **kubeconfig**. It normally lies in your home folder at `.kube/config`. The environment variable `KUBECONFIG` can point to another file, and that is what the practice labs do, so they never touch your real one.
+
+| Part | What it holds |
+| --- | --- |
+| cluster | The address of an API server, and how to recognize the real one |
+| user | How you prove who you are |
+| context | One cluster, one user, and a default namespace, under a name you choose |
 
 <Scene id="m03-l03-context" />
 
-Open **Inspect the command target** to see how two successful requests for the same name can return different objects.
+Open **Inspect the command target** to see the same command return two different things.
 
-## <span id="walkthrough-inspect-without-spilling-credentials" aria-hidden="true" />Check your context and namespace
-
-Read the current context and server address before practice commands. The JSONPath expression below prints only the address and namespace. A blank namespace means the context has no namespace set; it normally falls back to `default` for namespaced commands without `-n`. Avoid printing a kubeconfig with credentials included, especially in a shared terminal or support ticket.
+## <span id="walkthrough-inspect-without-spilling-credentials" aria-hidden="true" />Look before you type
 
 ```bash
-kubectl config get-contexts
+kubectl config get-contexts        # all entries, with a star at the active one
 kubectl config current-context
-# Show only the chosen endpoint and default namespace, not credential data.
 kubectl config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}{.contexts[0].context.namespace}{"\n"}'
-kubectl cluster-info
-kubectl get namespaces
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'   # the real address behind the name
 ```
 
-In the next block, replace `YOUR_LAB_CONTEXT` with the name you verified. `--context` selects the context for one command and `-n` chooses the namespace for that operation. The last example changes the namespace preference recorded for the context in your local config. It neither creates a namespace nor sends an application change.
+`kubectl config view` hides passwords and keys. Do not add `--raw` when someone is watching your screen, because that shows them. A kubeconfig is a key to the cluster, so treat the file like one.
+
+You can switch the active entry, or choose one for a single command:
 
 ```bash
-kubectl --context YOUR_LAB_CONTEXT -n selection-lab get pods
-kubectl --context YOUR_LAB_CONTEXT -n selection-lab describe pod catalog-demo
-kubectl --context YOUR_LAB_CONTEXT auth can-i get pods -n selection-lab
-# A local preference change, not a server-side namespace creation:
-kubectl config set-context YOUR_LAB_CONTEXT --namespace=selection-lab
+kubectl config use-context kind-kv-lab                    # switch for everything that follows
+kubectl --context kind-kv-lab -n kube-system get pods     # only for this command
+kubectl config set-context --current --namespace=default  # change the default room
 ```
 
-## <span id="choose-evidence-by-question" aria-hidden="true" />Choose an inspection command
+The second form is longer and safer. Everything the command does is written in the command itself. The labs on this site always use it.
 
-Choose the command that answers your question. `get` lists matching objects and summarizes their state. `describe` gives a human-readable description and often shows relevant recent events. `logs` reads a container's output. For a resource field such as `spec.containers`, `explain` reads schema information. `diff` previews the difference between a manifest and the current API state, and returns code 1 when it sees changes.
+## <span id="choose-evidence-by-question" aria-hidden="true" />Which command answers my question?
+
+kubectl has dozens of commands. For daily work, five questions cover almost everything:
+
+| Your question | Command |
+| --- | --- |
+| What is there? | `kubectl get pods` |
+| Why is it like that? | `kubectl describe pod NAME` |
+| What does the app itself say? | `kubectl logs NAME` |
+| What can I write in this field? | `kubectl explain pod.spec` |
+| What would my change do? | `kubectl diff -f FILE` |
+
+<RealLife title="like a visit to the doctor">
+
+`get` is looking at the patient. `describe` is reading the medical file. `logs` is asking the patient. You need all three, in that order, and none of them hurts.
+
+</RealLife>
 
 <Scene id="m03-l03-evidence" />
 
-## <span id="practice-make-a-command-reviewable" aria-hidden="true" />Make the target explicit
+## <span id="practice-make-a-command-reviewable" aria-hidden="true" />Am I allowed to?
 
-If you created `catalog-demo` in the previous lesson, inspect it again with an explicit destination. If it is missing, check the namespace and permissions before creating a second copy. `auth can-i` answers whether the caller is authorized for the requested action. A permitted write can still be rejected later by validation or admission.
+You can ask the cluster about your own rights, without trying anything dangerous:
 
 ```bash
-kubectl --context YOUR_LAB_CONTEXT -n selection-lab get pod catalog-demo -o yaml
-kubectl --context YOUR_LAB_CONTEXT -n selection-lab logs catalog-demo -c web --tail=20
-kubectl explain pod.spec.containers
-# Preview an existing local manifest before its next write.
-kubectl --context YOUR_LAB_CONTEXT -n selection-lab diff -f catalog-demo.yaml
+kubectl auth whoami
+kubectl auth can-i delete pods -n kube-system
+kubectl auth can-i '*' '*'
 ```
 
-## <span id="practice-compare-two-namespaces" aria-hidden="true" />Read the same name in two namespaces
+On your practice cluster the answers are all yes. At work they should not be.
 
-Source `lab-env.sh` from the [disposable kind lab](/labs/#setup). These namespaces each get a ConfigMap named `catalog`. The example changes the default namespace in a temporary kubeconfig copy to keep the lab's original context settings intact.
+## <span id="practice-compare-two-namespaces" aria-hidden="true" />See it for yourself
+
+This experiment puts something with the same name into two rooms and shows how the default decides which one you get. It uses a copy of the contact list, so your own settings stay as they are. Run `source ./lab-env.sh` from the [lab folder](/labs/#setup) first.
 
 ```bash
 (
@@ -131,18 +156,39 @@ Source `lab-env.sh` from the [disposable kind lab](/labs/#setup). These namespac
 )
 ```
 
-The lookups return `blue`, `green`, then `blue`. After the command with `-n kv-context-b`, the following command uses the default in the temporary context again.
+You see `blue`, `green`, `blue`. The first and third commands use the default room. The second names a room, but only for itself.
 
-## <span id="pitfalls" aria-hidden="true" />Look here when your query returns nothing
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
 
-A successful command proves that the operation worked in the context you sent it to. It tells you nothing about a different cluster. Before running a write, read the context, namespace, resource type, and name aloud or from the command line. The [module lab](/labs/m03/) uses explicit scope so you can practice on a dedicated cluster.
+**Trusting the name.** A context called `test` can point anywhere. Check the address behind it once.
+
+**"No resources found" read as "it is gone".** The answer only covers the room you asked about. Try `-A` first.
+
+**Two terminals, one contact list.** `use-context` changes the file, so it changes every terminal that uses the same file. That is how people get caught. Name the context in the command, or show it in your prompt.
+
+<KeyPoints>
+
+- A context is a saved contact: a cluster, a user and a default namespace.
+- Before you change or delete something, check the context and the namespace.
+- `get` shows what is there, `describe` shows why, and `logs` shows what the app says.
+- An empty list means "nothing here", not "nothing anywhere".
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD, CKS">
+
+Each exam task tells you which machine or cluster to use, often as a command to copy. Run it first, every time. Setting the default namespace for a task with `kubectl config set-context --current --namespace=NAME` saves typing. Just remember to change it for the next task.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>You list Pods with no namespace flag and get an empty result. What should you check first?</summary>
+<summary>A colleague lists Pods and gets "No resources found". You are sure that ten are running. What are the first two things to check?</summary>
 
-Check the active context and the namespace the command selected. Repeat the read with the verified lab context and an explicit namespace. Check authorization if you get a permission error. An empty result in one scope does not tell you whether a Pod exists elsewhere.
+First the namespace: the list only covers the current one. Then the context: they may be looking at a different cluster. If both are right, check whether they are allowed to see the Pods. In that case there would normally be a "forbidden" message.
 
 </details>
+
+You can practise with explicit contexts in the [objects lab](/labs/m03/). You can now write orders, find things and aim properly. Time to look closely at the smallest thing Kubernetes runs: the Pod.

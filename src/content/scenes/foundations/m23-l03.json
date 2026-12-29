@@ -1,0 +1,314 @@
+[
+  {
+    "id": "m23-l03-first",
+    "title": "From one command to two running copies",
+    "kind": "ownership",
+    "description": "Watch what happens after you ask for two copies of nginx.",
+    "assumption": "A practice cluster with two workers is shown. Your Pods may both land on the same one.",
+    "frames": [
+      {
+        "title": "You hand in the order",
+        "narration": "kubectl sends your wish to the cluster: a Deployment with the name web, two copies of nginx.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "kubectl",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Deployment web",
+            "type": "object",
+            "state": "active",
+            "detail": "Two copies, please"
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "d",
+            "label": "create",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Two Pods get a place",
+        "narration": "Kubernetes makes two Pods and picks a worker for each one. You did not choose.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "Deployment web",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p1",
+            "label": "Pod 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p2",
+            "label": "Pod 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n1",
+            "label": "Worker 1",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n2",
+            "label": "Worker 2",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "p1",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "p2",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p1",
+            "to": "n1",
+            "label": "runs on",
+            "state": "active"
+          },
+          {
+            "from": "p2",
+            "to": "n2",
+            "label": "runs on",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Both are ready",
+        "narration": "Each worker has fetched the image and started nginx. kubectl get pods shows Running and 1/1.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "Deployment web",
+            "type": "object",
+            "state": "ready",
+            "detail": "Two wanted, two ready"
+          },
+          {
+            "id": "p1",
+            "label": "Pod 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p2",
+            "label": "Pod 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "p1",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "p2",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "You delete one, and a new one comes",
+        "narration": "Pod 1 is gone. The order still says two, so Kubernetes makes Pod 3.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "Deployment web",
+            "type": "object",
+            "state": "active",
+            "detail": "Two wanted, one there"
+          },
+          {
+            "id": "p1",
+            "label": "Pod 1",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Deleted"
+          },
+          {
+            "id": "p2",
+            "label": "Pod 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p3",
+            "label": "Pod 3",
+            "type": "pod",
+            "state": "active",
+            "detail": "New"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "p2",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "p3",
+            "label": "makes",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When the image name is wrong",
+        "description": "The order is accepted, but the app cannot start.",
+        "frames": [
+          {
+            "title": "One wrong letter",
+            "narration": "You ask for the image ngnix. Kubernetes writes down the order, because it does not check names at the registry.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "kubectl",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "Deployment web",
+                "type": "object",
+                "state": "active",
+                "detail": "Image: ngnix"
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "d",
+                "label": "create",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The box never arrives",
+            "narration": "The worker cannot find the image. The Pod shows ErrImagePull and later ImagePullBackOff.",
+            "nodes": [
+              {
+                "id": "p1",
+                "label": "Pod 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": "ImagePullBackOff"
+              },
+              {
+                "id": "n1",
+                "label": "Worker 1",
+                "type": "node",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Image registry",
+                "type": "storage",
+                "state": "warning",
+                "detail": "No such image"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n1",
+                "to": "r",
+                "label": "asks for ngnix",
+                "state": "blocked"
+              },
+              {
+                "from": "n1",
+                "to": "p1",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Correct the order",
+            "narration": "Change the image name in the Deployment. New Pods replace the broken ones.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "kubectl",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "Deployment web",
+                "type": "object",
+                "state": "ready",
+                "detail": "Image: nginx"
+              },
+              {
+                "id": "p1",
+                "label": "New Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "d",
+                "label": "set image",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "p1",
+                "label": "makes",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

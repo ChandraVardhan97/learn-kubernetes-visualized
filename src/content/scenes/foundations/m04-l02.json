@@ -1,14 +1,14 @@
 [
   {
     "id": "m04-l02-init",
-    "title": "Regular init containers are a completion gate",
+    "title": "The prep cook goes first",
     "kind": "lifecycle",
-    "description": "Run ordered setup before starting the app container.",
-    "assumption": "The Pod has one regular initializer; its default Pod restart policy retries failed initialization.",
+    "description": "An init container gets everything ready and leaves. Then the app starts.",
+    "assumption": "The Pod has one init container. If it fails, it is tried again.",
     "frames": [
       {
-        "title": "Start the initializer",
-        "narration": "The kubelet starts prepare before the web application. The emptyDir exists and is mounted at /work for setup.",
+        "title": "The prep cook starts",
+        "narration": "The init container runs first, and nginx has to wait. An empty shared folder is ready.",
         "nodes": [
           {
             "id": "kubelet",
@@ -26,7 +26,7 @@
           },
           {
             "id": "vol",
-            "label": "emptyDir page",
+            "label": "Shared folder",
             "type": "storage",
             "state": "ready",
             "detail": ""
@@ -55,8 +55,8 @@
         ]
       },
       {
-        "title": "Completion opens the gate",
-        "narration": "prepare exits 0 after writing the file. Successful completion permits the next initialization step and then app startup.",
+        "title": "The work is done",
+        "narration": "It writes the web page into the folder and finishes without an error. That is the signal for the next container.",
         "nodes": [
           {
             "id": "init",
@@ -74,7 +74,7 @@
           },
           {
             "id": "web",
-            "label": "web: eligible to start",
+            "label": "web: may start now",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -83,21 +83,21 @@
         "edges": [
           {
             "to": "web",
-            "label": "completion gate opens",
+            "label": "done",
             "state": "active",
             "from": "init"
           },
           {
             "to": "web",
-            "label": "shared input ready",
+            "label": "page is ready",
             "state": "active",
             "from": "vol"
           }
         ]
       },
       {
-        "title": "Serve the prepared file",
-        "narration": "nginx mounts the same volume at its document root. Shared storage connects two different root filesystems.",
+        "title": "The app opens",
+        "narration": "nginx mounts the same folder and finds the page there.",
         "nodes": [
           {
             "id": "init",
@@ -108,7 +108,7 @@
           },
           {
             "id": "vol",
-            "label": "Shared page file",
+            "label": "Shared folder",
             "type": "storage",
             "state": "ready",
             "detail": ""
@@ -124,7 +124,7 @@
         "edges": [
           {
             "to": "vol",
-            "label": "read document root",
+            "label": "read",
             "state": "active",
             "from": "web"
           }
@@ -134,16 +134,16 @@
     "variants": [
       {
         "id": "m04-l02-init-failure",
-        "label": "Failure: initializer waits for its own app",
-        "description": "Failure: initializer waits for its own app",
+        "label": "When everybody waits for everybody",
+        "description": "The init container waits for the app, and the app waits for the init container.",
         "frames": [
           {
-            "title": "Initializer waits for web",
-            "narration": "A setup command waits for localhost:80 before exiting, but nginx is an ordinary app container that has not started.",
+            "title": "The prep cook waits for the cook",
+            "narration": "It wants to reach nginx before it finishes. But nginx has not started yet.",
             "nodes": [
               {
                 "id": "init",
-                "label": "prepare waits for :80",
+                "label": "prepare waits for nginx",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -159,26 +159,26 @@
             "edges": [
               {
                 "to": "web",
-                "label": "wait for listener",
+                "label": "waits for",
                 "state": "blocked",
                 "from": "init"
               }
             ]
           },
           {
-            "title": "The dependency is circular",
-            "narration": "The app waits for successful init completion. The initializer waits for the app, so neither condition can advance.",
+            "title": "Nobody can move",
+            "narration": "The app starts only after the init container is done. The Pod stays in Init:0/1.",
             "nodes": [
               {
                 "id": "init",
-                "label": "No completion",
+                "label": "prepare never finishes",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "web",
-                "label": "Startup gated",
+                "label": "nginx may not start",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -187,32 +187,32 @@
             "edges": [
               {
                 "to": "web",
-                "label": "completion required",
+                "label": "must finish first",
                 "state": "blocked",
                 "from": "init"
               },
               {
                 "to": "init",
-                "label": "listener required",
+                "label": "needs nginx",
                 "state": "blocked",
                 "from": "web"
               }
             ]
           },
           {
-            "title": "Remove the circular gate",
-            "narration": "Prepare files independently or use an appropriate ongoing helper. Retry-safe initialization must be able to complete before ordinary app startup.",
+            "title": "Let it finish by itself",
+            "narration": "An init container may use only things that exist before the app starts. For work beside the app, use a sidecar.",
             "nodes": [
               {
                 "id": "init",
-                "label": "Finite independent setup",
+                "label": "prepare needs nobody",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "web",
-                "label": "Starts after setup",
+                "label": "nginx starts next",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -233,14 +233,14 @@
   },
   {
     "id": "m04-l02-sidecar",
-    "title": "A restartable helper keeps running",
+    "title": "The dishwasher stays all evening",
     "kind": "lifecycle",
-    "description": "Use an init sidecar with restartPolicy Always and shared storage.",
-    "assumption": "The observer has no startup probe; production ordering may require an explicit health gate.",
+    "description": "A sidecar starts before the app and keeps working beside it.",
+    "assumption": "The helper has no startup probe here, so the app does not wait until it is fully ready.",
     "frames": [
       {
-        "title": "Start the restartable sidecar",
-        "narration": "observer is listed under initContainers with restartPolicy Always. After it starts, initialization can proceed rather than waiting for it to exit.",
+        "title": "The helper starts first",
+        "narration": "It is in the list of init containers, with restartPolicy: Always. That means \"start me first, and do not wait until I finish\".",
         "nodes": [
           {
             "id": "observer",
@@ -251,7 +251,7 @@
           },
           {
             "id": "kubelet",
-            "label": "Kubelet lifecycle",
+            "label": "Kubelet",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -267,39 +267,39 @@
         "edges": [
           {
             "to": "observer",
-            "label": "restartable init",
+            "label": "start first",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "web",
-            "label": "continue startup",
+            "label": "then start the app",
             "state": "active",
             "from": "kubelet"
           }
         ]
       },
       {
-        "title": "Run alongside the app",
-        "narration": "The observer reads the shared page volume while nginx serves it. Both run in one Pod and share its resource and failure context.",
+        "title": "They work side by side",
+        "narration": "nginx serves the pages, and the helper reads the same folder. Both belong to one Pod.",
         "nodes": [
           {
             "id": "observer",
-            "label": "Observer helper",
+            "label": "observer (helper)",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "vol",
-            "label": "Shared emptyDir page",
+            "label": "Shared folder",
             "type": "storage",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "web",
-            "label": "nginx application",
+            "label": "nginx",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -321,8 +321,8 @@
         ]
       },
       {
-        "title": "Supervise the helper independently",
-        "narration": "If observer exits, kubelet can restart that sidecar without replacing the Pod or restarting nginx merely because the helper exited.",
+        "title": "The helper can fall and get up again",
+        "narration": "If the helper stops, the kubelet starts it again. nginx keeps running.",
         "nodes": [
           {
             "id": "observer",
@@ -349,7 +349,7 @@
         "edges": [
           {
             "to": "observer",
-            "label": "sidecar restart",
+            "label": "start again",
             "state": "active",
             "from": "kubelet"
           }
@@ -359,23 +359,23 @@
     "variants": [
       {
         "id": "m04-l02-sidecar-failure",
-        "label": "Failure: shared volume permissions",
-        "description": "Failure: shared volume permissions",
+        "label": "When the file is locked",
+        "description": "Both containers see the file, but one may not read it.",
         "frames": [
           {
-            "title": "Helper and app use different users",
-            "narration": "The initializer creates a file with permissions the nginx process cannot read. The volume is shared, but permissions still apply.",
+            "title": "Two different users",
+            "narration": "The first container writes a file as one user. nginx runs as another one, who has no permission.",
             "nodes": [
               {
                 "id": "vol",
-                "label": "File unreadable by nginx",
+                "label": "File that nginx may not read",
                 "type": "storage",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "web",
-                "label": "nginx user",
+                "label": "User of nginx",
                 "type": "pod",
                 "state": "active",
                 "detail": ""
@@ -384,33 +384,33 @@
             "edges": [
               {
                 "to": "vol",
-                "label": "read denied",
+                "label": "no permission",
                 "state": "blocked",
                 "from": "web"
               }
             ]
           },
           {
-            "title": "Running does not imply useful content",
-            "narration": "Containers may run while HTTP requests fail to retrieve the intended file. Check ownership, mode, and mount paths.",
+            "title": "Everything runs, and the page is missing",
+            "narration": "The Pod looks healthy, but visitors get an error. Check who owns the file and what the others may do.",
             "nodes": [
               {
                 "id": "web",
-                "label": "HTTP file access fails",
+                "label": "Visitors get an error",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "observer",
-                "label": "Helper may read successfully",
+                "label": "Helper can read it",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "vol",
-                "label": "Mismatched permissions",
+                "label": "Permissions do not fit",
                 "type": "storage",
                 "state": "warning",
                 "detail": ""
@@ -419,32 +419,32 @@
             "edges": [
               {
                 "to": "vol",
-                "label": "denied",
+                "label": "no",
                 "state": "blocked",
                 "from": "web"
               },
               {
                 "to": "vol",
-                "label": "different user access",
+                "label": "yes",
                 "state": "active",
                 "from": "observer"
               }
             ]
           },
           {
-            "title": "Align permissions deliberately",
-            "narration": "Choose compatible ownership and minimum necessary access for the shared path. Do not solve every mount error by making all files world-writable.",
+            "title": "Give the right permission",
+            "narration": "Let both containers use a common group, or set the permission on this one folder. Do not open all files to everybody.",
             "nodes": [
               {
                 "id": "vol",
-                "label": "Readable prepared file",
+                "label": "File that both may read",
                 "type": "storage",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "web",
-                "label": "nginx serves file",
+                "label": "nginx shows the page",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -453,7 +453,7 @@
             "edges": [
               {
                 "to": "vol",
-                "label": "permitted read",
+                "label": "allowed",
                 "state": "active",
                 "from": "web"
               }

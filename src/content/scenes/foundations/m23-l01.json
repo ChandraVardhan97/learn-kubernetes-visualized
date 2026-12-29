@@ -1,0 +1,701 @@
+[
+  {
+    "id": "m23-l01-problem",
+    "title": "One computer, four problems",
+    "kind": "cluster",
+    "description": "See what goes wrong with one computer, and what changes with a group of them.",
+    "assumption": "The app keeps no files of its own, so any copy can answer any visitor.",
+    "frames": [
+      {
+        "title": "One kitchen, one cook",
+        "narration": "One computer runs one copy of the app. If the app crashes, or the computer breaks, every visitor waits.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Visitors",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "The only computer",
+            "type": "node",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "The only copy",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "a",
+            "label": "visit",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Three kitchens and a manager",
+        "narration": "You tell Kubernetes that you want three copies. It spreads them over the computers it looks after.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "active",
+            "detail": "Keep three copies"
+          },
+          {
+            "id": "n1",
+            "label": "Computer 1",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n2",
+            "label": "Computer 2",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n3",
+            "label": "Computer 3",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Copy 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Copy 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Copy 3",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "n1",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "n2",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "n3",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n1",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "n2",
+            "to": "b",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "n3",
+            "to": "d",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One computer breaks",
+        "narration": "Copy 3 is lost with its computer. Kubernetes counts two and starts a new copy on a healthy computer. The other two keep serving.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "active",
+            "detail": "Two left, start one more"
+          },
+          {
+            "id": "n1",
+            "label": "Computer 1",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n2",
+            "label": "Computer 2",
+            "type": "node",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n3",
+            "label": "Computer 3",
+            "type": "node",
+            "state": "failed",
+            "detail": "Broken"
+          },
+          {
+            "id": "a",
+            "label": "Copy 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Copy 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "New copy",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "n1",
+            "label": "start here",
+            "state": "active"
+          },
+          {
+            "from": "n1",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "n2",
+            "to": "b",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "n1",
+            "to": "d",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When the app itself is broken",
+        "description": "Kubernetes can start a copy again. It cannot repair the program.",
+        "frames": [
+          {
+            "title": "Every copy has the same bug",
+            "narration": "All copies come from the same package. If the program crashes after ten seconds, all of them do.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "App with a bug",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Copy 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Copy 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It starts them again and again",
+            "narration": "Kubernetes sees the crashes and starts each copy again. That is all it can do.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kubernetes",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Copy 1",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Started again"
+              },
+              {
+                "id": "b",
+                "label": "Copy 2",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Started again"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "a",
+                "label": "start again",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "b",
+                "label": "start again",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "You fix the app",
+            "narration": "A person repairs the program and hands in the new version. Kubernetes then replaces the copies for you.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "App without the bug",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "Kubernetes",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "New copy",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "p",
+                "label": "repair",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "k",
+                "label": "new version",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "a",
+                "label": "replace",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m23-l01-eras",
+    "title": "A house, a flat, a room",
+    "kind": "cluster",
+    "description": "Three ways to put apps on one computer.",
+    "assumption": "Exact sizes and start times depend on the app. The drawing shows only what is shared.",
+    "frames": [
+      {
+        "title": "One app, one computer",
+        "narration": "The app has the whole machine for itself. Most of the machine has nothing to do.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Physical server",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "o",
+            "label": "Operating system",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "One app",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Virtual machines",
+        "narration": "Each app gets a complete pretend computer with its own operating system. The walls are thick, and every machine is heavy.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Physical server",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "v1",
+            "label": "Virtual machine 1",
+            "type": "node",
+            "state": "active",
+            "detail": "Own operating system"
+          },
+          {
+            "id": "v2",
+            "label": "Virtual machine 2",
+            "type": "node",
+            "state": "active",
+            "detail": "Own operating system"
+          },
+          {
+            "id": "a",
+            "label": "App A",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "App B",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "v1",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "h",
+            "to": "v2",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "v1",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "v2",
+            "to": "b",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Containers",
+        "narration": "The apps share one operating system core, the kernel. Each container brings only its app and the files it needs, so it is small and starts fast.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Physical server",
+            "type": "node",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "One shared kernel",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Container A",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Container B",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Container C",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "a",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "b",
+            "label": "runs",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "c",
+            "label": "runs",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When the shared part breaks",
+        "description": "Containers share the kernel, so a kernel problem reaches all of them.",
+        "frames": [
+          {
+            "title": "Everybody uses the same pipes",
+            "narration": "Three containers run on one computer. They depend on the same kernel.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "One shared kernel",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Container A",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Container B",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "Container C",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The main pipe bursts",
+            "narration": "The kernel crashes. All containers on this computer stop together.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Kernel has crashed",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Container A",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Container B",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "Container C",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Do not put all copies in one building",
+            "narration": "This is why Kubernetes works with several computers. If one goes down, copies on the others keep working.",
+            "nodes": [
+              {
+                "id": "n1",
+                "label": "Computer 1",
+                "type": "node",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "n2",
+                "label": "Computer 2",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Copy 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Copy 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "n1",
+                "to": "a",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "n2",
+                "to": "b",
+                "label": "runs",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

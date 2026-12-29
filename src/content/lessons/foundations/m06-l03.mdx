@@ -2,18 +2,18 @@
 {
   "lessonId": "m06-l03",
   "title": "Your first debugging workflow",
-  "description": "Find where a workload or Service stops working by gathering evidence in the order a request depends on it.",
+  "description": "Something is broken and everyone is looking at you. Learn a calm routine that finds the cause instead of guessing.",
   "level": "foundations",
   "module": "m06",
   "order": 3,
-  "minutes": 14,
+  "minutes": 16,
   "prerequisites": [
     "m06-l02"
   ],
   "objectives": [
-    "Use Pod status, events, and container logs for different kinds of startup failures.",
-    "Test a request from the caller and follow it through DNS, Service, and backend.",
-    "Repair a selector mismatch and verify the fix from the client."
+    "Follow a fixed order when an app does not work.",
+    "Recognize the most common Pod problems by their status.",
+    "Trace a failing request from the caller to the app, and prove that your fix worked."
   ],
   "concepts": [
     {
@@ -56,40 +56,66 @@
     }
   ],
   "lab": "m06",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-locate-the-first-failed-boundary" aria-hidden="true" />Find the first part that failed
+## <span id="mental-model-locate-the-first-failed-boundary" aria-hidden="true" />"The shop is down!"
 
-Your frontend reports that the catalog is unavailable. At first, that symptom could mean the catalog did not start, DNS could not resolve its name, or the Service has no backend. Start by finding the first failed part of the path. Write down the caller, namespace, host, and port so you can repeat the exact request after a repair.
+Someone writes these four words, and most people start doing things at once. They restart a Pod, change a setting, restart everything. Sometimes it helps, and nobody knows why. Usually it destroys the evidence.
 
-**Conditions** describe whether particular states hold for an object, such as whether a Pod is ready. **Events** report recent activity around an object, such as a failed image pull or scheduling attempt. **Container logs** show messages written by the running application to standard output and error. Each answers a different question. Try the startup scene and decide which evidence to check before changing the workload.
+There is a better way. It feels slower and is much faster.
 
-<Scene id="m06-l03-startup" />
+<RealLife title="no light in the room">
 
-Open **Inspect the crash loop** to follow one container from its first failed start through the retry delay. `CrashLoopBackOff` tells you the container is waiting for another attempt. The previous container’s log tells you why this example failed.
+The lamp does not work. You do not tear open the wall. You check one thing after another, from the near to the far: Is the switch on? Is the bulb fine? Is it plugged in? Is there power in the rest of the house? The first "no" is your answer, and everything behind it does not matter.
 
-## <span id="walkthrough-inspect-startup-before-transport" aria-hidden="true" />Investigate startup before network traffic
+</RealLife>
 
-Use the `service-demo` Deployment from the previous lessons. First ask if it has any ready Pods. Use a real Pod name from the list in the remaining commands. A pending Pod can have a `FailedScheduling` event explaining why no node is a fit. A running container that restarts can have a useful error in the previous instance’s logs. If the image never started, look at Events because there is no application output from that attempt.
+An app in Kubernetes is such a chain. There are only two long questions, and always in this order:
+
+1. **Is the app itself up?** Pod, node, image, start, ready.
+2. **Does the request reach it?** Name, Service, endpoints, port, app.
+
+If the first answer is no, do not even look at the second.
+
+## Question 1: is the app up?
 
 ```bash
-kubectl get deployment service-demo
-kubectl get pods -l app=service-demo -o wide
-kubectl describe pod ACTUAL_POD_NAME
-kubectl logs ACTUAL_POD_NAME -c web --tail=100 --timestamps
-# Useful only if that container has a previous terminated instance:
-kubectl logs ACTUAL_POD_NAME -c web --previous --tail=100
+kubectl get pods -o wide
+```
+
+The status already tells you where to go:
+
+| Status | What it means in plain words | Where to look |
+| --- | --- | --- |
+| `Pending`, no node | No machine can take it | Events: too little memory? A rule that excludes all nodes? |
+| `ContainerCreating` for minutes | Waiting for a disk, a network or a setting | Events |
+| `ImagePullBackOff` | The image did not arrive | Events: name, tag, access |
+| `CreateContainerConfigError` | A ConfigMap or Secret is missing | Events: it names the missing one |
+| `CrashLoopBackOff` | It starts and dies, again and again | Logs of the **previous** try |
+| `Running`, but `0/1` | It runs, but says it is not ready | The readiness probe, and the logs |
+| `OOMKilled` | It used more memory than allowed | The memory limit, or a leak |
+
+Two sources answer almost all of this. **Events** tell you what Kubernetes tried. **Logs** tell you what the app said. If the app never started, there are no logs, so do not search for them.
+
+```bash
+kubectl describe pod NAME            # Events are at the end
+kubectl logs NAME                    # what the app says now
+kubectl logs NAME --previous         # what it said before it died
 kubectl get events --sort-by=.metadata.creationTimestamp
 ```
 
-## <span id="practice-reproduce-a-crash-loop" aria-hidden="true" />Reproduce and repair a crash loop
+<Scene id="m06-l03-startup" />
 
-Use the [disposable kind lab cluster](/labs/#setup) and source `lab-env.sh` first. The example container exits with code `1` until it receives `APP_CONFIG`. It uses a readiness check to report when startup succeeds.
+Open **Inspect the crash loop** to follow one container from its first failure through the waiting times.
+
+## <span id="practice-reproduce-a-crash-loop" aria-hidden="true" />Practice: a crash loop
+
+This app refuses to start without a certain setting. Use the [practice cluster](/labs/#setup) and run `source ./lab-env.sh` first.
 
 ```bash
 kubectl --context kind-kv-lab get namespace kv-lab >/dev/null 2>&1 || \
@@ -129,7 +155,7 @@ spec:
 YAML
 ```
 
-Wait for Kubernetes to delay another restart. Compare the Pod’s displayed status with the previous container’s log. The status tells you when to look. The log names the missing setting.
+Wait until the status says `CrashLoopBackOff`. Then ask the previous try what happened:
 
 ```bash
 kubectl --context kind-kv-lab -n kv-lab wait --for=create pod \
@@ -143,7 +169,7 @@ kubectl --context kind-kv-lab -n kv-lab get "pod/$pod"
 kubectl --context kind-kv-lab -n kv-lab logs "pod/$pod" -c app --previous
 ```
 
-Set the missing environment variable on the Deployment. That changes the Pod template, so the rollout creates a new Pod with the corrected configuration. After it becomes Ready, delete the teaching Deployment.
+`APP_CONFIG is required`. The status only told you *that* something is wrong. The log told you *what*. Now fix the cause, in the Deployment and not in the Pod:
 
 ```bash
 kubectl --context kind-kv-lab -n kv-lab set env deployment/trace-startup APP_CONFIG=ready
@@ -152,24 +178,25 @@ kubectl --context kind-kv-lab -n kv-lab get pods -l app=trace-startup
 kubectl --context kind-kv-lab -n kv-lab delete deployment trace-startup
 ```
 
-## <span id="follow-a-broken-request-one-hop-at-a-time" aria-hidden="true" />Follow the client request
+## <span id="follow-a-broken-request-one-hop-at-a-time" aria-hidden="true" />Question 2: does the request arrive?
 
-Once a backend is running, follow the request from `discovery-client`. Verify the client can resolve the Service. Inspect its selector and the actual Pod labels side by side. Read the EndpointSlice addresses and readiness conditions, then check that the target port reaches the application’s listener. Finally make the original request from the client. The result tells you whether the path works as a whole.
+The Pods are running and ready, but callers still get errors. Walk along the path, from the caller to the app. You learned all five stops in the last lessons:
 
-```bash
-kubectl get service service-demo -o yaml
-kubectl get pods -l app=service-demo --show-labels
-kubectl get endpointslices -l kubernetes.io/service-name=service-demo -o yaml
-# Use the existing debug client from the prior lesson.
-kubectl exec discovery-client -- nslookup service-demo
-kubectl exec discovery-client -- wget -qO- http://service-demo:8080/
-```
+| Stop | Question | Command |
+| --- | --- | --- |
+| 1. Name | Does the name lead to an address? | `nslookup SERVICE` from a Pod |
+| 2. Service | Does it exist, with the right port? | `kubectl get service NAME` |
+| 3. Endpoints | Is anybody behind it? | `kubectl get endpointslices` |
+| 4. Port | Does `targetPort` match the app? | `kubectl describe service NAME` |
+| 5. App | What does the app itself say? | `kubectl logs` |
+
+Always start from where the unhappy caller is. A test from your laptop goes a different way and proves something else.
 
 <Scene id="m06-l03-request" />
 
-## <span id="practice-repair-one-deliberate-mismatch" aria-hidden="true" />Repair the Service selector
+## <span id="practice-repair-one-deliberate-mismatch" aria-hidden="true" />Practice: a Service with nobody behind it
 
-Save the manifest as `debug-mismatch.yaml` and apply it alongside the working `service-demo` workload. There are two Services now. Make the same request to `debug-mismatch:8080` from the debug client and see where the evidence differs. That Service has a DNS entry, but its selector matches none of the intended Pods. Change its selector to `app: service-demo`, reapply, and check the slices before rerunning the request.
+This uses `service-demo` and `discovery-client` from the last two lessons. Save this second Service as `debug-mismatch.yaml`. It has a mistake that you will recognize:
 
 ```yaml
 apiVersion: v1
@@ -178,24 +205,72 @@ metadata:
   name: debug-mismatch
 spec:
   selector:
-    app: deliberately-unmatched # The intended Pods use app: service-demo.
+    app: deliberately-unmatched
   ports:
     - port: 8080
       targetPort: http
 ```
 
-Use the [Service troubleshooting lab](/labs/m06/) to repeat the exercise with its own test names and cleanup steps. Write down the symptom, the observation that explained it, and the result after the fix. That record helps when a later fault produces the same symptom for a different reason.
+```bash
+kubectl apply -f debug-mismatch.yaml
+kubectl exec discovery-client -- wget -qO- -T 3 http://debug-mismatch:8080/
+kubectl exec discovery-client -- nslookup debug-mismatch.default.svc.cluster.local
+kubectl get endpointslices -l kubernetes.io/service-name=debug-mismatch
+```
 
-## <span id="pitfalls" aria-hidden="true" />Collect evidence from the failing caller
+The call fails. The name works. The list of endpoints is empty (`<unset>`). So the first "no" is at stop 3. Compare the selector with the labels, fix it, and then **repeat the very same call**:
 
-Events can expire and repeated failures can be grouped. Capture recent evidence while the failure is happening. A test from a different namespace or container might have different DNS search paths, policy, or networking. Try from the original caller whenever possible. After the exercise delete the deliberately broken Service and the temporary client when they are no longer needed.
+```bash
+kubectl get pods --show-labels
+kubectl patch service debug-mismatch -p '{"spec":{"selector":{"app":"service-demo"}}}'
+kubectl exec discovery-client -- wget -qO- -T 3 http://debug-mismatch:8080/
+```
+
+Only the last line proves that you fixed it. "The patch was accepted" is not proof. "The page is back" is.
+
+```bash
+kubectl delete service debug-mismatch service-demo
+kubectl delete deployment service-demo
+kubectl delete pod discovery-client
+```
+
+## <span id="pitfalls" aria-hidden="true" />Habits of people who are good at this
+
+**They look before they touch.** Restarting a Pod deletes its logs and its story. Copy what you need first.
+
+**They change one thing at a time.** After three changes at once, you do not know which one helped, or which one made it worse.
+
+**They ask what changed.** Most problems start with a release or a new setting. `kubectl rollout history` often gives the answer in seconds.
+
+**They write down one line afterwards.** What we saw, what it was, how we proved it. Next time it takes two minutes.
+
+And be quick with events. By default, the cluster forgets them after one hour.
+
+<KeyPoints>
+
+- First ask whether the app is up. Then ask whether the request arrives.
+- The first "no" in the chain is the place to work on.
+- Events tell what Kubernetes tried. Logs tell what the app said. `--previous` shows the last words of a crashed one.
+- Test from where the caller is, and repeat the same test after the fix.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+Troubleshooting is the largest part of the CKA, 30 percent. This lesson is the routine for it. In the exam, verify every fix with the same request that failed, and move on after about ten minutes if you are stuck. You can come back later.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The catalog Pods are ready. The short Service name resolves, but the request times out. What would you check before restarting the Pods?</summary>
+<summary>All Pods are ready. The short name of the Service resolves. The request fails. What do you check next, and why not the Pods?</summary>
 
-Compare the Service selector with the Pod labels, inspect EndpointSlice readiness and ports, and verify the application’s listener. These checks can expose a bad Service mapping while the Pods themselves remain healthy. If the mapping is correct, continue through the caller’s policy and network path.
+Check the endpoints of the Service, and after that its target port. The app is up and the name works, so stops 1 and 2 are fine. Restarting healthy Pods would only cost time and evidence.
 
 </details>
+
+Now do it without help. The [Service lab](/labs/m06/) and the [puzzles](/puzzles/) give you broken clusters to repair, and the [debugger](/stuck-pod/) explains the output of a stuck Pod.
+
+You have finished the foundations. You can run an app, keep it running, let others reach it, and find out what is wrong. In the next level, you make it ready for real life.

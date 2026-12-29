@@ -1,4 +1,11 @@
 export const moduleLabFiles: Record<string, readonly string[]> = {
+  "m23": [
+    "README.md",
+    "_common.sh",
+    "resources.yaml",
+    "run.sh",
+    "cleanup.sh"
+  ],
   "m01": [
     "README.md",
     "_common.sh",

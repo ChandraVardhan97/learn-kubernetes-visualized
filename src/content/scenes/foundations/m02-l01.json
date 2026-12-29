@@ -1,14 +1,14 @@
 [
   {
     "id": "m02-l01-api-store",
-    "title": "The API is the coordination boundary",
+    "title": "Everything goes over the counter",
     "kind": "cluster",
-    "description": "Show supported client access to persisted cluster objects.",
-    "assumption": "One logical API server and one logical etcd store represent potentially replicated services.",
+    "description": "See how your order reaches the order book, and who may write in it.",
+    "assumption": "One counter and one order book are shown. Large clusters run several copies of both.",
     "frames": [
       {
-        "title": "Submit an object request",
-        "narration": "kubectl addresses the API server, which checks identity, permissions, admission, and object validity.",
+        "title": "You hand in an order",
+        "narration": "kubectl talks to the API server and nobody else. The API server checks who you are, what you may do, and if the order makes sense.",
         "nodes": [
           {
             "id": "client",
@@ -35,15 +35,15 @@
         "edges": [
           {
             "to": "api",
-            "label": "API request",
+            "label": "order",
             "state": "active",
             "from": "client"
           }
         ]
       },
       {
-        "title": "Persist API state",
-        "narration": "The API server stores accepted object state in etcd. Clients do not write the state database directly.",
+        "title": "The order goes into the book",
+        "narration": "The API server writes the order into etcd. It is the only one who writes there.",
         "nodes": [
           {
             "id": "api",
@@ -54,24 +54,24 @@
           },
           {
             "id": "store",
-            "label": "etcd: API objects",
+            "label": "etcd: the order book",
             "type": "storage",
             "state": "ready",
-            "detail": "Durable Pod object, not a process"
+            "detail": "The order for a Pod, not a running Pod"
           }
         ],
         "edges": [
           {
             "to": "store",
-            "label": "persist",
+            "label": "write down",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Observe through the API",
-        "narration": "Controllers and node agents read/watch through the API. Persisted intent is available before workload execution completes.",
+        "title": "The staff read the news",
+        "narration": "The other parts of the cluster watch the API server. They see your new order and start to work on it.",
         "nodes": [
           {
             "id": "api",
@@ -98,13 +98,13 @@
         "edges": [
           {
             "to": "controller",
-            "label": "object observations",
+            "label": "sees new orders",
             "state": "active",
             "from": "api"
           },
           {
             "to": "kubelet",
-            "label": "assigned Pod observations",
+            "label": "sees its own Pods",
             "state": "active",
             "from": "api"
           }
@@ -114,23 +114,23 @@
     "variants": [
       {
         "id": "m02-l01-api-store-failure",
-        "label": "Failure: API accepted, application still unavailable",
-        "description": "Failure: API accepted, application still unavailable",
+        "label": "When the order is fine but the food never comes",
+        "description": "The cluster accepts your Pod, and the app still does not run.",
         "frames": [
           {
-            "title": "Object acceptance succeeds",
-            "narration": "The submitted Pod is a valid object and is persisted. That response is about the API operation.",
+            "title": "Accepted and written down",
+            "narration": "The order is written correctly, so the counter says \"created\". It says nothing more than that.",
             "nodes": [
               {
                 "id": "api",
-                "label": "Created response",
+                "label": "Answer: created",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Pod object exists",
+                "label": "Pod is in the order book",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -139,15 +139,15 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "accepted intent",
+                "label": "order accepted",
                 "state": "active",
                 "from": "api"
               }
             ]
           },
           {
-            "title": "Execution fails later",
-            "narration": "The assigned node cannot retrieve the image. API success did not validate registry availability.",
+            "title": "Something goes wrong in the kitchen",
+            "narration": "The node cannot find the image. The counter did not check the warehouse when it took your order.",
             "nodes": [
               {
                 "id": "pod",
@@ -180,15 +180,15 @@
               },
               {
                 "to": "pod",
-                "label": "waiting status",
+                "label": "status: waiting",
                 "state": "active",
                 "from": "runtime"
               }
             ]
           },
           {
-            "title": "Inspect downstream evidence",
-            "narration": "Read the Pod events through the API and fix the execution failure. Recreating valid YAML alone will not repair a missing image.",
+            "title": "Ask what happened after the order",
+            "narration": "Read the events of the Pod. They tell you what went wrong. Sending the same order again gives the same result.",
             "nodes": [
               {
                 "id": "client",
@@ -199,7 +199,7 @@
               },
               {
                 "id": "api",
-                "label": "API events/status",
+                "label": "Events of the Pod",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
@@ -208,7 +208,7 @@
             "edges": [
               {
                 "to": "api",
-                "label": "inspect Pod evidence",
+                "label": "read",
                 "state": "active",
                 "from": "client"
               }
@@ -220,14 +220,14 @@
   },
   {
     "id": "m02-l01-worker",
-    "title": "From placement to a local executable",
+    "title": "Who does what for one Pod",
     "kind": "flow",
-    "description": "Assign separate work to controller, scheduler, kubelet, and runtime.",
-    "assumption": "One ordinary controller-owned Pod is shown; static Pods and direct nodeName overrides are excluded.",
+    "description": "Four parts of the cluster work one after another to start one Pod.",
+    "assumption": "A normal Pod that belongs to a ReplicaSet is shown.",
     "frames": [
       {
-        "title": "Create the missing object",
-        "narration": "The ReplicaSet controller sees a shortage and creates a Pod object through the API. It has no node assignment yet.",
+        "title": "A supervisor asks for a Pod",
+        "narration": "The ReplicaSet controller sees that a Pod is missing. It writes a new Pod in the order book. The Pod has no place yet.",
         "nodes": [
           {
             "id": "rs",
@@ -238,7 +238,7 @@
           },
           {
             "id": "pod",
-            "label": "Unassigned Pod",
+            "label": "Pod without a node",
             "type": "pod",
             "state": "idle",
             "detail": ""
@@ -254,21 +254,21 @@
         "edges": [
           {
             "to": "api",
-            "label": "create Pod",
+            "label": "one more Pod",
             "state": "active",
             "from": "rs"
           },
           {
             "to": "pod",
-            "label": "persist object",
+            "label": "write down",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Bind an eligible node",
-        "narration": "The scheduler chooses a suitable worker and records the binding. This is a placement decision, not a container launch.",
+        "title": "The planner picks a kitchen",
+        "narration": "The scheduler chooses a node with enough room and writes the choice on the Pod. It does not start anything.",
         "nodes": [
           {
             "id": "sched",
@@ -295,7 +295,7 @@
         "edges": [
           {
             "to": "pod",
-            "label": "bind node-a",
+            "label": "choose node-a",
             "state": "active",
             "from": "sched"
           },
@@ -308,8 +308,8 @@
         ]
       },
       {
-        "title": "Execute on the worker",
-        "narration": "The kubelet observes its assignment and uses CRI to ask the runtime to prepare and start containers, then reports status.",
+        "title": "The head chef gets to work",
+        "narration": "The kubelet on that node sees its new task. It asks the runtime to start the container and reports back.",
         "nodes": [
           {
             "id": "kubelet",
@@ -327,7 +327,7 @@
           },
           {
             "id": "process",
-            "label": "Application process",
+            "label": "App",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -336,13 +336,13 @@
         "edges": [
           {
             "to": "runtime",
-            "label": "CRI operations",
+            "label": "start a container",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "process",
-            "label": "create + start",
+            "label": "start",
             "state": "active",
             "from": "runtime"
           }
@@ -352,12 +352,12 @@
     "variants": [
       {
         "id": "m02-l01-worker-failure",
-        "label": "Failure: no eligible node",
-        "description": "Failure: no eligible node",
+        "label": "When no kitchen fits",
+        "description": "The Pod exists, but no node can take it.",
         "frames": [
           {
-            "title": "A Pod exists without placement",
-            "narration": "The controller has created the desired object. The scheduler must still find an eligible worker.",
+            "title": "The Pod is waiting for a place",
+            "narration": "It is in the order book. Its status is Pending.",
             "nodes": [
               {
                 "id": "pod",
@@ -377,33 +377,33 @@
             "edges": [
               {
                 "to": "sched",
-                "label": "needs placement",
+                "label": "needs a node",
                 "state": "active",
                 "from": "pod"
               }
             ]
           },
           {
-            "title": "Constraints exclude workers",
-            "narration": "No worker meets the Pod requirements. The scheduler records failure evidence; no kubelet launches it.",
+            "title": "Every node says no",
+            "narration": "No node has what the Pod asks for, for example enough memory. The scheduler writes down the reason. No kubelet does anything.",
             "nodes": [
               {
                 "id": "sched",
-                "label": "No feasible node",
+                "label": "No node fits",
                 "type": "control",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "node",
-                "label": "Worker lacks fit",
+                "label": "Worker: not enough room",
                 "type": "node",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Still unassigned",
+                "label": "Pod still has no node",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -412,26 +412,26 @@
             "edges": [
               {
                 "to": "node",
-                "label": "cannot fit",
+                "label": "no room",
                 "state": "blocked",
                 "from": "sched"
               }
             ]
           },
           {
-            "title": "Correct placement inputs",
-            "narration": "Inspect FailedScheduling events, then change capacity or constraints. Restarting an application that has never started cannot solve placement.",
+            "title": "Change what the Pod asks for, or add room",
+            "narration": "Look for the event FailedScheduling. Restarting does not help an app that has never started.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Inspect Pod events",
+                "label": "Read the events",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Requirements corrected",
+                "label": "Pod asks for less",
                 "type": "pod",
                 "state": "active",
                 "detail": ""
@@ -440,7 +440,7 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "fix placement cause",
+                "label": "fix the cause",
                 "state": "active",
                 "from": "operator"
               }

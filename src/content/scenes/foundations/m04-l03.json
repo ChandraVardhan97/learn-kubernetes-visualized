@@ -1,14 +1,14 @@
 [
   {
     "id": "m04-l03-config",
-    "title": "Environment snapshots and projected files",
+    "title": "A note in your pocket, or a notice on the wall",
     "kind": "flow",
-    "description": "Contrast startup-time environment injection with eventual projected-file refresh.",
-    "assumption": "A normal whole-volume ConfigMap mount is used; subPath and application API watches are excluded.",
+    "description": "See when an app gets a changed setting.",
+    "assumption": "The whole ConfigMap is mounted as a folder. A single file mounted with subPath behaves differently, as the other case shows.",
     "frames": [
       {
-        "title": "Prepare two consumption paths",
-        "narration": "The kubelet reads the namespaced ConfigMap while preparing the container. MODE becomes an environment value and settings.ini becomes a mounted file.",
+        "title": "Two ways to hand over settings",
+        "narration": "MODE becomes an environment variable, like a note in the pocket of the app. settings.ini becomes a file, like a notice on the wall.",
         "nodes": [
           {
             "id": "cm",
@@ -42,27 +42,27 @@
         "edges": [
           {
             "to": "env",
-            "label": "startup snapshot",
+            "label": "copied at the start",
             "state": "active",
             "from": "cm"
           },
           {
             "to": "file",
-            "label": "projection",
+            "label": "file",
             "state": "active",
             "from": "cm"
           },
           {
             "to": "app",
-            "label": "container environment",
+            "label": "reads",
             "state": "active",
             "from": "env"
           }
         ]
       },
       {
-        "title": "Update the ConfigMap",
-        "narration": "The API now stores new values. The existing process environment is unchanged, while normal mounted projections refresh eventually.",
+        "title": "Somebody changes the setting",
+        "narration": "The file is updated after a short while. The note in the pocket stays the same.",
         "nodes": [
           {
             "id": "cm",
@@ -73,21 +73,21 @@
           },
           {
             "id": "env",
-            "label": "Still MODE=training",
+            "label": "MODE is still training",
             "type": "object",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "file",
-            "label": "Projection updating",
+            "label": "File is being updated",
             "type": "storage",
             "state": "active",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "Same running process",
+            "label": "Same running app",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -96,39 +96,39 @@
         "edges": [
           {
             "to": "file",
-            "label": "eventual refresh",
+            "label": "after a while",
             "state": "active",
             "from": "cm"
           },
           {
             "to": "app",
-            "label": "unchanged snapshot",
+            "label": "no change",
             "state": "active",
             "from": "env"
           }
         ]
       },
       {
-        "title": "Adopt the new values deliberately",
-        "narration": "The file can contain green while the app still caches blue. Reload logic or a deliberate rollout is needed for consumer adoption and new environment values.",
+        "title": "The app has to look again",
+        "narration": "The file says green, but the app may still remember blue. It must read the file again, or you start new Pods.",
         "nodes": [
           {
             "id": "file",
-            "label": "File now color=green",
+            "label": "File now says green",
             "type": "storage",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "App reloads configuration",
+            "label": "App reads it again",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "env",
-            "label": "New container: MODE=staging",
+            "label": "New Pod: MODE=staging",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -137,13 +137,13 @@
         "edges": [
           {
             "to": "app",
-            "label": "reread/reload",
+            "label": "read again",
             "state": "active",
             "from": "file"
           },
           {
             "to": "app",
-            "label": "after deliberate restart",
+            "label": "after a restart",
             "state": "active",
             "from": "env"
           }
@@ -153,12 +153,12 @@
     "variants": [
       {
         "id": "m04-l03-config-failure",
-        "label": "Failure: subPath freezes the mounted projection",
-        "description": "Failure: subPath freezes the mounted projection",
+        "label": "When one single file is mounted",
+        "description": "With subPath, the file never gets the update.",
         "frames": [
           {
-            "title": "Mount one key with subPath",
-            "narration": "A container uses a subPath mount for one ConfigMap file. This differs from a normal directory projection.",
+            "title": "Only one key is mounted",
+            "narration": "The container uses subPath to place one file in a folder.",
             "nodes": [
               {
                 "id": "cm",
@@ -169,7 +169,7 @@
               },
               {
                 "id": "mount",
-                "label": "subPath file mount",
+                "label": "One file with subPath",
                 "type": "storage",
                 "state": "warning",
                 "detail": ""
@@ -185,7 +185,7 @@
             "edges": [
               {
                 "to": "mount",
-                "label": "initial content",
+                "label": "copied at the start",
                 "state": "active",
                 "from": "cm"
               },
@@ -198,19 +198,19 @@
             ]
           },
           {
-            "title": "The source object changes",
-            "narration": "The ConfigMap update does not automatically refresh this subPath-mounted file. Waiting alone does not establish the intended update path.",
+            "title": "The ConfigMap changes, the file does not",
+            "narration": "It does not help to wait. A subPath file stays as it was when the container started.",
             "nodes": [
               {
                 "id": "cm",
-                "label": "Updated ConfigMap",
+                "label": "Changed ConfigMap",
                 "type": "object",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "mount",
-                "label": "Old mounted content",
+                "label": "File is still the old one",
                 "type": "storage",
                 "state": "warning",
                 "detail": ""
@@ -219,26 +219,26 @@
             "edges": [
               {
                 "to": "mount",
-                "label": "no automatic refresh",
+                "label": "no update",
                 "state": "blocked",
                 "from": "cm"
               }
             ]
           },
           {
-            "title": "Choose an explicit rollout or mount design",
-            "narration": "Replace the Pod through a deliberate workload rollout, or use a normal projected directory mount with application reload behavior. Waiting for this existing subPath mount alone will not deliver updates.",
+            "title": "Start new Pods",
+            "narration": "kubectl rollout restart gives you Pods with the new file. Or mount the whole folder instead.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Choose update contract",
+                "label": "Restart the Pods",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "app",
-                "label": "New configuration adopted",
+                "label": "App has the new setting",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -247,7 +247,7 @@
             "edges": [
               {
                 "to": "app",
-                "label": "deliberate delivery + reload",
+                "label": "new file",
                 "state": "active",
                 "from": "operator"
               }
@@ -259,32 +259,32 @@
   },
   {
     "id": "m04-l03-secret",
-    "title": "Encoding is not confidentiality",
+    "title": "A sealed envelope is not a safe",
     "kind": "policy",
-    "description": "Trace Secret bytes through API access and a scoped mount.",
-    "assumption": "A fake Opaque token is shown; encryption at rest and external stores depend on cluster configuration.",
+    "description": "Follow a password from the cluster to the one container that needs it.",
+    "assumption": "The password in this example is not real. If Secrets are encrypted in etcd depends on how the cluster is set up.",
     "frames": [
       {
-        "title": "Write the dummy Secret",
-        "narration": "stringData accepts convenient plain strings. The resulting Secret data is encoded for API representation, not made secret by the encoding.",
+        "title": "The password is stored",
+        "narration": "You write it as normal text. Kubernetes stores it in base64, which is only another way of writing it. Anybody can turn it back.",
         "nodes": [
           {
             "id": "input",
-            "label": "Dummy plaintext token",
+            "label": "Practice password",
             "type": "object",
             "state": "active",
             "detail": ""
           },
           {
             "id": "api",
-            "label": "Secret API object",
+            "label": "Secret",
             "type": "control",
             "state": "active",
             "detail": ""
           },
           {
             "id": "data",
-            "label": "Base64 representation",
+            "label": "The same text in base64",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -293,39 +293,39 @@
         "edges": [
           {
             "to": "api",
-            "label": "write stringData",
+            "label": "save",
             "state": "active",
             "from": "input"
           },
           {
             "to": "data",
-            "label": "encode bytes",
+            "label": "written another way",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Authorize access and protect storage",
-        "narration": "Confidentiality requires least-privilege access and appropriate storage protections. A permitted reader can decode the bytes.",
+        "title": "Lock the room, not just the envelope",
+        "narration": "Real protection comes from two things: only a few people may read Secrets, and etcd is encrypted.",
         "nodes": [
           {
             "id": "reader",
-            "label": "Authorized reader",
+            "label": "Person with permission",
             "type": "actor",
             "state": "active",
             "detail": ""
           },
           {
             "id": "api",
-            "label": "API authorization",
+            "label": "Access rules",
             "type": "control",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "store",
-            "label": "etcd protection configured",
+            "label": "Encrypted etcd",
             "type": "storage",
             "state": "active",
             "detail": ""
@@ -334,39 +334,39 @@
         "edges": [
           {
             "to": "api",
-            "label": "read if permitted",
+            "label": "may read",
             "state": "active",
             "from": "reader"
           },
           {
             "to": "store",
-            "label": "persist/access",
+            "label": "stored safely",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Mount only where needed",
-        "narration": "The kubelet delivers the Secret to the selected container volume. The application must avoid logging or exposing its contents.",
+        "title": "Give it to one container",
+        "narration": "The Secret is mounted only in the container that needs it. The app must not print it in its logs.",
         "nodes": [
           {
             "id": "secret",
-            "label": "Namespaced Secret",
+            "label": "Secret",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "mount",
-            "label": "Read-only token mount",
+            "label": "File in the container",
             "type": "storage",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "Selected app container",
+            "label": "The one container",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -375,13 +375,13 @@
         "edges": [
           {
             "to": "mount",
-            "label": "project bytes",
+            "label": "as a file",
             "state": "active",
             "from": "secret"
           },
           {
             "to": "app",
-            "label": "minimum necessary access",
+            "label": "may read",
             "state": "active",
             "from": "mount"
           }
@@ -391,30 +391,30 @@
     "variants": [
       {
         "id": "m04-l03-secret-failure",
-        "label": "Failure: a Pod creator can expose a Secret indirectly",
-        "description": "Failure: a Pod creator can expose a Secret indirectly",
+        "label": "When the back door is open",
+        "description": "A person may not read Secrets, but may create Pods.",
         "frames": [
           {
-            "title": "Direct Secret read is denied",
-            "narration": "A user cannot get Secrets directly but can create arbitrary Pods in the same namespace.",
+            "title": "The front door is locked",
+            "narration": "This person cannot run kubectl get secret.",
             "nodes": [
               {
                 "id": "user",
-                "label": "Pod-creation permission",
+                "label": "Person who may create Pods",
                 "type": "actor",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "api",
-                "label": "Direct Secret get denied",
+                "label": "May not read Secrets",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "secret",
-                "label": "Namespace Secret",
+                "label": "Secret",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -423,15 +423,15 @@
             "edges": [
               {
                 "to": "api",
-                "label": "get Secret denied",
+                "label": "no",
                 "state": "blocked",
                 "from": "user"
               }
             ]
           },
           {
-            "title": "Workload creation provides another path",
-            "narration": "A created Pod can mount that namespace\u2019s Secret and run code that reads it unless other controls prevent this configuration.",
+            "title": "A Pod can read it for them",
+            "narration": "They create a Pod in the same namespace that mounts the Secret and prints it.",
             "nodes": [
               {
                 "id": "user",
@@ -449,7 +449,7 @@
               },
               {
                 "id": "secret",
-                "label": "Secret content exposed",
+                "label": "Password is printed",
                 "type": "object",
                 "state": "failed",
                 "detail": ""
@@ -458,32 +458,32 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "create workload",
+                "label": "create",
                 "state": "active",
                 "from": "user"
               },
               {
                 "to": "pod",
-                "label": "volume access",
+                "label": "read",
                 "state": "active",
                 "from": "secret"
               }
             ]
           },
           {
-            "title": "Protect the workload boundary too",
-            "narration": "Restrict workload creation and admission along with Secret API access. Base64 does not stop an authorized execution path from reading bytes.",
+            "title": "Lock both doors",
+            "narration": "In a namespace with important Secrets, be careful who may create Pods.",
             "nodes": [
               {
                 "id": "policy",
-                "label": "Least privilege + admission",
+                "label": "Few people may create Pods",
                 "type": "control",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "secret",
-                "label": "Scoped secret access",
+                "label": "Password stays safe",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -492,7 +492,7 @@
             "edges": [
               {
                 "to": "secret",
-                "label": "enforce access design",
+                "label": "protects",
                 "state": "active",
                 "from": "policy"
               }

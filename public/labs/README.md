@@ -1,6 +1,8 @@
 # Kubernetes, Visualized — local lab bundle
 
-This bundle contains 20 module labs, three capstones in m20, a separate offline restore exercise in m18, six optional practice challenges, four labs for Going further (m21 and m22), and kind.yaml. All resources target the disposable kind-kv-lab context and kv-lab namespace. Use Docker, kind v0.33.0, kubectl v1.37.x and Python 3. Scripts fail closed if the named cluster/context identity does not match. Open each exercise README for the objective, starting state, commands, solution, verification and cleanup.
+These are the practice labs of the site. Start with m23, then follow the order on the [labs page](https://learn-k8s.chandubodduluri.com/labs/).
+
+Inside you find 21 module labs, three larger projects in m20, an extra exercise in m18 that restores a cluster offline, six optional challenges, four labs for Going further (m21 and m22), and kind.yaml, which describes the practice cluster. You need Docker and Python 3. Setup brings kind v0.33.0 and kubectl v1.37.x. Every command works only on the practice cluster, kind-kv-lab, in the namespace kv-lab. The scripts stop if they find another cluster under that name. Each folder has a README with the goal, the commands, the solution, a check and the cleanup.
 
 ## Prepare your machine
 
@@ -15,7 +17,7 @@ Setup uses the same bundle for both platforms and installs the pinned tools in i
 # From the extracted bundle in Bash:
 bash setup.sh && source ./lab-env.sh
 (
-  cd m02 && bash run.sh && bash cleanup.sh
+  cd m23 && bash run.sh && bash cleanup.sh
 )
 ```
 

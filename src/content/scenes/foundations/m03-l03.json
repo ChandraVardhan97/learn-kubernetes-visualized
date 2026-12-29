@@ -1,14 +1,14 @@
 [
   {
     "id": "m03-l03-context",
-    "title": "A context chooses three defaults",
+    "title": "Check who you are calling",
     "kind": "flow",
-    "description": "Map the friendly context name to endpoint, credentials, and namespace.",
-    "assumption": "One kubeconfig context is selected; credential values are intentionally never shown.",
+    "description": "A context is like a contact in your phone. It has a name, but the number behind it is what counts.",
+    "assumption": "One context is shown. Real passwords and keys are never drawn.",
     "frames": [
       {
-        "title": "Read the context mapping",
-        "narration": "The current context references a cluster definition, a user configuration, and a default namespace. Its display name alone proves none of these.",
+        "title": "What is behind the name",
+        "narration": "A context holds three things: which cluster, which user, and which namespace. The name alone proves nothing.",
         "nodes": [
           {
             "id": "ctx",
@@ -26,7 +26,7 @@
           },
           {
             "id": "user",
-            "label": "Credential configuration",
+            "label": "User and key",
             "type": "actor",
             "state": "ready",
             "detail": ""
@@ -42,27 +42,27 @@
         "edges": [
           {
             "to": "cluster",
-            "label": "cluster reference",
+            "label": "cluster",
             "state": "active",
             "from": "ctx"
           },
           {
             "to": "user",
-            "label": "user reference",
+            "label": "user",
             "state": "active",
             "from": "ctx"
           },
           {
             "to": "ns",
-            "label": "namespace default",
+            "label": "namespace",
             "state": "active",
             "from": "ctx"
           }
         ]
       },
       {
-        "title": "Make a scoped request",
-        "narration": "kubectl uses the selected endpoint and credentials, then addresses a namespaced resource in training. Server authorization still applies.",
+        "title": "A command uses all three",
+        "narration": "kubectl calls that cluster, as that user, in the namespace training. The cluster still checks if you may do it.",
         "nodes": [
           {
             "id": "cli",
@@ -73,7 +73,7 @@
           },
           {
             "id": "api",
-            "label": "Chosen API endpoint",
+            "label": "This cluster",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -89,32 +89,32 @@
         "edges": [
           {
             "to": "api",
-            "label": "authenticated request",
+            "label": "as this user",
             "state": "active",
             "from": "cli"
           },
           {
             "to": "ns",
-            "label": "namespace scope",
+            "label": "in this namespace",
             "state": "active",
             "from": "api"
           }
         ]
       },
       {
-        "title": "Override explicitly when needed",
-        "narration": "--context and -n make the destination visible for this command. They do not create namespaces or grant permissions.",
+        "title": "Say it out loud",
+        "narration": "With --context and -n you name the target in the command itself. That is the safest way when it matters.",
         "nodes": [
           {
             "id": "cli",
-            "label": "Explicit context + namespace",
+            "label": "--context and -n",
             "type": "actor",
             "state": "active",
             "detail": ""
           },
           {
             "id": "api",
-            "label": "Verified lab API",
+            "label": "Practice cluster",
             "type": "control",
             "state": "ready",
             "detail": ""
@@ -130,13 +130,13 @@
         "edges": [
           {
             "to": "api",
-            "label": "chosen endpoint",
+            "label": "this cluster",
             "state": "active",
             "from": "cli"
           },
           {
             "to": "ns",
-            "label": "explicit request scope",
+            "label": "this namespace",
             "state": "active",
             "from": "api"
           }
@@ -146,12 +146,12 @@
     "variants": [
       {
         "id": "m03-l03-context-failure",
-        "label": "Failure: a reassuring name points elsewhere",
-        "description": "Failure: a reassuring name points elsewhere",
+        "label": "When the name is not the number",
+        "description": "The contact says \"training\", but the number belongs to somebody else.",
         "frames": [
           {
-            "title": "The context name looks safe",
-            "narration": "A local context is named training, but its referenced cluster definition points to a different endpoint.",
+            "title": "It looks safe",
+            "narration": "Your context has the name training. The address behind it is another cluster.",
             "nodes": [
               {
                 "id": "ctx",
@@ -162,7 +162,7 @@
               },
               {
                 "id": "api",
-                "label": "Unintended API endpoint",
+                "label": "Address of another cluster",
                 "type": "control",
                 "state": "warning",
                 "detail": ""
@@ -171,15 +171,15 @@
             "edges": [
               {
                 "to": "api",
-                "label": "actual cluster reference",
+                "label": "really points to",
                 "state": "active",
                 "from": "ctx"
               }
             ]
           },
           {
-            "title": "A short command uses hidden defaults",
-            "narration": "A mutation without explicit verified targeting can reach the unintended cluster with the configured credentials.",
+            "title": "One short command",
+            "narration": "You type a delete command without checking. It goes to the wrong cluster, with rights that work there.",
             "nodes": [
               {
                 "id": "cli",
@@ -199,26 +199,26 @@
             "edges": [
               {
                 "to": "api",
-                "label": "unintended request",
+                "label": "by mistake",
                 "state": "active",
                 "from": "cli"
               }
             ]
           },
           {
-            "title": "Verify mappings before writes",
-            "narration": "Inspect the endpoint and namespace, then use an explicit verified context. Renaming a context does not change its server mapping.",
+            "title": "Check the number first",
+            "narration": "Look at the address of the cluster before you change something. Giving a context a new name does not change where it goes.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Inspect context mapping",
+                "label": "Check the address first",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "api",
-                "label": "Verified lab destination",
+                "label": "Right cluster",
                 "type": "control",
                 "state": "ready",
                 "detail": ""
@@ -227,7 +227,7 @@
             "edges": [
               {
                 "to": "api",
-                "label": "read-only confirmation",
+                "label": "only look",
                 "state": "active",
                 "from": "operator"
               }
@@ -239,14 +239,14 @@
   },
   {
     "id": "m03-l03-evidence",
-    "title": "Choose a tool for the question",
+    "title": "Four questions, four commands",
     "kind": "flow",
-    "description": "Separate object state, schema, events, and process output.",
-    "assumption": "One Pod is the investigation target; commands use the already verified context.",
+    "description": "get, describe, explain and logs answer different questions.",
+    "assumption": "One Pod is shown, and you have already checked that you are on the right cluster.",
     "frames": [
       {
-        "title": "Ask what exists",
-        "narration": "get returns the live API representation or summary. It answers which object and state the API currently reports.",
+        "title": "What is there?",
+        "narration": "kubectl get lists your objects and their state. Start here.",
         "nodes": [
           {
             "id": "cli",
@@ -257,7 +257,7 @@
           },
           {
             "id": "api",
-            "label": "Live Pod object",
+            "label": "Pod and its state",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -266,15 +266,15 @@
         "edges": [
           {
             "to": "api",
-            "label": "read current object",
+            "label": "what is there?",
             "state": "active",
             "from": "cli"
           }
         ]
       },
       {
-        "title": "Ask why startup stalled",
-        "narration": "describe combines fields and events. explain reads schema documentation rather than the running application.",
+        "title": "Why does it not start?",
+        "narration": "kubectl describe shows the details and the events, which work like a diary. kubectl explain is something else: it is the manual for the fields.",
         "nodes": [
           {
             "id": "describe",
@@ -285,7 +285,7 @@
           },
           {
             "id": "events",
-            "label": "Pod events + conditions",
+            "label": "Events of the Pod",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -299,7 +299,7 @@
           },
           {
             "id": "schema",
-            "label": "API field schema",
+            "label": "Manual for the fields",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -308,21 +308,21 @@
         "edges": [
           {
             "to": "events",
-            "label": "inspect symptoms",
+            "label": "why?",
             "state": "active",
             "from": "describe"
           },
           {
             "to": "schema",
-            "label": "learn field meaning",
+            "label": "look up a field",
             "state": "active",
             "from": "explain"
           }
         ]
       },
       {
-        "title": "Ask what the process emitted",
-        "narration": "logs reads container output. Select the container and use previous when inspecting the last terminated instance.",
+        "title": "What did the app say?",
+        "narration": "kubectl logs shows what the program printed. Add --previous to read the last run before a restart.",
         "nodes": [
           {
             "id": "cli",
@@ -333,7 +333,7 @@
           },
           {
             "id": "output",
-            "label": "Container stdout/stderr",
+            "label": "What the app printed",
             "type": "object",
             "state": "ready",
             "detail": ""
@@ -349,13 +349,13 @@
         "edges": [
           {
             "to": "output",
-            "label": "process emits",
+            "label": "prints",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "cli",
-            "label": "read output",
+            "label": "read",
             "state": "active",
             "from": "output"
           }
@@ -365,12 +365,12 @@
     "variants": [
       {
         "id": "m03-l03-evidence-failure",
-        "label": "Failure: empty listing from the wrong scope",
-        "description": "Failure: empty listing from the wrong scope",
+        "label": "When you look in the wrong room",
+        "description": "The list is empty, but nothing was deleted.",
         "frames": [
           {
-            "title": "Change the namespace default",
-            "narration": "The context now defaults to selection-lab, while the target Pod lives in path-lab.",
+            "title": "You changed your default namespace",
+            "narration": "You are now in selection-lab. Your Pod is in path-lab.",
             "nodes": [
               {
                 "id": "ctx",
@@ -390,19 +390,19 @@
             "edges": []
           },
           {
-            "title": "Get returns no matching objects",
-            "narration": "The request succeeds but returns an empty set in selection-lab. This does not prove the path-lab object was deleted.",
+            "title": "\"No resources found\"",
+            "narration": "The answer is correct for this room. It says nothing about the other rooms.",
             "nodes": [
               {
                 "id": "cli",
-                "label": "get pods: empty set",
+                "label": "No resources found",
                 "type": "actor",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "ns",
-                "label": "selection-lab scope",
+                "label": "You look in selection-lab",
                 "type": "object",
                 "state": "idle",
                 "detail": ""
@@ -418,15 +418,15 @@
             "edges": [
               {
                 "to": "ns",
-                "label": "request scope",
+                "label": "looked here",
                 "state": "active",
                 "from": "cli"
               }
             ]
           },
           {
-            "title": "Address the original namespace",
-            "narration": "Query path-lab explicitly with the verified context. Preserve resource scope as part of every diagnosis.",
+            "title": "Look in the right one",
+            "narration": "Add -n path-lab, or use -A to see all namespaces.",
             "nodes": [
               {
                 "id": "cli",
@@ -437,7 +437,7 @@
               },
               {
                 "id": "pod",
-                "label": "path-demo visible",
+                "label": "path-demo is there",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -446,7 +446,7 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "correctly scoped read",
+                "label": "look in the right room",
                 "state": "active",
                 "from": "cli"
               }

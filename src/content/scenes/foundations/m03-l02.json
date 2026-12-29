@@ -1,14 +1,14 @@
 [
   {
     "id": "m03-l02-selection",
-    "title": "Selectors evaluate the actual Pod labels",
+    "title": "Sticky notes and the people who look for them",
     "kind": "policy",
-    "description": "Evaluate an AND selector and distinguish annotations from labels.",
-    "assumption": "All shown Pods are in one namespace; label syntax constraints are omitted from the diagram.",
+    "description": "A selector finds Pods by their labels, not by their names.",
+    "assumption": "All Pods are in the same namespace.",
     "frames": [
       {
-        "title": "Attach grouping labels",
-        "narration": "Pod A has app=catalog and tier=api. Pod B shares the app but has tier=worker. Their names need not resemble their labels.",
+        "title": "Put labels on the Pods",
+        "narration": "Pod A has app=catalog and tier=api. Pod B has the same app, but tier=worker.",
         "nodes": [
           {
             "id": "a",
@@ -35,39 +35,39 @@
         "edges": [
           {
             "to": "a",
-            "label": "both requirements match",
+            "label": "both labels fit",
             "state": "active",
             "from": "selector"
           },
           {
             "to": "b",
-            "label": "tier mismatch",
+            "label": "wrong tier",
             "state": "blocked",
             "from": "selector"
           }
         ]
       },
       {
-        "title": "Select a set, not a name",
-        "narration": "The selector includes A and excludes B. Commas mean AND across requirements; matching one requirement is insufficient.",
+        "title": "Ask for both labels",
+        "narration": "The selector wants app=catalog and tier=api. A comma means \"and\", so only Pod A fits.",
         "nodes": [
           {
             "id": "selector",
-            "label": "AND of two requirements",
+            "label": "app=catalog and tier=api",
             "type": "object",
             "state": "active",
             "detail": ""
           },
           {
             "id": "a",
-            "label": "A selected",
+            "label": "A fits",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "b",
-            "label": "B excluded",
+            "label": "B does not fit",
             "type": "pod",
             "state": "idle",
             "detail": ""
@@ -76,21 +76,21 @@
         "edges": [
           {
             "to": "a",
-            "label": "included",
+            "label": "yes",
             "state": "active",
             "from": "selector"
           },
           {
             "to": "b",
-            "label": "excluded",
+            "label": "no",
             "state": "blocked",
             "from": "selector"
           }
         ]
       },
       {
-        "title": "Keep descriptive metadata separate",
-        "narration": "An annotation can hold a purpose or URL. It does not become an ordinary label selector dimension.",
+        "title": "Notes for people",
+        "narration": "An annotation holds extra information, for example a link. You cannot use it to select Pods.",
         "nodes": [
           {
             "id": "a",
@@ -101,14 +101,14 @@
           },
           {
             "id": "labels",
-            "label": "Labels: grouping keys",
+            "label": "Labels: to find it",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "annotation",
-            "label": "Annotation: purpose text",
+            "label": "Annotation: extra note",
             "type": "object",
             "state": "idle",
             "detail": ""
@@ -117,13 +117,13 @@
         "edges": [
           {
             "to": "a",
-            "label": "selection metadata",
+            "label": "for selectors",
             "state": "active",
             "from": "labels"
           },
           {
             "to": "a",
-            "label": "descriptive metadata",
+            "label": "for people",
             "state": "active",
             "from": "annotation"
           }
@@ -133,12 +133,12 @@
     "variants": [
       {
         "id": "m03-l02-selection-failure",
-        "label": "Failure: label placed only on the parent",
-        "description": "Failure: label placed only on the parent",
+        "label": "When the note is on the wrong thing",
+        "description": "The label is on the Deployment, but not on its Pods.",
         "frames": [
           {
-            "title": "The Deployment has the label",
-            "narration": "Parent metadata says app=catalog, but its Pod template labels are different.",
+            "title": "The label is on the parent",
+            "narration": "The Deployment says app=catalog. The Pods it makes have other labels.",
             "nodes": [
               {
                 "id": "deploy",
@@ -165,32 +165,32 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "template creates",
+                "label": "makes",
                 "state": "active",
                 "from": "deploy"
               },
               {
                 "to": "pod",
-                "label": "no label match",
+                "label": "no match",
                 "state": "blocked",
                 "from": "svc"
               }
             ]
           },
           {
-            "title": "No intended backend matches",
-            "narration": "The Service selector cannot infer labels from the parent Deployment. The Pod must satisfy the selection itself.",
+            "title": "The Service finds nobody",
+            "narration": "A Service looks at Pods only. It does not look at the Deployment they came from.",
             "nodes": [
               {
                 "id": "svc",
-                "label": "Service selects no backend",
+                "label": "Service finds nobody",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "pod",
-                "label": "Healthy but unselected",
+                "label": "Healthy Pod, not found",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -199,15 +199,15 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "mismatch",
+                "label": "no match",
                 "state": "blocked",
                 "from": "svc"
               }
             ]
           },
           {
-            "title": "Correct the template labels",
-            "narration": "Align intended workload and Service selectors. A Deployment\u2019s selector must remain valid for its Pod template.",
+            "title": "Label the Pods",
+            "narration": "Put the label in the template of the Deployment, and make sure that the selector of the Deployment still fits.",
             "nodes": [
               {
                 "id": "template",
@@ -234,13 +234,13 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "create correct labels",
+                "label": "makes",
                 "state": "active",
                 "from": "template"
               },
               {
                 "to": "pod",
-                "label": "select",
+                "label": "finds",
                 "state": "active",
                 "from": "svc"
               }
@@ -252,14 +252,14 @@
   },
   {
     "id": "m03-l02-scope",
-    "title": "Scope and ownership answer different questions",
+    "title": "Rooms, parents and locks",
     "kind": "ownership",
-    "description": "Show namespaced identity and UID-based owner relationships.",
-    "assumption": "A Deployment-to-ReplicaSet-to-Pod chain is shown in one namespace; Nodes are cluster scoped.",
+    "description": "Three questions that people often mix up: where is it, who made it, and who may touch it?",
+    "assumption": "A Deployment, its ReplicaSet and one Pod are shown, all in one namespace.",
     "frames": [
       {
-        "title": "Names are scoped",
-        "narration": "A Pod named web can exist in team-a and team-b. Namespace is part of the address for this resource type.",
+        "title": "The same name in two rooms",
+        "narration": "team-a and team-b can both have a Pod called web. The namespace is part of the address.",
         "nodes": [
           {
             "id": "a",
@@ -277,7 +277,7 @@
           },
           {
             "id": "node",
-            "label": "Node: cluster scoped",
+            "label": "Node: in no namespace",
             "type": "node",
             "state": "ready",
             "detail": ""
@@ -286,26 +286,26 @@
         "edges": []
       },
       {
-        "title": "Ownership uses a particular UID",
-        "narration": "The Deployment owns a ReplicaSet, and the ReplicaSet owns a Pod through owner references. Shared labels do not create this chain.",
+        "title": "Who made this Pod?",
+        "narration": "The Pod points to its ReplicaSet, and the ReplicaSet points to its Deployment. They point to an identity number, not to a label.",
         "nodes": [
           {
             "id": "deploy",
-            "label": "Deployment UID D",
+            "label": "Deployment",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "rs",
-            "label": "ReplicaSet UID R",
+            "label": "ReplicaSet",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "pod",
-            "label": "Pod UID P",
+            "label": "Pod",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -314,21 +314,21 @@
         "edges": [
           {
             "to": "rs",
-            "label": "owns ReplicaSet",
+            "label": "made",
             "state": "active",
             "from": "deploy"
           },
           {
             "to": "pod",
-            "label": "owns Pod",
+            "label": "made",
             "state": "active",
             "from": "rs"
           }
         ]
       },
       {
-        "title": "Policy still needs configuration",
-        "narration": "Namespace scope helps organize names and attach policy. Network and authorization isolation require their own configured mechanisms.",
+        "title": "A room is not a lock",
+        "narration": "A namespace keeps names apart. If you want to keep people or traffic out, you need separate rules for that.",
         "nodes": [
           {
             "id": "a",
@@ -346,7 +346,7 @@
           },
           {
             "id": "policy",
-            "label": "RBAC / NetworkPolicy",
+            "label": "Access and network rules",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -355,13 +355,13 @@
         "edges": [
           {
             "to": "a",
-            "label": "explicit controls",
+            "label": "protects",
             "state": "active",
             "from": "policy"
           },
           {
             "to": "b",
-            "label": "explicit controls",
+            "label": "protects",
             "state": "active",
             "from": "policy"
           }
@@ -371,12 +371,12 @@
     "variants": [
       {
         "id": "m03-l02-scope-failure",
-        "label": "Failure: a reference names the wrong namespace",
-        "description": "Failure: a reference names the wrong namespace",
+        "label": "When the thing you need is in the other room",
+        "description": "A Pod looks for its settings in its own namespace only.",
         "frames": [
           {
-            "title": "Pod expects local configuration",
-            "narration": "A Pod in team-a references ConfigMap settings. Ordinary volume and environment references use its own namespace.",
+            "title": "The Pod asks for settings",
+            "narration": "It is in team-a and needs a ConfigMap with the name settings.",
             "nodes": [
               {
                 "id": "pod",
@@ -396,19 +396,19 @@
             "edges": [
               {
                 "to": "cm",
-                "label": "wrong scope",
+                "label": "wrong room",
                 "state": "blocked",
                 "from": "pod"
               }
             ]
           },
           {
-            "title": "Matching name is insufficient",
-            "narration": "A ConfigMap with that name in team-b does not satisfy the Pod\u2019s namespaced reference. Preparation can fail before execution.",
+            "title": "The name is right, the room is wrong",
+            "narration": "There is one in team-b. That does not count, so the container cannot start.",
             "nodes": [
               {
                 "id": "pod",
-                "label": "Missing local ConfigMap",
+                "label": "No ConfigMap in team-a",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
@@ -424,15 +424,15 @@
             "edges": [
               {
                 "to": "cm",
-                "label": "not the addressed object",
+                "label": "does not count",
                 "state": "blocked",
                 "from": "pod"
               }
             ]
           },
           {
-            "title": "Create configuration in the intended scope",
-            "narration": "Provide the correctly named object in team-a and preserve deliberate policy boundaries rather than copying credentials indiscriminately.",
+            "title": "Create it where it is needed",
+            "narration": "Make the ConfigMap in team-a. Do not copy passwords into every namespace just to be safe.",
             "nodes": [
               {
                 "id": "pod",
@@ -452,7 +452,7 @@
             "edges": [
               {
                 "to": "cm",
-                "label": "same-namespace reference",
+                "label": "found",
                 "state": "active",
                 "from": "pod"
               }

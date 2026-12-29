@@ -1,14 +1,14 @@
 [
   {
     "id": "m06-l01-selection",
-    "title": "Service selection becomes EndpointSlice state",
+    "title": "Who is on duty right now?",
     "kind": "ownership",
-    "description": "Follow Pod labels and readiness into controller-maintained backend records.",
-    "assumption": "A normal selector-based Service is shown with publishNotReadyAddresses omitted.",
+    "description": "A Service finds its Pods by label and keeps a list of their addresses.",
+    "assumption": "A normal Service with a selector is shown.",
     "frames": [
       {
-        "title": "Select matching Pods in the namespace",
-        "narration": "The Service selector app=service-demo matches A and B. A healthy Pod with another label is outside this backend set.",
+        "title": "Look for the label",
+        "narration": "The Service looks for app=service-demo and finds Pods A and B. A healthy Pod with another label does not count.",
         "nodes": [
           {
             "id": "svc",
@@ -19,14 +19,14 @@
           },
           {
             "id": "a",
-            "label": "Pod A: matching, ready",
+            "label": "Pod A: label fits, ready",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "b",
-            "label": "Pod B: matching, unready",
+            "label": "Pod B: label fits, not ready",
             "type": "pod",
             "state": "warning",
             "detail": ""
@@ -42,27 +42,27 @@
         "edges": [
           {
             "to": "a",
-            "label": "selector match",
+            "label": "fits",
             "state": "active",
             "from": "svc"
           },
           {
             "to": "b",
-            "label": "selector match",
+            "label": "fits",
             "state": "active",
             "from": "svc"
           },
           {
             "to": "other",
-            "label": "not selected",
+            "label": "does not fit",
             "state": "blocked",
             "from": "svc"
           }
         ]
       },
       {
-        "title": "Record endpoint addresses and conditions",
-        "narration": "The EndpointSlice controller maintains addresses, target ports, and readiness conditions. An unready address can remain represented with ready false.",
+        "title": "Write the list",
+        "narration": "The list is called an EndpointSlice. It has the address of every Pod and says if the Pod is ready.",
         "nodes": [
           {
             "id": "controller",
@@ -73,14 +73,14 @@
           },
           {
             "id": "slice",
-            "label": "A ready=true; B ready=false",
+            "label": "List: A ready, B not ready",
             "type": "object",
             "state": "active",
             "detail": ""
           },
           {
             "id": "svc",
-            "label": "Service identity",
+            "label": "Service",
             "type": "service",
             "state": "ready",
             "detail": ""
@@ -89,39 +89,39 @@
         "edges": [
           {
             "to": "slice",
-            "label": "maintain backend records",
+            "label": "keeps the list",
             "state": "active",
             "from": "controller"
           },
           {
             "to": "slice",
-            "label": "associated Service",
+            "label": "belongs to",
             "state": "active",
             "from": "svc"
           }
         ]
       },
       {
-        "title": "Update records as Pods are replaced",
-        "narration": "When a replacement Pod gets a new IP and becomes ready, the endpoint records change. The Service frontend remains stable.",
+        "title": "Keep the list up to date",
+        "narration": "A Pod is replaced and has a new address. The list changes. The address of the Service does not.",
         "nodes": [
           {
             "id": "svc",
-            "label": "Same Service ClusterIP",
+            "label": "Same Service address",
             "type": "service",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "slice",
-            "label": "Updated ready backend IPs",
+            "label": "List with the new address",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "new",
-            "label": "Replacement Pod D",
+            "label": "New Pod D",
             "type": "pod",
             "state": "ready",
             "detail": ""
@@ -130,13 +130,13 @@
         "edges": [
           {
             "to": "slice",
-            "label": "new address/condition",
+            "label": "new address",
             "state": "active",
             "from": "new"
           },
           {
             "to": "slice",
-            "label": "current backend set",
+            "label": "who is on duty",
             "state": "active",
             "from": "svc"
           }
@@ -146,12 +146,12 @@
     "variants": [
       {
         "id": "m06-l01-selection-failure",
-        "label": "Failure: selector matches nothing",
-        "description": "Failure: selector matches nothing",
+        "label": "When the list is empty",
+        "description": "One wrong letter in the selector, and the Service finds nobody.",
         "frames": [
           {
-            "title": "The Service selector is wrong",
-            "narration": "The Service says app=typo while all intended Pods use app=service-demo.",
+            "title": "The selector has a mistake",
+            "narration": "It looks for app=typo. The Pods have app=service-demo.",
             "nodes": [
               {
                 "id": "svc",
@@ -171,26 +171,26 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "label mismatch",
+                "label": "does not fit",
                 "state": "blocked",
                 "from": "svc"
               }
             ]
           },
           {
-            "title": "The frontend exists without usable backends",
-            "narration": "ClusterIP allocation succeeds independently of the selector. EndpointSlices provide no matching ready addresses for this request path.",
+            "title": "The phone line exists, but nobody is on duty",
+            "narration": "The Service still gets an address. Its list is empty, so every call fails.",
             "nodes": [
               {
                 "id": "svc",
-                "label": "ClusterIP still exists",
+                "label": "Service has an address",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "slice",
-                "label": "No matching ready backend",
+                "label": "List is empty",
                 "type": "object",
                 "state": "warning",
                 "detail": ""
@@ -199,19 +199,19 @@
             "edges": [
               {
                 "to": "slice",
-                "label": "empty target set",
+                "label": "nobody",
                 "state": "active",
                 "from": "svc"
               }
             ]
           },
           {
-            "title": "Inspect actual Pod labels and repair the selector",
-            "narration": "Correct only the intended selection, then wait for endpoint records to reconcile and test from the caller.",
+            "title": "Compare the labels",
+            "narration": "Look at the selector and at the labels of the Pods, side by side. After the fix, the list fills by itself.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Compare selector + labels",
+                "label": "Compare the labels",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
@@ -225,7 +225,7 @@
               },
               {
                 "id": "slice",
-                "label": "Ready backend appears",
+                "label": "Pod is on the list",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
@@ -234,13 +234,13 @@
             "edges": [
               {
                 "to": "svc",
-                "label": "targeted correction",
+                "label": "fix",
                 "state": "active",
                 "from": "operator"
               },
               {
                 "to": "slice",
-                "label": "controller reconciliation",
+                "label": "list is updated",
                 "state": "active",
                 "from": "svc"
               }
@@ -393,7 +393,7 @@
             "nodes": [
               {
                 "id": "svc",
-                "label": "Service port 8080 \u2192 8081",
+                "label": "Service port 8080 → 8081",
                 "type": "service",
                 "state": "warning",
                 "detail": ""
@@ -463,7 +463,7 @@
             "nodes": [
               {
                 "id": "svc",
-                "label": "targetPort: http \u2192 80",
+                "label": "targetPort: http → 80",
                 "type": "service",
                 "state": "ready",
                 "detail": ""

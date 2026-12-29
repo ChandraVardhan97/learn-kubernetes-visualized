@@ -2,18 +2,18 @@
 {
   "lessonId": "m05-l01",
   "title": "Deployments and ReplicaSets",
-  "description": "Run several copies of an application and trace which controller replaces a missing Pod.",
+  "description": "Nobody wants to look after single Pods. A Deployment is a standing order that keeps the right number running.",
   "level": "foundations",
   "module": "m05",
   "order": 1,
-  "minutes": 14,
+  "minutes": 10,
   "prerequisites": [
     "m04-l03"
   ],
   "objectives": [
-    "Trace ownership from a Deployment through a ReplicaSet to a Pod.",
-    "Explain what a change to the replica count asks the controllers to do.",
-    "Use Pod status to distinguish having enough copies from having enough ready copies."
+    "Explain who does what in the chain Deployment, ReplicaSet, Pod.",
+    "Write a Deployment and change the number of copies.",
+    "Explain why more copies do not always mean a safer or faster app."
   ],
   "concepts": [
     {
@@ -47,24 +47,44 @@
     }
   ],
   "lab": "m05",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-release-recipe-above-a-replica-counter" aria-hidden="true" />How Deployments, ReplicaSets, and Pods fit together
+## <span id="mental-model-a-release-recipe-above-a-replica-counter" aria-hidden="true" />A single Pod is a risk
 
-Suppose a small shop serves its product catalog from one web Pod. The shop wants three copies so a single Pod can disappear without removing every backend. It also needs somewhere to record which image the next copy should run. A **Deployment** manages interchangeable copies of an application. Its Pod template describes each copy, and its replica count states how many copies the shop wants.
+You could start your app as one Pod by hand. It would work, until the node restarts, or someone deletes it, or the app needs an update. Pods are not repaired, and nobody replaces one that was made by hand.
 
-A Deployment creates a **ReplicaSet** for a version of that template. The ReplicaSet creates and removes Pods to reach its assigned count. In a stable Deployment with three replicas, one ReplicaSet normally manages three Pods. During an update the Deployment can divide the desired copies between two ReplicaSets. Each ReplicaSet keeps track of the Pods it controls, while the Deployment coordinates the release.
+What you want is somebody who is responsible. In Kubernetes, that is a **Deployment**. It is the object you will use for nearly every app that does not store data itself.
+
+<RealLife title="head office, shift leader, cooks">
+
+Maya does not hire cooks one by one. She sends a standing order: "Three curry cooks on duty at all times, trained with recipe version 7."
+
+Head office passes it to a **shift leader**, whose only talent is counting. Two cooks? Get another one. Four? Send one home. The shift leader knows one recipe and never changes it.
+
+When Maya releases recipe version 8, head office appoints a *second* shift leader for the new recipe and moves the cooks over step by step.
+
+Head office is the **Deployment**, the shift leader is a **ReplicaSet**, and the cooks at their workstations are the **Pods**.
+
+</RealLife>
+
+So there are three levels, and each has one job:
+
+- **Deployment:** knows which version should run, and manages the change from one version to the next.
+- **ReplicaSet:** keeps the right number of Pods for one version. That is all it does.
+- **Pod:** runs the app.
+
+You write the Deployment. The rest is created for you. A ReplicaSet is almost never something you touch.
 
 <Scene id="m05-l01-ownership" />
 
-## <span id="walkthrough-author-the-parent-workload" aria-hidden="true" />Write a Deployment for three copies
+## <span id="walkthrough-author-the-parent-workload" aria-hidden="true" />Write one
 
-Save the YAML as `replicas-demo.yaml`. The top-level `metadata.name` names the Deployment. Under `spec.template` is a recipe for each Pod, including the nginx container image and its port. The template label `app: replicas-demo` matches `spec.selector.matchLabels`. The API rejects a Deployment when its selector and its template labels disagree. Choose a label that identifies this workload so that separate controllers do not match the same Pods.
+Save this as `replicas-demo.yaml`. You have seen the shape before: an outer form, with the form for the Pods inside.
 
 ```yaml
 apiVersion: apps/v1
@@ -75,11 +95,11 @@ spec:
   replicas: 3
   selector:
     matchLabels:
-      app: replicas-demo
+      app: replicas-demo # "Pods with this label are mine."
   template:
     metadata:
       labels:
-        app: replicas-demo
+        app: replicas-demo # Every Pod gets it.
     spec:
       containers:
         - name: web
@@ -89,43 +109,92 @@ spec:
               containerPort: 80
 ```
 
-Apply the manifest in your lab namespace. The rollout command waits for the Deployment to report success, so give it time to download the image and start the copies. Look for three ready Pods. The ReplicaSet and Pod names include generated suffixes. Record two of the Pod names before experimenting.
-
 ```bash
 kubectl apply -f replicas-demo.yaml
 kubectl rollout status deployment/replicas-demo --timeout=120s
-kubectl get deployment replicas-demo
-kubectl get rs -l app=replicas-demo
-kubectl get pods -l app=replicas-demo -o wide
+kubectl get deployment,replicaset,pod -l app=replicas-demo
 ```
 
-## <span id="practice-scale-delete-and-observe-the-right-repair" aria-hidden="true" />Scale the Deployment and delete a Pod
+Look at the names. They tell you the family history:
 
-Read one Pod’s owner reference. It identifies a ReplicaSet. On the ReplicaSet, look for `Controlled By` to find the Deployment. Scale the Deployment from two to three in the scene and see which object creates the extra Pod. In the lab, deleting a managed Pod leaves the assigned count unchanged, so the ReplicaSet makes a replacement. The replacement has its own name and UID.
+```text
+deployment   replicas-demo
+replicaset   replicas-demo-6d8f9c7b5
+pod          replicas-demo-6d8f9c7b5-x2kfp
+```
+
+The middle part is calculated from the Pod template. A different template gives a different number, and so a different ReplicaSet. That is how versions are kept apart.
+
+## <span id="practice-scale-delete-and-observe-the-right-repair" aria-hidden="true" />More copies, fewer copies
+
+Changing the number is called **scaling**.
 
 ```bash
-# Replace the placeholder with one real Pod name from the listing above.
-kubectl get pod ACTUAL_POD_NAME -o jsonpath='{.metadata.ownerReferences}'
-# Inspect the owning ReplicaSet found in that output.
-kubectl describe rs ACTUAL_REPLICASET_NAME
+kubectl scale deployment/replicas-demo --replicas=5
+kubectl get pods -l app=replicas-demo
+kubectl scale deployment/replicas-demo --replicas=2
+kubectl get pods -l app=replicas-demo
 ```
+
+Try it in the visual too, and watch which object does what.
 
 <Scene id="m05-l01-scale" />
 
-Try both operations in the [Deployments and recovery lab](/labs/m05/). Compare the resulting Pod names and ready replica counts. The older copies can keep running while the newest Pod starts.
+Remember that the file still says three. The next person who applies it sets the number back to three. If the change should last, change the file.
 
-## <span id="pitfalls" aria-hidden="true" />Count ready replicas and check their placement
+In the list, `READY 2/3` means that three are wanted and two can work. `AVAILABLE` counts the ones that have been ready for long enough. Those are the numbers to trust, not the number of lines.
 
-Three Pods in the list can include a Pod waiting for a node or one failing to pull its image. To understand what can handle requests, look at readiness and verify the Service endpoints as well. Three copies can also land on the same node unless you configure placement. They protect against some Pod failures but still share that node as a possible point of failure.
+```bash
+kubectl delete deployment replicas-demo
+```
 
-After changing the replica count interactively, update the manifest if you want that count to persist the next time somebody applies the file.
+## What three copies protect you from
+
+Three copies help when one Pod crashes. They do not help with everything:
+
+- **All three may stand in the same kitchen.** If that node dies, all are gone. Kubernetes tries to spread them, but it only promises to if you ask for it. A later lesson shows how.
+- **All three have the same bug.** A bad version crashes three times instead of once.
+- **All three wait for the same database.** If it is slow, more copies make it even slower.
+
+<RealLife title="more cooks, same oven">
+
+If the restaurant is slow because the one oven is full, five more cooks will not help. They will stand in line for the oven. Find out what is scarce before you add copies.
+
+</RealLife>
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Editing the ReplicaSet or a Pod.** The Deployment above it still has its own idea and may undo your change. Always change the top of the family.
+
+**Two Deployments with the same Pod labels.** The labels tell people, Services and tools which Pods belong together. Give every app its own.
+
+**Trying to change the selector.** It cannot be changed after the Deployment exists. You have to delete the Deployment and create it again.
+
+**Using a Deployment for a database.** Its Pods are interchangeable and nameless. A database needs copies with a fixed name and their own disk. That is a StatefulSet, which comes in the next level.
+
+<KeyPoints>
+
+- You write a Deployment. It creates a ReplicaSet, and that creates the Pods.
+- The ReplicaSet counts. The Deployment handles versions.
+- Make changes in the Deployment, never further down.
+- Copies protect against single crashes, not against shared problems.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+`kubectl create deployment web --image=nginx --replicas=3 --dry-run=client -o yaml > d.yaml` is the fastest start. If a task says "scale", use `kubectl scale`. If it says "make sure that a file describes it", edit the file and apply it.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>One of three Pods is stuck in ImagePullBackOff. Will its ReplicaSet create a fourth Pod to replace it?</summary>
+<summary>One of three Pods is stuck in ImagePullBackOff. Will the ReplicaSet create a fourth one?</summary>
 
-The stuck Pod still counts as an active Pod controlled by the ReplicaSet. The kubelet retries pulling the image for that Pod. The Deployment can have three replicas and only two ready copies, so investigate the image reference or pull credentials before expecting the ready count to rise.
+No. The ReplicaSet counts Pods, and there are three. The kubelet keeps trying to download the image. Find out why that fails, and you will soon have three that are ready.
 
 </details>
+
+Practise in the [Deployments lab](/labs/m05/). Next comes the part that Deployments are really made for: a new version, without closing the restaurant.

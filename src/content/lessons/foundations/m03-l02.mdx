@@ -2,18 +2,18 @@
 {
   "lessonId": "m03-l02",
   "title": "Labels, selectors, and namespaces",
-  "description": "Find related Pods by their labels, then check which controller is responsible for them.",
+  "description": "Pods come and go, and their names change all the time. Sticky notes and separate rooms keep everything findable.",
   "level": "foundations",
   "module": "m03",
   "order": 2,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m03-l01"
   ],
   "objectives": [
-    "Use labels and selectors to identify a set of resources.",
-    "Distinguish labels from annotations and their purposes.",
-    "Explain how namespaces and owner references affect what you inspect."
+    "Use labels and selectors to find a group of objects.",
+    "Explain what a namespace separates, and what it does not.",
+    "Tell the difference between \"matches a label\" and \"belongs to\"."
   ],
   "concepts": [
     {
@@ -56,26 +56,34 @@
     }
   ],
   "lab": "m03",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-identity-grouping-and-scope" aria-hidden="true" />Organize objects with namespaces and labels
+## <span id="mental-model-identity-grouping-and-scope" aria-hidden="true" />How do you find something whose name keeps changing?
 
-A store runs catalog and checkout services in one training cluster. Each has an API and some background workers. You want to list just the catalog API Pods. Pod names can change when a Deployment replaces them, so searching for the same names tomorrow is unreliable. A **label** is a short key-value pair attached to an object, such as `app=catalog` or `tier=api`. A **selector** is a matching rule. Kubernetes can use it to find all objects with the labels you requested, including replacements.
+Yesterday your Pod was called `web-7d4b9-x2kfp`. Today it is `web-7d4b9-q8zns`. Names like these are useless to remember. So how does a Deployment know which Pods are its own? How does a Service find the Pods it should send visitors to? And how do you list only the Pods of one app?
 
-**Annotations** are key-value metadata for additional information that tools or people can read. The example includes an annotation for the purpose of the exercise. A label selector reads labels. Use labels when people and components need to group objects, and annotations for information such as a source link, an explanation, or a tool-specific setting.
+The answer to all three is the same: by the sticky notes on them.
 
-A **namespace** gives namespaced API objects a scope. You can create a Pod called `catalog-demo` in `selection-lab` and a Pod with the same name in a different namespace. A query made in one namespace sees the matches there; `-A` requests every namespace you are allowed to list. Node objects are cluster-scoped. A namespace by itself only provides naming scope. Traffic isolation and permission boundaries need their own controls.
+<RealLife title="sticky notes in the fridge">
+
+The fridge at the Mango Tree is full of boxes. Nobody gives them names. Instead, each box has a few sticky notes: `dish=curry`, `day=monday`, `diet=vegan`. If a cook needs everything vegan from Monday, they look for boxes with both notes. When a box is thrown out and replaced, the new one gets the same notes, and everyone still finds it.
+
+</RealLife>
+
+A sticky note is called a **label**. It has a key and a value, such as `app=catalog`. You may put several on one object. The question "show me all boxes with these notes" is a **selector**.
+
+This little idea holds Kubernetes together. Deployments, Services, network rules and many other things find their Pods with selectors and nothing else.
 
 <Scene id="m03-l02-selection" />
 
-## <span id="walkthrough-select-a-precise-set" aria-hidden="true" />Select the objects you need
+## <span id="walkthrough-select-a-precise-set" aria-hidden="true" />Try it
 
-Save the file as `catalog-demo.yaml` and use your disposable cluster. The file describes one Pod in `selection-lab`. Before running the list commands, predict whether the labels make it match each selector. Both list commands should find it.
+Save this as `catalog-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -88,7 +96,7 @@ metadata:
     tier: api
     environment: training
   annotations:
-    training.example.com/purpose: "Selector exploration"
+    example.com/purpose: "Made for the labels lesson"
 spec:
   containers:
     - name: web
@@ -98,38 +106,98 @@ spec:
 ```bash
 kubectl create namespace selection-lab
 kubectl apply -f catalog-demo.yaml
-# Comma-separated requirements are AND, not OR.
-kubectl -n selection-lab get pods -l app=catalog,tier=api
-# Quote selectors with shell-sensitive parentheses.
-kubectl -n selection-lab get pods -l 'environment in (training,staging)'
 kubectl -n selection-lab get pods --show-labels
+kubectl -n selection-lab get pods -l app=catalog,tier=api
+kubectl -n selection-lab get pods -l 'environment in (training,staging)'
+kubectl -n selection-lab get pods -l 'tier!=api'
 ```
 
-The first selector uses two equalities joined by a comma. Both have to hold. A Pod with `app=catalog` and `tier=worker` fails the second test. The second selector uses `in`, so the environment label may have either listed value. If your result is empty, run `--show-labels`, read the namespace, and compare the values one requirement at a time. Some API fields, such as a Service's selector, accept a simpler map of exact label matches.
+- A comma means **and**. The first selector wants both notes.
+- `in (...)` means one of these values.
+- `!=` means everything without that value, so the last list is empty.
+
+When a selector finds nothing, use `--show-labels` and compare letter by letter. `app=catalog` and `app=catalogue` are different notes.
+
+## Labels or annotations?
+
+An **annotation** looks the same but has another purpose. It is a note *about* the box, not a note for *finding* it: who made it, a link to the documentation, a setting for some tool. You cannot select by annotations.
+
+A simple test: would anyone ever search for it? Then it is a label. Otherwise it is an annotation.
+
+## Rooms: namespaces
+
+A **namespace** is a room for objects. Two teams can each have a Pod called `web`, as long as they are in different rooms. Most commands look into one room only. If you do not name one, that is the room called `default`.
+
+```bash
+kubectl get namespaces
+kubectl get pods                 # the current room, usually "default"
+kubectl get pods -n kube-system  # one other room
+kubectl get pods -A              # all rooms you may see
+```
+
+Some things belong to the whole building and are in no room. Nodes are one example, and namespaces themselves are another. `kubectl api-resources --namespaced=false` lists them.
+
+<RealLife title="a room without a lock">
+
+A namespace gives you a door sign, not a lock. People in the next room can still call you on the phone, and with a master key they can walk in. By itself, a namespace does **not** stop network traffic and does **not** limit anybody's rights. You add those locks yourself, with network policies and access rules. Both have their own lessons.
+
+</RealLife>
 
 <Scene id="m03-l02-scope" />
 
-## <span id="practice-selection-does-not-imply-ownership" aria-hidden="true" />Compare labels with owner references
+## <span id="practice-selection-does-not-imply-ownership" aria-hidden="true" />"Matches" is not "belongs to"
 
-Now compare selection with **ownership**. An owner reference in metadata records which API object owns a dependent. A Deployment normally owns a ReplicaSet, and the ReplicaSet owns its Pods. References identify specific owners with UIDs. A Service can select the same Pods to send them traffic while owning none of them. A one-off Pod can also match a label query without having an owner. Use the next commands with a managed Pod from a Deployment exercise. The standalone `catalog-demo` above has no Deployment owner.
+There is one more relationship. When a controller makes something, it writes its own name on it, as the owner. This is an **owner reference**. A Deployment owns a ReplicaSet, and the ReplicaSet owns the Pods.
 
 ```bash
-kubectl -n selection-lab get pods --show-labels
-# Substitute the actual managed Pod name from a Deployment exercise.
-kubectl -n selection-lab get pod ACTUAL_MANAGED_POD \
-  -o jsonpath='{.metadata.ownerReferences}'
+kubectl -n selection-lab create deployment owned --image=nginx:1.27.5
+kubectl -n selection-lab get pods -l app=owned \
+  -o jsonpath='{.items[0].metadata.ownerReferences[0].kind}{"\n"}'
+kubectl -n selection-lab get pod catalog-demo \
+  -o jsonpath='{.metadata.ownerReferences}{"\n"}'
 ```
 
-## <span id="pitfalls" aria-hidden="true" />What a label change can affect
+The first Pod says `ReplicaSet`. The second line is empty, because you made that Pod by hand and nobody owns it.
 
-When a selector controls behavior, each label edit can have a consequence. If you remove the label a Service selects, the routing path can change. Avoid overlapping selectors for independent controllers that manage the same kind of dependent. When you are deciding who will recreate a Pod or what deletion might collect, inspect owner references and the controller. The [module lab](/labs/m03/) practices applying and inspecting object metadata.
+The owner matters in two moments. If a Pod disappears, only an owner replaces it. And when you delete the owner, what it owns is deleted as well. A Service that merely *finds* a Pod by its label does neither.
+
+```bash
+kubectl delete namespace selection-lab
+```
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Changing a label without thinking.** Peel off the note a Service looks for, and the Pod stops getting visitors at once. That can also be useful. You can take a sick Pod out of service and examine it in peace.
+
+**Labels on the wrong form.** A label on the Deployment does not appear on its Pods. It has to be under `template`.
+
+**"My Pods are gone!"** You are probably looking in the wrong room. Try `-A` before you panic.
+
+**A namespace that will not go away.** It is waiting for something inside to be cleaned up. You will learn about that in the advanced part.
+
+<KeyPoints>
+
+- Labels are sticky notes for finding things. Selectors are the search.
+- Annotations are notes for people and tools. You cannot search by them.
+- A namespace separates names. It is not a wall and not a lock.
+- An owner replaces its Pods and takes them with it when it is deleted. A match does neither.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA, CKAD">
+
+In the hands-on exams nearly every task names a namespace, and the most common way to lose points is to work in the wrong one. Read it, then add `-n name` to every command. `kubectl get pods --show-labels` solves many "the Service has no endpoints" tasks within seconds.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A standalone Pod and two managed Pods all match app=catalog. Does one selector make them share an owner?</summary>
+<summary>Three Pods have the label app=catalog. Two were made by a Deployment, and you made one by hand. You delete all three. What do you see a minute later?</summary>
 
-They share a label match. Ownership comes from the dependents' owner references and the relevant controller behavior. The list alone cannot tell you what will be recreated after deletion.
+Two new Pods. The Deployment's ReplicaSet owned two of them and replaced those. Nobody owned the third one, so it stays gone, even though it had the same label.
 
 </details>
+
+The [objects lab](/labs/m03/) uses a label to find an object and shows what stays the same when you change it. The next lesson makes sure you never do any of this in the wrong cluster.

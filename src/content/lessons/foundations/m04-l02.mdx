@@ -2,18 +2,18 @@
 {
   "lessonId": "m04-l02",
   "title": "Init containers and sidecars",
-  "description": "Give an app a file before it starts, then keep a helper running beside it.",
+  "description": "Some work must be finished before the app starts. Other work goes on next to it all day. Kubernetes has a helper for each.",
   "level": "foundations",
   "module": "m04",
   "order": 2,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m04-l01"
   ],
   "objectives": [
-    "Explain when a regular init container finishes and when app containers can start.",
-    "Recognize a native restartable sidecar in a Pod definition.",
-    "Follow the same volume through three containers and debug a blocked start."
+    "Use an init container for work that must be done first.",
+    "Use a sidecar for work that goes on beside the app.",
+    "Find out which helper is holding up a Pod."
   ],
   "concepts": [
     {
@@ -47,28 +47,52 @@
     }
   ],
   "lab": "m04",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-setup-versus-continued-cooperation" aria-hidden="true" />What starts before the app
+## <span id="mental-model-setup-versus-continued-cooperation" aria-hidden="true" />Your app needs a little help
 
-A web server needs an `index.html` when it starts. One way to arrange that is to run a small command that creates the file first, then launch the server. Another helper might continue reading or processing files while the server runs. Kubernetes gives these helpers different lifecycle roles.
+Your web server needs a file that has to be fetched first. Or its log lines have to be sent somewhere all day long. You could build both into the app, but then every app would carry the same extra code. It is cleaner to put a small helper next to it, in the same Pod.
 
-A **regular init container** runs during Pod startup and has to finish successfully before Kubernetes goes on to the next init step. Init containers run in list order. They can prepare files or check dependencies so the application starts with what it needs. If a setup step repeatedly fails, later steps must wait. This makes a failure in the helper a valid explanation for why the web server has never started.
+There are two kinds of helper, and the difference is only *when* they work.
+
+<RealLife title="the prep cook and the dishwasher">
+
+In the morning, before the doors open, a **prep cook** chops the vegetables. When that is done, the prep cook goes home and the main cook starts. If the vegetables are not chopped, the main cook does not begin.
+
+The **dishwasher** is different. They start before the first guest and keep working next to the cook until the restaurant closes.
+
+The prep cook is an **init container**. The dishwasher is a **sidecar**.
+
+</RealLife>
+
+## Init containers: first this, then the app
+
+An **init container** runs before the app and has to finish successfully. You can have several. They run one after another, in the order you wrote them, and the app only starts when the last one is done.
+
+Typical jobs are fetching a file, preparing a folder, or waiting until a database answers. They use their own image, so tools that are only needed for setup do not have to be in the app's image.
+
+If one fails, the kubelet tries it again (unless the Pod's restart policy is `Never`). As long as it fails, the app does not start.
 
 <Scene id="m04-l02-init" />
 
-A **sidecar** is a helper that operates alongside the main application. A **native restartable sidecar** is declared within `initContainers` with its own `restartPolicy: Always`. Kubernetes waits for it to start, then advances to later init containers or application startup while the sidecar remains running. A startup probe, if configured, can determine when it counts as started. A regular second container in `containers` can also help an app, but it follows normal application-container startup rules.
+## Sidecars: side by side with the app
+
+A **sidecar** starts early and then stays. It collects logs, refreshes certificates, or handles network traffic for the app.
+
+The way to write one looks odd at first. You put it in the list of `initContainers` and give that one container `restartPolicy: Always`. Kubernetes then knows: start this one, do not wait for it to finish, and keep it running. When the Pod shuts down, the app stops first and the sidecar last, so it can still send the final log lines.
+
+You may see older files where the helper is simply a second entry under `containers`. That works too, but then nothing guarantees that the helper is ready before the app starts, and in a Job it can keep the Pod from ever finishing.
 
 <Scene id="m04-l02-sidecar" />
 
-## <span id="walkthrough-create-content-before-serving-it" aria-hidden="true" />Use an init container to prepare a file
+## <span id="walkthrough-create-content-before-serving-it" aria-hidden="true" />Both in one Pod
 
-In the manifest, the `prepare` init container writes a page to the volume `page`. The restartable `observer` reads it every ten seconds. nginx mounts the same volume at its document root and serves the page. The three mount paths belong to different containers. The underlying file is the same because all three use the volume named `page`.
+In this example, `prepare` writes a web page into a shared drawer and leaves. `observer` stays and reads the page every ten seconds. nginx serves it. Save it as `collaboration-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -77,15 +101,15 @@ metadata:
   name: collaboration-demo
 spec:
   initContainers:
-    - name: prepare
+    - name: prepare # The prep cook: finishes, then goes home.
       image: busybox:1.36.1
       command: ["sh", "-c", "printf 'prepared by init\n' > /work/index.html"]
       volumeMounts:
         - name: page
           mountPath: /work
-    - name: observer
+    - name: observer # The dishwasher: starts here and stays.
       image: busybox:1.36.1
-      restartPolicy: Always # Restartable init sidecar: keep running.
+      restartPolicy: Always
       command: ["sh", "-c", "while true; do cat /work/index.html; sleep 10; done"]
       volumeMounts:
         - name: page
@@ -99,34 +123,71 @@ spec:
           mountPath: /usr/share/nginx/html
           readOnly: true
   volumes:
-    - name: page
-      emptyDir: {} # Pod lifetime, not persistent storage.
+    - name: page # The shared drawer.
+      emptyDir: {}
 ```
 
-Save the file as `collaboration-demo.yaml` and try it in a disposable namespace. In `describe`, the `prepare` container should finish and the observer and web container should stay running. `prepare` writes its output to a file, so its logs may be empty. The observer's logs should contain `prepared by init`. Start port forwarding if you want to fetch the page from your machine.
+Look at the word `page`. The drawer is defined once at the bottom, and each container that wants it mounts it under a path of its own choice. In one container it is `/work`, in the other `/usr/share/nginx/html`. It is the same drawer.
 
 ```bash
 kubectl apply -f collaboration-demo.yaml
-kubectl describe pod collaboration-demo
-kubectl logs collaboration-demo -c prepare
-kubectl logs collaboration-demo -c observer --tail=10
-kubectl port-forward pod/collaboration-demo 8080:80
+kubectl wait --for=condition=Ready pod/collaboration-demo --timeout=90s
+kubectl get pod collaboration-demo
+kubectl logs collaboration-demo -c observer --tail=3
+kubectl exec collaboration-demo -c web -- curl -s http://localhost/
 ```
 
-## <span id="practice-predict-a-blocked-initializer" aria-hidden="true" />Diagnose a blocked init container
+The list says `2/2`: nginx and the sidecar. The init container is not counted, because it has gone home. With more than one container, you say which one you mean with `-c`.
 
-For a separate copy of the Pod, change the preparation command so it exits with a nonzero code. Predict which containers never start and then inspect that Pod. Check the named init container's logs and termination status first. Looking at web-server logs cannot explain a failure that happened before nginx ran. For this comparison use a different Pod name, since many fields in an existing Pod cannot be edited in place.
+## <span id="practice-predict-a-blocked-initializer" aria-hidden="true" />When the prep cook gets stuck
 
-## <span id="pitfalls" aria-hidden="true" />Check whether a helper must start first
+Change the first command to `["sh", "-c", "exit 1"]` and give the Pod a new name. Guess what you will see, then try it.
 
-Use an init step for work that needs to finish first. For dependencies such as another service, give any wait a timeout and a useful error so the next operator can tell why startup stopped. The shared volume here has the Pod's lifetime. If Kubernetes replaces the Pod, preparation runs again. The [module lab](/labs/m04/) demonstrates regular init ordering and a second application container sharing a file. Its companion follows the regular container rules.
+The status says `Init:Error` or `Init:CrashLoopBackOff`. Something like `Init:0/2` tells you how many of the steps are done. nginx has no logs at all, because it was never started. The answer is in the logs of the helper:
+
+```bash
+kubectl logs NAME-OF-YOUR-POD -c prepare
+```
+
+When you are done, clean up:
+
+```bash
+kubectl delete pod collaboration-demo --ignore-not-found
+```
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Waiting in a circle.** An init container that waits for the app in the same Pod waits forever. The app cannot start until the init container is finished.
+
+**Waiting without an end.** If a helper waits for a database, give it a time limit and a clear message. "Waiting for database at db:5432" in the logs saves someone an hour.
+
+**Expecting it to run only once in a lifetime.** Whenever the Pod is replaced, the preparation runs again. It must be safe to repeat.
+
+**Starting too much at once.** A helper that every copy needs belongs in the Pod. Something that is needed once for the whole app, such as a database upgrade, is better as a separate Job.
+
+<KeyPoints>
+
+- An init container works first and must finish. Then the app starts.
+- A sidecar starts first and stays. You write it as an init container with `restartPolicy: Always`.
+- Helpers and app share files through a volume that each of them mounts.
+- `Init:0/2` in the status means: look at the logs of the first init container.
+
+</KeyPoints>
+
+<ExamTip for="CKAD, CKA">
+
+Multi-container Pods are a favourite in CKAD. A usual task: "add a sidecar that prints the app's log file". You need an `emptyDir`, mounted in both containers, and a helper that runs `tail -F` on the file. Read carefully whether they want a sidecar or an init container.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The observer has started, but no nginx logs exist yet. Has the observer blocked nginx by continuing to run?</summary>
+<summary>The status is Init:1/2 and has not changed for five minutes. The first init container prepares a file, and the second waits for a database. What do you check?</summary>
 
-With the native sidecar configuration shown, Kubernetes can advance after the observer starts. It does not wait for that helper to exit. Check application container state and the startup of any other init steps to find what is still pending.
+One of two is done, so the first one has finished. The second is waiting. Read its logs with `-c` and its name, then check whether the database exists and can be reached. The app itself is not the problem. It has not started.
 
 </details>
+
+Try it in the [Pods lab](/labs/m04/). The last question about Pods is how an app gets its settings and passwords.

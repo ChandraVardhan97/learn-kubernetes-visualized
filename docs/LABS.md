@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog includes 20 module labs, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog includes 21 module labs, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -45,9 +45,9 @@ If a pull fails during offline recovery, try pulling the exact etcd image named 
 
 Before deploying a changed lab bundle, use an Apple Silicon Mac and a fresh Windows installation with Ubuntu on WSL 2. Download the ZIP from the release candidate's preview site. Confirm its SHA-256 matches the candidate's `dist/labs/kv-labs.zip` and record the hash and platform versions.
 
-1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m02 commands on the page, then clean up its resources and cluster.
+1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m23 commands on the page, then clean up its resources and cluster.
 2. From the candidate's source checkout with its locked Node dependencies installed, run `bash scripts/run-labs.sh all /absolute/path/to/downloaded/kv-labs.zip`. Use Bash inside Ubuntu on Windows and keep the ZIP on the Ubuntu filesystem.
-3. Require all 33 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
+3. Require all 34 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
 
 Use smoke for a representative subset, all for the complete catalog, or pass an exercise ID such as m20-stateful or p02. Running m18 selects snapshot capture. Selecting m18-offline-restore also captures its prerequisite snapshot. The static validator checks the instructions, ZIP parity, namespaces, and Bash, Python and YAML syntax. With kubeconform on PATH, it checks compatible standard manifests against Kubernetes 1.37 schemas.
 
@@ -55,6 +55,7 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 
 | Module | Exercise | Boundary |
 | --- | --- | --- |
+| m23 | First Deployment, a deleted Pod that comes back, and scaling | Nothing outside the cluster |
 | m01 | Container process, hostname, Pod IP and HTTP port | No internet exposure |
 | m02 | Deployment → ReplicaSet → replacement Pod | No application state replication |
 | m03 | Apply, UID, labels and annotation | No active-context change |

@@ -1,39 +1,39 @@
 [
   {
     "id": "m05-l03-probes",
-    "title": "Three probes, three decisions",
+    "title": "Three questions the kubelet asks",
     "kind": "lifecycle",
-    "description": "Show startup gating, readiness eligibility, and liveness-driven local recovery.",
-    "assumption": "One ordinary container uses Always restart policy; Service routing behavior is the normal non-publishNotReadyAddresses case.",
+    "description": "Are you done starting? Can you take visitors? Are you still alive?",
+    "assumption": "One container is shown, and it is restarted whenever it stops.",
     "frames": [
       {
-        "title": "Startup has its own budget",
-        "narration": "The startup probe runs while initialization proceeds. Readiness and liveness wait until it succeeds. Reaching its consecutive failure threshold makes the kubelet terminate and restart this container under the assumed Always policy.",
+        "title": "\"Have you finished starting?\"",
+        "narration": "While the startup probe is running, the other two wait. If the app needs too long, its container is restarted.",
         "nodes": [
           {
             "id": "kubelet",
-            "label": "Kubelet probes",
+            "label": "Kubelet asks",
             "type": "control",
             "state": "active",
             "detail": ""
           },
           {
             "id": "startup",
-            "label": "Startup not yet successful",
+            "label": "Not finished starting",
             "type": "object",
             "state": "active",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "Application initializing",
+            "label": "App is starting",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "other",
-            "label": "Readiness/liveness gated",
+            "label": "The other two probes wait",
             "type": "object",
             "state": "idle",
             "detail": ""
@@ -42,39 +42,39 @@
         "edges": [
           {
             "to": "app",
-            "label": "startup checks",
+            "label": "finished?",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "other",
-            "label": "wait until success",
+            "label": "wait",
             "state": "blocked",
             "from": "startup"
           }
         ]
       },
       {
-        "title": "Readiness controls eligibility",
-        "narration": "After startup succeeds, readiness can mark the Pod unready. The process stays running and endpoint readiness is updated asynchronously.",
+        "title": "\"Can you take visitors?\"",
+        "narration": "If the readiness probe fails, the Pod gets no new visitors. It keeps running, and it can come back.",
         "nodes": [
           {
             "id": "app",
-            "label": "Process still running",
+            "label": "App keeps running",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "ready",
-            "label": "Readiness fails",
+            "label": "Readiness: no",
             "type": "object",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "slice",
-            "label": "Endpoint not ready",
+            "label": "No new visitors",
             "type": "service",
             "state": "warning",
             "detail": ""
@@ -83,39 +83,39 @@
         "edges": [
           {
             "to": "slice",
-            "label": "propagate readiness",
+            "label": "tell the Service",
             "state": "active",
             "from": "ready"
           },
           {
             "to": "ready",
-            "label": "probe result",
+            "label": "can you take visitors?",
             "state": "active",
             "from": "app"
           }
         ]
       },
       {
-        "title": "Liveness requests a restart",
-        "narration": "If liveness repeatedly fails beyond tolerance, the kubelet terminates and restarts this container under its restart policy. This is local recovery, not a new Pod UID.",
+        "title": "\"Are you still alive?\"",
+        "narration": "If the liveness probe fails several times, the kubelet restarts the container. It is still the same Pod.",
         "nodes": [
           {
             "id": "live",
-            "label": "Liveness threshold reached",
+            "label": "Liveness: no, several times",
             "type": "object",
             "state": "failed",
             "detail": ""
           },
           {
             "id": "kubelet",
-            "label": "Kubelet restart action",
+            "label": "Kubelet restarts it",
             "type": "control",
             "state": "active",
             "detail": ""
           },
           {
             "id": "app",
-            "label": "New container attempt",
+            "label": "New run of the app",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -124,13 +124,13 @@
         "edges": [
           {
             "to": "kubelet",
-            "label": "restart decision",
+            "label": "decide",
             "state": "active",
             "from": "live"
           },
           {
             "to": "app",
-            "label": "terminate + restart",
+            "label": "stop and start",
             "state": "active",
             "from": "kubelet"
           }
@@ -140,12 +140,12 @@
     "variants": [
       {
         "id": "m05-l03-probes-failure",
-        "label": "Failure: shared dependency used as liveness",
-        "description": "Failure: shared dependency used as liveness",
+        "label": "When everybody is fired because the oven is broken",
+        "description": "A liveness probe checks the database, and the database is down.",
         "frames": [
           {
-            "title": "The database becomes unavailable",
-            "narration": "Every app process is alive, but a liveness check includes the same failed database dependency.",
+            "title": "The database stops",
+            "narration": "All app Pods are fine. But their liveness probe asks the database, so it fails everywhere.",
             "nodes": [
               {
                 "id": "a",
@@ -163,7 +163,7 @@
               },
               {
                 "id": "db",
-                "label": "Database unavailable",
+                "label": "Database is down",
                 "type": "storage",
                 "state": "failed",
                 "detail": ""
@@ -172,21 +172,21 @@
             "edges": [
               {
                 "to": "db",
-                "label": "liveness dependency",
+                "label": "liveness asks",
                 "state": "blocked",
                 "from": "a"
               },
               {
                 "to": "db",
-                "label": "liveness dependency",
+                "label": "liveness asks",
                 "state": "blocked",
                 "from": "b"
               }
             ]
           },
           {
-            "title": "Healthy processes restart together",
-            "narration": "The kubelets restart apps even though restarting cannot repair the database. Reconnection traffic can worsen recovery.",
+            "title": "All apps restart at the same time",
+            "narration": "This does not repair the database. When it comes back, all apps connect at once and slow it down again.",
             "nodes": [
               {
                 "id": "a",
@@ -204,7 +204,7 @@
               },
               {
                 "id": "db",
-                "label": "Same outage",
+                "label": "Database is still down",
                 "type": "storage",
                 "state": "failed",
                 "detail": ""
@@ -213,39 +213,39 @@
             "edges": [
               {
                 "to": "db",
-                "label": "reconnect storm",
+                "label": "all connect at once",
                 "state": "blocked",
                 "from": "a"
               },
               {
                 "to": "db",
-                "label": "reconnect storm",
+                "label": "all connect at once",
                 "state": "blocked",
                 "from": "b"
               }
             ]
           },
           {
-            "title": "Match signal to repair",
-            "narration": "Use liveness for locally recoverable stalls. Model dependency degradation with carefully designed readiness and application retry behavior.",
+            "title": "Ask only about yourself",
+            "narration": "Use liveness only for a problem that a restart can fix. When the database is missing, the app should show a clear message and try again.",
             "nodes": [
               {
                 "id": "live",
-                "label": "Local progress check",
+                "label": "Liveness: am I stuck?",
                 "type": "object",
                 "state": "ready",
                 "detail": ""
               },
               {
                 "id": "ready",
-                "label": "Traffic eligibility check",
+                "label": "Readiness: can I take visitors?",
                 "type": "object",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "app",
-                "label": "Controlled dependency retries",
+                "label": "App tries the database again",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -254,13 +254,13 @@
             "edges": [
               {
                 "to": "app",
-                "label": "restart only when useful",
+                "label": "restart",
                 "state": "active",
                 "from": "live"
               },
               {
                 "to": "app",
-                "label": "temporary eligibility",
+                "label": "stop visitors",
                 "state": "active",
                 "from": "ready"
               }
@@ -272,32 +272,32 @@
   },
   {
     "id": "m05-l03-termination",
-    "title": "Spend the grace period deliberately",
+    "title": "Closing time",
     "kind": "lifecycle",
-    "description": "Trace deletion, endpoint eligibility changes, hooks, and bounded exit.",
-    "assumption": "Traffic propagation and kubelet termination happen concurrently; default graceful deletion is shown.",
+    "description": "When a Pod is deleted, it gets time to finish its work.",
+    "assumption": "Two things happen at once here: new visitors are sent elsewhere, and the app is told to stop. The normal time limit is 30 seconds.",
     "frames": [
       {
-        "title": "Deletion begins two asynchronous paths",
-        "narration": "The Pod receives a deletion timestamp. Endpoint observers update terminating/readiness conditions while the kubelet begins local shutdown.",
+        "title": "\"We are closing\"",
+        "narration": "The Pod is marked for deletion. The news goes out to stop sending visitors, and the kubelet starts to close the Pod.",
         "nodes": [
           {
             "id": "pod",
-            "label": "Pod terminating",
+            "label": "Pod is closing",
             "type": "pod",
             "state": "warning",
             "detail": ""
           },
           {
             "id": "slice",
-            "label": "Endpoint updates",
+            "label": "No new visitors",
             "type": "service",
             "state": "active",
             "detail": ""
           },
           {
             "id": "kubelet",
-            "label": "Kubelet shutdown",
+            "label": "Kubelet closes the Pod",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -306,21 +306,21 @@
         "edges": [
           {
             "to": "slice",
-            "label": "observe deletion",
+            "label": "sees it",
             "state": "active",
             "from": "pod"
           },
           {
             "to": "kubelet",
-            "label": "observe deletion",
+            "label": "sees it",
             "state": "active",
             "from": "pod"
           }
         ]
       },
       {
-        "title": "Run the hook inside the budget",
-        "narration": "A preStop hook asks nginx to quit gracefully. The hook consumes the existing grace period; it does not add unlimited draining time.",
+        "title": "Finish what you started",
+        "narration": "A preStop hook runs first and asks nginx to finish calmly. It uses the same 30 seconds. It does not add any.",
         "nodes": [
           {
             "id": "hook",
@@ -331,14 +331,14 @@
           },
           {
             "id": "app",
-            "label": "Stop accepting; finish work",
+            "label": "Finish open work",
             "type": "pod",
             "state": "active",
             "detail": ""
           },
           {
             "id": "budget",
-            "label": "30-second grace budget",
+            "label": "30 seconds",
             "type": "object",
             "state": "warning",
             "detail": ""
@@ -347,39 +347,39 @@
         "edges": [
           {
             "to": "app",
-            "label": "graceful quit",
+            "label": "finish calmly",
             "state": "active",
             "from": "hook"
           },
           {
             "to": "hook",
-            "label": "time counted",
+            "label": "clock is running",
             "state": "active",
             "from": "budget"
           }
         ]
       },
       {
-        "title": "Exit before the deadline",
-        "narration": "The app finishes bounded work and exits. New traffic eligibility and existing connections depend on propagation and the actual networking implementation.",
+        "title": "Out before the lights go off",
+        "narration": "The app answers its last visitors and stops. A few visitors may still arrive in the first moments, because the news needs time to travel.",
         "nodes": [
           {
             "id": "app",
-            "label": "Application exited",
+            "label": "App has stopped",
             "type": "pod",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "slice",
-            "label": "No ordinary new traffic",
+            "label": "Visitors go elsewhere",
             "type": "service",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "kubelet",
-            "label": "Local cleanup",
+            "label": "Kubelet cleans up",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -388,7 +388,7 @@
         "edges": [
           {
             "to": "app",
-            "label": "observe exit",
+            "label": "notices",
             "state": "active",
             "from": "kubelet"
           }
@@ -398,30 +398,30 @@
     "variants": [
       {
         "id": "m05-l03-termination-failure",
-        "label": "Failure: hook consumes the whole grace period",
-        "description": "Failure: hook consumes the whole grace period",
+        "label": "When the hook uses all the time",
+        "description": "The preparation takes so long that there is no time for the real work.",
         "frames": [
           {
-            "title": "A slow hook blocks progress",
-            "narration": "preStop sleeps for most of the grace period while the app still has work to drain.",
+            "title": "The hook sleeps too long",
+            "narration": "preStop waits for almost 30 seconds. The app still has visitors.",
             "nodes": [
               {
                 "id": "hook",
-                "label": "Long-running preStop",
+                "label": "preStop sleeps too long",
                 "type": "object",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "app",
-                "label": "Requests still in flight",
+                "label": "Visitors still waiting",
                 "type": "pod",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "budget",
-                "label": "Grace time running down",
+                "label": "Time is almost over",
                 "type": "object",
                 "state": "warning",
                 "detail": ""
@@ -430,26 +430,26 @@
             "edges": [
               {
                 "to": "hook",
-                "label": "same deadline",
+                "label": "same clock",
                 "state": "active",
                 "from": "budget"
               }
             ]
           },
           {
-            "title": "Little shutdown time remains",
-            "narration": "The app receives its termination handling opportunity late. Requests may still be active when the grace budget expires.",
+            "title": "Almost no time is left",
+            "narration": "Only now does the app hear that it must stop. Some visitors are still waiting for an answer.",
             "nodes": [
               {
                 "id": "app",
-                "label": "Insufficient drain time",
+                "label": "Too little time to finish",
                 "type": "pod",
                 "state": "warning",
                 "detail": ""
               },
               {
                 "id": "budget",
-                "label": "Deadline reached",
+                "label": "30 seconds are over",
                 "type": "object",
                 "state": "failed",
                 "detail": ""
@@ -458,26 +458,26 @@
             "edges": [
               {
                 "to": "app",
-                "label": "shutdown deadline",
+                "label": "clock",
                 "state": "active",
                 "from": "budget"
               }
             ]
           },
           {
-            "title": "Remaining processes can be killed",
-            "narration": "Design a bounded hook and a signal-aware application, then test real request draining against the actual load-balancer path.",
+            "title": "The lights go off",
+            "narration": "At the end of the time, the app is killed. Keep the hook short, let the app react to the stop signal, and test it with real visitors.",
             "nodes": [
               {
                 "id": "app",
-                "label": "Forced termination risk",
+                "label": "App is killed",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "operator",
-                "label": "Measure and tune shutdown",
+                "label": "Shorter hook, tested",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
@@ -486,7 +486,7 @@
             "edges": [
               {
                 "to": "app",
-                "label": "fix shutdown behavior",
+                "label": "prevents this",
                 "state": "active",
                 "from": "operator"
               }

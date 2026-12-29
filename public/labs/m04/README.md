@@ -1,10 +1,10 @@
-# Trace init ordering and a shared volume
+# Follow the start order and share a file
 
 Guided exercise
 
 ## Objective
 
-Read init-container status and logs, then prove that two app containers can see the same emptyDir file.
+See that the init container finishes first, then read the same file from two other containers.
 
 ## Requirements & expected results
 
@@ -12,26 +12,26 @@ Read init-container status and logs, then prove that two app containers can see 
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- The accompanying container is a regular second container. The Secret contains teaching data.
+- The password in the Secret is only practice data.
 
 **Initial state**
 
-Pod m04 uses a ConfigMap and a Secret. Its init container prepares a file, then its app and companion containers start.
+Pod m04 uses a ConfigMap and a Secret. Its init container writes a file. After that, the containers app and companion start.
 
 **Expected results**
 
-- The init container finishes successfully before startup of the app.
-- The app logs prepared and the greeting. The companion can read the shared file.
+- The init container is finished before the app starts.
+- The app prints prepared and the greeting. The companion can read the same file.
 
 ## Setup
 
-1. Check that the shell targets the disposable lab cluster and create its namespace if needed.
+1. Check that you are talking to the practice cluster, and create the namespace for the labs if it is not there yet.
 
    ```bash
    bash -c 'source ./_common.sh'
    ```
 
-2. Apply the Pod and config objects and wait for readiness.
+2. Create the Pod and its settings, and wait until it is ready.
 
    ```bash
    (
@@ -43,7 +43,7 @@ Pod m04 uses a ConfigMap and a Secret. Its init container prepares a file, then 
 
 ## Diagnose
 
-1. Read the init status and inspect logs from the three named containers separately.
+1. Check how the init container ended, then read the logs of all three containers, one by one.
 
    ```bash
    (
@@ -60,7 +60,7 @@ Pod m04 uses a ConfigMap and a Secret. Its init container prepares a file, then 
 <details>
 <summary>Reveal solution</summary>
 
-1. Read the same path from each running container. Both mounts refer to the Pod-scoped emptyDir.
+1. Read the same file from both containers. Both have the same shared folder, an emptyDir that belongs to the Pod.
 
    ```bash
    (
@@ -74,7 +74,7 @@ Pod m04 uses a ConfigMap and a Secret. Its init container prepares a file, then 
 
 ## Verify
 
-1. Check successful init completion and matching volume contents.
+1. Check that the init container ended with code 0 and that both containers read the same text.
 
    ```bash
    (
@@ -95,7 +95,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the resources created by this exercise.
+1. Remove everything this lab has created.
 
    ```bash
    bash cleanup.sh

@@ -1,18 +1,18 @@
 [
   {
     "id": "m02-l02-reconcile",
-    "title": "Close the observed-state gap",
+    "title": "Count, compare, correct",
     "kind": "ownership",
-    "description": "A ReplicaSet controller compares its target with active owned Pods.",
-    "assumption": "A Deployment has already set its ReplicaSet target to three; all observed Pods are healthy in this branch.",
+    "description": "A controller works like a thermostat. It compares what you want with what is there.",
+    "assumption": "You asked for three copies, and all Pods in this drawing are healthy.",
     "frames": [
       {
-        "title": "Declare three replicas",
-        "narration": "The ReplicaSet target is three but only two matching active owned Pods exist. Terminal or deleting Pods do not fill the target. The controller observes a count gap.",
+        "title": "You want three, there are two",
+        "narration": "The ReplicaSet says three. The controller counts two. One is missing.",
         "nodes": [
           {
             "id": "rs",
-            "label": "ReplicaSet desired: 3",
+            "label": "ReplicaSet: 3 wanted",
             "type": "object",
             "state": "active",
             "detail": ""
@@ -42,7 +42,7 @@
         "edges": [
           {
             "to": "rs",
-            "label": "read target",
+            "label": "how many?",
             "state": "active",
             "from": "controller"
           },
@@ -61,8 +61,8 @@
         ]
       },
       {
-        "title": "Create one missing Pod",
-        "narration": "The ReplicaSet controller creates one Pod object. It does not create three more because three was the original request.",
+        "title": "It adds exactly one",
+        "narration": "The controller asks for one new Pod. It fills the gap and does not start again from zero.",
         "nodes": [
           {
             "id": "controller",
@@ -73,7 +73,7 @@
           },
           {
             "id": "rs",
-            "label": "Desired: 3",
+            "label": "Wanted: 3",
             "type": "object",
             "state": "active",
             "detail": ""
@@ -103,7 +103,7 @@
         "edges": [
           {
             "to": "c",
-            "label": "create missing object",
+            "label": "add one",
             "state": "active",
             "from": "controller"
           },
@@ -116,19 +116,19 @@
         ]
       },
       {
-        "title": "Observe again before acting",
-        "narration": "Three active managed Pods now exist. A repeated reconciliation observes no count gap and does not duplicate them. Readiness is still a separate observation.",
+        "title": "Now the count is right",
+        "narration": "Three wanted, three there. The controller does nothing and keeps watching. If the new Pod is ready to work is a separate question.",
         "nodes": [
           {
             "id": "rs",
-            "label": "Desired: 3, observed: 3",
+            "label": "Wanted: 3, there: 3",
             "type": "object",
             "state": "ready",
             "detail": ""
           },
           {
             "id": "controller",
-            "label": "No count repair needed",
+            "label": "Nothing to do",
             "type": "control",
             "state": "ready",
             "detail": ""
@@ -144,7 +144,7 @@
         "edges": [
           {
             "to": "rs",
-            "label": "latest observation",
+            "label": "count again",
             "state": "active",
             "from": "controller"
           }
@@ -154,16 +154,16 @@
     "variants": [
       {
         "id": "m02-l02-reconcile-failure",
-        "label": "Failure: the target is infeasible",
-        "description": "Failure: the target is infeasible",
+        "label": "When the count is right and nothing works",
+        "description": "Three Pods exist, but not one of them can start.",
         "frames": [
           {
-            "title": "Replica target remains three",
-            "narration": "The desired count is valid even though the referenced image is missing from its registry.",
+            "title": "You still want three",
+            "narration": "The order is correct as a number. But it names an image that does not exist.",
             "nodes": [
               {
                 "id": "rs",
-                "label": "Desired replicas: 3",
+                "label": "Wanted: 3",
                 "type": "object",
                 "state": "active",
                 "detail": ""
@@ -179,40 +179,40 @@
             "edges": [
               {
                 "to": "image",
-                "label": "Pod template reference",
+                "label": "image in the template",
                 "state": "active",
                 "from": "rs"
               }
             ]
           },
           {
-            "title": "Objects exist without health",
-            "narration": "The controller can satisfy the object count while containers fail image pulls. Count convergence does not prove readiness.",
+            "title": "Three Pods, no running app",
+            "narration": "The controller made its three Pods and is happy. All three wait for an image that never arrives.",
             "nodes": [
               {
                 "id": "a",
-                "label": "Pod A: pull failure",
+                "label": "Pod A: no image",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "b",
-                "label": "Pod B: pull failure",
+                "label": "Pod B: no image",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "c",
-                "label": "Pod C: pull failure",
+                "label": "Pod C: no image",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "rs",
-                "label": "3 exist, 0 ready",
+                "label": "3 there, 0 ready",
                 "type": "object",
                 "state": "warning",
                 "detail": ""
@@ -240,19 +240,19 @@
             ]
           },
           {
-            "title": "Correct the enduring input",
-            "narration": "Fix the owning Deployment image reference. Repeatedly deleting these Pods would reproduce the same bad template.",
+            "title": "Fix the order, not the Pods",
+            "narration": "Correct the image name in the Deployment. If you delete the Pods, you get three new ones with the same mistake.",
             "nodes": [
               {
                 "id": "operator",
-                "label": "Correct Deployment template",
+                "label": "Corrected Deployment",
                 "type": "actor",
                 "state": "active",
                 "detail": ""
               },
               {
                 "id": "image",
-                "label": "Verified image reference",
+                "label": "Image that exists",
                 "type": "storage",
                 "state": "ready",
                 "detail": ""
@@ -261,7 +261,7 @@
             "edges": [
               {
                 "to": "image",
-                "label": "release correct input",
+                "label": "roll out",
                 "state": "active",
                 "from": "operator"
               }
@@ -273,25 +273,25 @@
   },
   {
     "id": "m02-l02-repair",
-    "title": "Replacement is a new identity",
+    "title": "A new colleague, not the same one",
     "kind": "lifecycle",
-    "description": "Trace deletion, replacement creation, binding, and execution.",
-    "assumption": "One Pod is deleted from a healthy three-replica workload; termination overlap is simplified.",
+    "description": "See what happens after you delete a Pod that has a controller.",
+    "assumption": "One of three healthy Pods is deleted. In real life the old and the new Pod can overlap for a moment.",
     "frames": [
       {
-        "title": "A managed Pod disappears",
-        "narration": "Deleting Pod B leaves the ReplicaSet target unchanged. Remaining Pods continue independently.",
+        "title": "Pod B is gone",
+        "narration": "The ReplicaSet still wants three. Pods A and C keep working.",
         "nodes": [
           {
             "id": "rs",
-            "label": "ReplicaSet desired: 3",
+            "label": "ReplicaSet: 3 wanted",
             "type": "object",
             "state": "active",
             "detail": ""
           },
           {
             "id": "old",
-            "label": "Pod B: deleted UID",
+            "label": "Pod B: deleted",
             "type": "pod",
             "state": "failed",
             "detail": ""
@@ -314,8 +314,8 @@
         ]
       },
       {
-        "title": "The ReplicaSet creates Pod D",
-        "narration": "The ReplicaSet controller creates a new object with a new UID. Scheduling assigns that object to a node.",
+        "title": "Pod D is created",
+        "narration": "The controller asks for a new Pod. It has a new name and a new identity number, and the scheduler finds it a place.",
         "nodes": [
           {
             "id": "controller",
@@ -326,7 +326,7 @@
           },
           {
             "id": "new",
-            "label": "Pod D: new UID",
+            "label": "Pod D: new",
             "type": "pod",
             "state": "active",
             "detail": ""
@@ -348,19 +348,19 @@
           },
           {
             "to": "new",
-            "label": "bind eligible node",
+            "label": "choose a node",
             "state": "active",
             "from": "sched"
           }
         ]
       },
       {
-        "title": "The worker starts D",
-        "narration": "The selected node kubelet uses its runtime to start D. Recovery preserves replica intent, not B\u2019s process memory or Pod IP.",
+        "title": "Pod D starts work",
+        "narration": "The kubelet on the chosen node starts it. Pod D does not know what was in the memory of Pod B, and it has another IP address.",
         "nodes": [
           {
             "id": "kubelet",
-            "label": "Selected node kubelet",
+            "label": "Kubelet on the node",
             "type": "control",
             "state": "active",
             "detail": ""
@@ -383,13 +383,13 @@
         "edges": [
           {
             "to": "runtime",
-            "label": "CRI start",
+            "label": "start",
             "state": "active",
             "from": "kubelet"
           },
           {
             "to": "new",
-            "label": "new execution",
+            "label": "new run",
             "state": "active",
             "from": "runtime"
           }
@@ -399,16 +399,16 @@
     "variants": [
       {
         "id": "m02-l02-repair-failure",
-        "label": "Failure: no controller owns the deleted Pod",
-        "description": "Failure: no controller owns the deleted Pod",
+        "label": "When nobody is counting",
+        "description": "You created a Pod by hand and then deleted it.",
         "frames": [
           {
-            "title": "A naked Pod exists",
-            "narration": "A directly created Pod has no ReplicaSet maintaining a count for it.",
+            "title": "A Pod on its own",
+            "narration": "No ReplicaSet looks after this Pod.",
             "nodes": [
               {
                 "id": "pod",
-                "label": "Standalone Pod",
+                "label": "Pod without a controller",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""
@@ -424,26 +424,26 @@
             "edges": [
               {
                 "to": "pod",
-                "label": "stored object",
+                "label": "saved",
                 "state": "active",
                 "from": "api"
               }
             ]
           },
           {
-            "title": "Delete the only intention",
-            "narration": "Deleting that Pod removes the object. There is no replica controller with an outstanding count gap.",
+            "title": "You delete it, and it stays gone",
+            "narration": "Nobody wrote down that there should always be one. So nobody replaces it.",
             "nodes": [
               {
                 "id": "pod",
-                "label": "Pod object removed",
+                "label": "Pod is gone",
                 "type": "pod",
                 "state": "failed",
                 "detail": ""
               },
               {
                 "id": "api",
-                "label": "No owning workload",
+                "label": "Nobody is counting",
                 "type": "control",
                 "state": "idle",
                 "detail": ""
@@ -452,8 +452,8 @@
             "edges": []
           },
           {
-            "title": "Use a managed workload",
-            "narration": "For a replaceable long-running application, declare a Deployment. Its ReplicaSet provides the enduring replacement obligation.",
+            "title": "Use a Deployment",
+            "narration": "For an app that must keep running, write a Deployment. Then somebody is always counting.",
             "nodes": [
               {
                 "id": "deployment",
@@ -471,7 +471,7 @@
               },
               {
                 "id": "pod",
-                "label": "New managed Pod",
+                "label": "Pod",
                 "type": "pod",
                 "state": "ready",
                 "detail": ""

@@ -2,18 +2,18 @@
 {
   "lessonId": "m05-l03",
   "title": "Probes and graceful recovery",
-  "description": "Choose probes for slow startup, traffic eligibility, and hung processes, then trace how a Pod shuts down.",
+  "description": "A running program is not always a working one. Teach Kubernetes three questions to ask your app, and how to say goodbye.",
   "level": "foundations",
   "module": "m05",
   "order": 3,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m05-l02"
   ],
   "objectives": [
-    "Match startup, readiness, and liveness probes to the outcomes they control.",
-    "Interpret Pod readiness and container restart counts in a lab.",
-    "Explain how application shutdown uses the Pod’s termination grace period."
+    "Tell the three probes apart by what happens when they fail.",
+    "Choose checks that help, and avoid checks that make an outage worse.",
+    "Follow a Pod through a polite shutdown."
   ],
   "concepts": [
     {
@@ -52,28 +52,44 @@
     }
   ],
   "lab": "m05",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-three-questions-with-different-consequences" aria-hidden="true" />Which probe answers which question
+## <span id="mental-model-three-questions-with-different-consequences" aria-hidden="true" />Standing at the stove, asleep
 
-Imagine an application with a long startup, an occasional failed connection to a dependency, and a bug that can freeze its request handler. The kubelet uses a **probe** to test a container. Each probe has a different consequence, so decide what should happen after a check fails before you decide what the check should test.
+Kubernetes sees at once when a program ends. But what if it keeps running and does nothing? It may be stuck in a loop, still loading, or overloaded. From the outside, the process is there and everything looks fine. The cook is standing at the stove, fast asleep.
 
-A **startup probe** gives an application time to initialize. While this probe has yet to succeed, the kubelet holds back readiness and liveness probing. If startup failures reach the configured threshold, the kubelet terminates the container and the restart policy applies.
+So Kubernetes lets you define small tests, called **probes**. The kubelet runs them every few seconds.
 
-A **readiness probe** asks whether the application can accept traffic now. After repeated failures, the Pod becomes unready and normal Service routing excludes it. The container can continue running and regain readiness. A **liveness probe** asks whether the container should be restarted to recover. If liveness fails repeatedly, the kubelet stops the container and handles restart according to policy. Try each failure in the scene and watch which state changes.
+<RealLife title="three questions for the cook">
+
+- **"Have you finished setting up?"** Asked in the morning. Until the answer is yes, nobody bothers the cook with anything else. This is the **startup probe**.
+- **"Can you take an order right now?"** If the answer is no, the waiters go to another cook for a while. Nobody is sent home. This is the **readiness probe**.
+- **"Are you still with us?"** If there is no answer after several tries, this cook is replaced. This is the **liveness probe**.
+
+</RealLife>
+
+The question is not what makes them different. What matters is what happens when the answer is no:
+
+| Probe | When it fails several times | Use it for |
+| --- | --- | --- |
+| Startup | The container is restarted. Until it succeeds, the other two wait | Apps that need long to start |
+| Readiness | No new visitors, but the container keeps running | "I am busy" or "I am warming up" |
+| Liveness | The container is restarted | "I am stuck and will not recover" |
 
 <Scene id="m05-l03-probes" />
 
-Open **Inspect what each probe changes** to compare the Pod’s `Ready` condition, its endpoint’s `ready` condition, and the container’s restart count. They tell you which part of the system changed and which check caused it.
+Open **Inspect what each probe changes** to compare the traces that each one leaves.
 
-## <span id="walkthrough-configure-real-paths" aria-hidden="true" />Configure the three HTTP checks
+## <span id="walkthrough-configure-real-paths" aria-hidden="true" />Write the three questions down
 
-Save this example as `probes-demo.yaml`. All three probes use the same HTTP path here so you can focus on how their timing and consequences differ. The named port `http` resolves to port 80. The startup probe’s two-second period and 30-failure threshold give the process roughly a minute to start. In a real application, separate endpoints may check different things. For example, an app might report unready while a required backend is down but still report live because restarting it would achieve nothing.
+A probe can ask in four ways: request a web page (`httpGet`), open a connection (`tcpSocket`), run a command in the container (`exec`), or ask a gRPC service (`grpc`). For a web page, any status from 200 to 399 counts as a yes.
+
+Save this as `probes-demo.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -88,57 +104,104 @@ spec:
       ports:
         - name: http
           containerPort: 80
-      startupProbe:
+      startupProbe:         # Ask every 2 seconds, up to 30 times: one minute to start.
         httpGet:
           path: /
           port: http
         periodSeconds: 2
-        failureThreshold: 30 # Roughly a 60-second startup window, not an SLA.
-      readinessProbe:
+        failureThreshold: 30
+      readinessProbe:       # Two misses in a row: no more visitors for now.
         httpGet:
           path: /
           port: http
         periodSeconds: 5
         failureThreshold: 2
-      livenessProbe:
+      livenessProbe:        # Three misses in a row: restart.
         httpGet:
           path: /
           port: http
         periodSeconds: 10
         failureThreshold: 3
       lifecycle:
-        preStop:
+        preStop:            # Just before the goodbye.
           exec:
             command: ["/bin/sh", "-c", "nginx -s quit"]
 ```
 
-After applying the file, note `READY` and `RESTARTS` in the watch. The describe output reports failed probes in Events when failures occur. Record the restart count as a baseline for a later failure.
+Now make nginx "sick" by taking its page away, and watch:
 
 ```bash
 kubectl apply -f probes-demo.yaml
+kubectl wait --for=condition=Ready pod/probes-demo --timeout=90s
+kubectl exec probes-demo -- mv /usr/share/nginx/html/index.html /tmp/
 kubectl get pod probes-demo -w
-kubectl describe pod probes-demo
-kubectl get pod probes-demo -o jsonpath='{.status.containerStatuses[0].restartCount}'
 ```
 
-## <span id="practice-trace-a-deliberate-shutdown" aria-hidden="true" />Follow a Pod through shutdown
+First `READY` drops to `0/1`: the readiness probe said no. Some seconds later, `RESTARTS` goes to 1: the liveness probe lost its patience. The new container starts with fresh files from the image, so the page is back and the Pod recovers. Stop the watch with Ctrl+C and read the story in the Events:
 
-When you delete the Pod, graceful termination gives the application a bounded time to stop. The kubelet runs the `preStop` hook in this example, which asks nginx to shut down gracefully. The hook uses part of the 30-second period. During termination, the endpoint is marked terminating and stops receiving normal new Service traffic as the change propagates. Connections already established can continue until the application closes them or the grace period expires. Step through both routing and process shutdown in the scene.
+```bash
+kubectl describe pod probes-demo
+```
+
+Good probes are cheap and honest. In a real app, use a small page such as `/healthz` for liveness and another one such as `/ready` for readiness.
+
+## When a probe makes things worse
+
+This is one of the classic ways to turn a small problem into a big one. Your app needs a database, and someone writes a liveness probe that checks the database. The database becomes slow for a minute. All copies of the app fail the probe **at the same moment**, and Kubernetes restarts all of them. They all come back, all connect at once, and the database gets even slower.
+
+Restarting cooks does not repair the oven. The rule is: **use liveness only for problems that a restart can cure.** If you are not sure, start with a readiness probe and leave out liveness.
+
+## <span id="practice-trace-a-deliberate-shutdown" aria-hidden="true" />Saying goodbye properly
+
+Pods are stopped all the time, during updates for example. A visitor who is in the middle of something should not notice. When a Pod is deleted, this happens:
+
+1. The Pod is marked as `Terminating`. Services stop sending it new visitors.
+2. At the same time, the kubelet runs the `preStop` hook, if there is one.
+3. It sends **SIGTERM**: "please finish and leave".
+4. The app finishes what it is doing and exits.
+5. If it is still there when the time is up, it gets **SIGKILL**. By default, the whole goodbye may take 30 seconds.
 
 <Scene id="m05-l03-termination" />
 
-Use the [probe and recovery lab](/labs/m05/) to make a Pod unready and confirm that its container stays running. In the [shutdown exercise](/learn/intermediate/m10-l03/#practice-watch-the-endpoint-while-the-pod-exits), watch the endpoint change while a Pod is still shutting down.
+```bash
+time kubectl delete pod probes-demo
+```
 
-## <span id="pitfalls" aria-hidden="true" />Choose failures that justify a restart
+Notice step 1 and step 2: they start together. For a moment, a visitor may still arrive at a Pod that is already packing. Many teams therefore add a short pause of a few seconds in `preStop`, so that the news can travel first. The clock is running during `preStop` too. A hook that sleeps 30 seconds leaves nothing for the app.
 
-A service with a failing shared dependency can lose every replica if the liveness check restarts all the containers. Give slow startup its own budget and scope liveness to failures a restart can fix. A long-lived connection can outlast an endpoint’s readiness change, so the application still needs a plan for finishing or closing active requests.
+In the [shutdown exercise](/learn/intermediate/m10-l03/#practice-watch-the-endpoint-while-the-pod-exits) of a later lesson you can watch the address disappear while the Pod is still finishing.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**No startup probe for a slow app.** The liveness probe kills it before it has finished loading. It starts again, is killed again, and never gets anywhere. The logs look healthy every time, which makes this hard to spot.
+
+**Copying the same check into all three.** Fine for a small demo like this one, but wrong when the app can be alive and still not ready.
+
+**Ignoring SIGTERM.** If your app does not listen, every shutdown takes the full 30 seconds and cuts off visitors. A common reason is a shell script that starts the app and does not pass the signal on.
+
+<KeyPoints>
+
+- Startup: "finished setting up?" Readiness: "can you take visitors?" Liveness: "are you still there?"
+- A failed readiness probe stops visitors. A failed liveness probe restarts the container.
+- Never let liveness depend on another service.
+- Shutdown means: no new visitors, `preStop`, SIGTERM, time to finish, SIGKILL.
+
+</KeyPoints>
+
+<ExamTip for="CKAD, KCNA">
+
+You will be asked to add a probe to an existing Pod. Copy the shape from the documentation page "Configure Liveness, Readiness and Startup Probes". Know what `initialDelaySeconds`, `periodSeconds` and `failureThreshold` mean. The longest time an app gets to start is the period multiplied by the threshold.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A Pod’s ready count goes to zero while the restart count stays flat. Which probe could explain that?</summary>
+<summary>A Pod shows READY 0/1, but the number of restarts does not change. Which probe is failing?</summary>
 
-Readiness can make the Pod ineligible for normal Service traffic while the running container stays in place. Look at the Pod conditions and probe-related events to confirm the cause. The restart count helps distinguish this case from a liveness failure.
+The readiness probe. The container keeps running, but it gets no visitors. If liveness were failing, the number of restarts would go up.
 
 </details>
+
+Use the [Deployments lab](/labs/m05/) to make a Pod unready and bring it back. Your app now keeps itself running. In the next part, other apps find it.

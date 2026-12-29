@@ -2,18 +2,18 @@
 {
   "lessonId": "m02-l02",
   "title": "Desired state and reconciliation",
-  "description": "See what Kubernetes does when you ask for three Pods and one disappears.",
+  "description": "The one idea behind all of Kubernetes: say what you want, and something keeps checking until it is true.",
   "level": "foundations",
   "module": "m02",
   "order": 2,
-  "minutes": 14,
+  "minutes": 11,
   "prerequisites": [
     "m02-l01"
   ],
   "objectives": [
-    "Identify desired state and observed state in a Deployment.",
-    "Follow the controller loop that creates a replacement.",
-    "Explain why a cluster can keep trying without reaching the target."
+    "Explain the difference between giving a command and stating a wish.",
+    "Describe the loop that every controller runs.",
+    "Explain why Kubernetes can keep trying forever and still not succeed."
   ],
   "concepts": [
     {
@@ -47,26 +47,45 @@
     }
   ],
   "lab": "m02",
-  "reviewed": "2026-10-27",
-  "kubernetesVersion": "1.37"
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
 }
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-compare-act-observe-again" aria-hidden="true" />How a controller replaces a missing Pod
+## <span id="mental-model-compare-act-observe-again" aria-hidden="true" />The thermostat on your wall
 
-You need three copies of a small web server running. A one-time command could start three processes, but your real requirement lasts all afternoon. If someone deletes a copy at lunch, you still want three. Kubernetes lets you declare that durable target and uses controllers to keep working toward it.
+If you remember only one idea from this course, let it be this one. Everything in Kubernetes is built on it.
 
-**Desired state** is what you ask the system to maintain, such as `spec.replicas: 3`. **Observed state** is what Kubernetes can see or report at the moment, such as three Pod objects with only two ready. **Reconciliation** is the controller loop that reads the target and the current state, acts on the difference, and checks again. An event can prompt the next check. The check uses the state the controller can read, which may already be newer than the event.
+There are two ways to keep a room warm. You can walk to the heater and turn it on, notice that it is too hot, walk back and turn it off, and do this all day. Or you can set a thermostat to 21 degrees and forget about it.
 
-The example is a Deployment. Its controller manages a ReplicaSet for the Pod template. The ReplicaSet maintains the count of active Pods it manages. When a managed Pod is deleted, the ReplicaSet can create another one. Each time a replacement is created, it still needs scheduling, an image, container startup, and readiness.
+<RealLife title="a thermostat never finishes">
+
+A thermostat knows two numbers: the temperature you want and the temperature it measures. It compares them, switches the heating on or off, and compares again. If somebody opens a window, you do not have to tell it. It notices, because it never stopped checking.
+
+It also does not remember what happened. It does not need to. The two numbers are enough.
+
+</RealLife>
+
+Kubernetes is full of thermostats. They are called **controllers**. The temperature you set is the **desired state**. The temperature it measures is the **current state**. And the endless comparing and correcting is called **reconciliation**, or the control loop:
+
+1. Look at what is wanted.
+2. Look at what is there.
+3. Do something small about the difference.
+4. Start again.
 
 <Scene id="m02-l02-reconcile" />
 
-## <span id="walkthrough-write-an-enduring-intention" aria-hidden="true" />Declare how many Pods you need
+## A command or a wish?
 
-Save the Deployment as `reconcile-demo.yaml` in a disposable lab directory. `replicas: 3` describes the quantity. The template describes each Pod. The label in the template gives the selector something to match. Apply the description and watch the resulting Pods to see these different steps happen.
+Suppose you need three copies of your app. You could give **commands**: start one, start one, start one. This works until lunch, when one of them crashes. The commands were carried out long ago. Nobody is responsible any more.
+
+Or you state a **wish**: "there should be three". A wish does not expire. At lunch one copy is missing, the wish still says three, so something must be done. This style is called **declarative**, and it is why you write files instead of long lists of commands.
+
+## <span id="walkthrough-write-an-enduring-intention" aria-hidden="true" />Write the wish down
+
+Save this as `reconcile-demo.yaml`:
 
 ```yaml
 apiVersion: apps/v1
@@ -74,14 +93,14 @@ kind: Deployment
 metadata:
   name: reconcile-demo
 spec:
-  replicas: 3 # Enduring desired Pod count.
+  replicas: 3 # The wish.
   selector:
     matchLabels:
       app: reconcile-demo
   template:
     metadata:
       labels:
-        app: reconcile-demo # Must match the selector.
+        app: reconcile-demo
     spec:
       containers:
         - name: web
@@ -91,37 +110,82 @@ spec:
 ```bash
 kubectl apply -f reconcile-demo.yaml
 kubectl get deployment reconcile-demo
-kubectl get rs -l app=reconcile-demo
 kubectl get pods -l app=reconcile-demo -w
 ```
 
-The Deployment appears after the API accepts the write. During the watch, the desired count may already be three while the ready count is zero. Over time, the observed state can move toward the target. That is **convergence**. It takes work after the write returns, and the work can get stuck. Stop the watch with Ctrl+C when the Pods are ready.
+If you are quick, the first `get` shows `0/3`: three wanted, none ready. That is not an error. It is a room that is still warming up. The `-w` means "watch". Press Ctrl+C when all three are ready.
 
-## <span id="practice-repair-intention-versus-fight-it" aria-hidden="true" />Try deleting and scaling a workload
+You can read both numbers from the object itself. The wish is under `spec`, and what was measured is under `status`:
 
-Now delete one actual Pod in the demo. List the names first and substitute one of yours. Look for a new Pod name and watch it become ready. At the start of the replacement, the total number of objects you see may include a terminating object. Inspect the status as well as the count.
+```bash
+kubectl get deployment reconcile-demo \
+  -o jsonpath='wanted {.spec.replicas}, ready {.status.readyReplicas}{"\n"}'
+```
+
+Almost every Kubernetes object has these two halves. You write the `spec`. Kubernetes writes the `status`.
+
+## <span id="practice-repair-intention-versus-fight-it" aria-hidden="true" />Open the window
+
+Now play the person who opens the window. Take one real name from the list and delete that Pod:
 
 ```bash
 kubectl get pods -l app=reconcile-demo
-# Replace the example name with one actual Pod name from that listing.
-kubectl delete pod ACTUAL_POD_NAME
-kubectl get pods -l app=reconcile-demo -o wide
+kubectl delete pod PASTE-ONE-NAME-HERE
+kubectl get pods -l app=reconcile-demo
 ```
+
+A new Pod is there, with a new name. It is not the old one, repaired. The old one is gone, and a fresh one took its place.
 
 <Scene id="m02-l02-repair" />
 
-Deleting a Pod tests what the controller does when a member disappears. To ask for two copies permanently, change the Deployment's desired replica count. The controller now tries to maintain two. The [module lab](/labs/m02/) repeats the experiment and checks that a deleted Pod's UID disappears.
+Try something else: delete Pods as fast as you can. You cannot win. You are arguing with a thermostat. If you want two copies, change the wish:
 
-## <span id="pitfalls" aria-hidden="true" />Read replicas and readiness separately
+```bash
+kubectl scale deployment/reconcile-demo --replicas=2
+kubectl get pods -l app=reconcile-demo
+kubectl delete deployment reconcile-demo
+```
 
-The ReplicaSet counts active managed Pods. A Pod whose image pull is failing can still count toward that total. Creating additional Pods with the same bad image would reproduce the same issue. If a cluster keeps reporting fewer Ready Pods than desired, examine the failed stage by reading Pod conditions or events. Examples include a node that cannot fit the request, an unavailable registry, or a readiness probe that keeps failing.
+## When the wish cannot come true
+
+A thermostat set to 40 degrees in January will run the heater all day and never get there. It does not give up, and it does not complain loudly either.
+
+Kubernetes behaves the same way. If you ask for three copies of an image that does not exist, you get three Pods that keep failing to download it. The controller is satisfied, by the way. It was asked for three Pods, and there are three. That they do not work is not its business. So always look at two numbers: how many **exist**, and how many are **ready**.
+
+Kubernetes promises to keep trying. It does not promise a time, and it does not promise success. This is called **eventual consistency**: given time, and if it is possible, reality catches up with the wish.
+
+## <span id="pitfalls" aria-hidden="true" />Mistakes people make
+
+**Fighting the controller.** If a change you made by hand keeps disappearing, some controller has a different wish. Find that wish and change it.
+
+**Deleting broken Pods over and over.** The new ones are made from the same recipe, so they fail the same way. Fix the recipe.
+
+**Stopping at "created".** `kubectl apply` answers as soon as your wish is in the book. The work starts after that.
+
+<KeyPoints>
+
+- You state a wish, and controllers keep comparing it with reality.
+- `spec` is what you want. `status` is what Kubernetes sees.
+- A replaced Pod is a new Pod, not a repaired one.
+- Existing is not the same as working. Check the ready number.
+- If a change will not stick, look for the controller that wants something else.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKA">
+
+"Declarative" and "desired state" appear in KCNA in many forms. The right answer is nearly always the one where a controller compares and corrects. In the hands-on exams, this idea saves you: never fix a Pod that belongs to a Deployment. Fix the Deployment.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A Deployment asks for three replicas. Three Pods exist, and one shows ImagePullBackOff. What would you change?</summary>
+<summary>A Deployment asks for three copies. Three Pods exist, and one shows ImagePullBackOff. Will Kubernetes create a fourth to make up for it?</summary>
 
-Use the failing Pod's events to diagnose the image reference or registry access. The ReplicaSet already has three active Pods, and the kubelet is retrying the pull for the affected one. Correct the image configuration in the Deployment if that is the cause. Then watch availability recover.
+No. Three were wanted and three exist, so the count is right. The kubelet keeps retrying the download for the broken one. If the image name is wrong, correct it in the Deployment, and all the copies are replaced with working ones.
 
 </details>
+
+The [cluster lab](/labs/m02/) repeats this experiment and checks that the replacement really is a different Pod. Next, we follow one single Pod through its first seconds.
