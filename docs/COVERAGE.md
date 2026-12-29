@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
+Generated from the validated curriculum: 84 lessons, 267 concepts, 168 scenes.
 
 ## m23: Start here
 
@@ -107,7 +107,23 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m06-l03: Your first debugging workflow | Layered debugging | m06-l03-request |
 | m06-l03: Your first debugging workflow | Request-path verification | m06-l03-request |
 
-## m07: Placement and resources
+## m24: Build and release your own app
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m24-l01: Build your own image | Dockerfile | m24-l01-build |
+| m24-l01: Build your own image | Layer order and the build cache | m24-l01-cache |
+| m24-l01: Build your own image | Multi-stage builds | m24-l01-build |
+| m24-l01: Build your own image | Tagging and publishing images | m24-l01-build |
+| m24-l02: Blue/green and canary releases | Blue/green release | m24-l02-switch |
+| m24-l02: Blue/green and canary releases | Canary release | m24-l02-canary |
+| m24-l02: Blue/green and canary releases | Weighted traffic with Gateway API | m24-l02-canary |
+| m24-l03: Helpers and short-lived storage | Multi-container patterns | m24-l03-helpers |
+| m24-l03: Helpers and short-lived storage | Sharing files with emptyDir | m24-l03-helpers |
+| m24-l03: Helpers and short-lived storage | Downward API | m24-l03-sources |
+| m24-l03: Helpers and short-lived storage | Projected and ephemeral volumes | m24-l03-sources |
+
+## m07: Find a place for every Pod
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -121,7 +137,22 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m07-l03: Topology and resource governance | ResourceQuota | m07-l03-budget |
 | m07-l03: Topology and resource governance | LimitRange | m07-l03-budget |
 
-## m08: Networking beyond discovery
+## m27: CPU, memory and priority
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m27-l01: How CPU and memory are really shared | CPU sharing by request | m27-l01-cpu |
+| m27-l01: How CPU and memory are really shared | CPU quota and throttling | m27-l01-cpu |
+| m27-l01: How CPU and memory are really shared | Out-of-memory kills | m27-l01-memory |
+| m27-l01: How CPU and memory are really shared | Node pressure eviction | m27-l01-memory |
+| m27-l02: Priority and preemption | PriorityClass | m27-l02-preempt |
+| m27-l02: Priority and preemption | Preemption | m27-l02-preempt |
+| m27-l02: Priority and preemption | Placeholder capacity | m27-l02-spare |
+| m27-l03: Static Pods and placing Pods by hand | Manual scheduling with nodeName | m27-l03-paths |
+| m27-l03: Static Pods and placing Pods by hand | Static Pods and mirror Pods | m27-l03-static |
+| m27-l03: Static Pods and placing Pods by hand | Kubelet configuration | m27-l03-static |
+
+## m08: How Pods talk to each other
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -139,7 +170,22 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m08-l03: Ingress, Gateway API, and TLS | Gateway API attachment | m08-l03-attachment |
 | m08-l03: Ingress, Gateway API, and TLS | TLS termination and certificates | m08-l03-tls |
 
-## m09: Data that outlives a Pod
+## m25: Networking up close
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m25-l01: Inside the Pod network | Virtual cables and the node bridge | m25-l01-path |
+| m25-l01: Inside the Pod network | Address ranges for Pods and Services | m25-l01-ranges |
+| m25-l01: Inside the Pod network | Routing and overlay networks | m25-l01-path |
+| m25-l02: Names and CoreDNS | Service and Pod DNS names | m25-l02-lookup |
+| m25-l02: Names and CoreDNS | Search domains and ndots | m25-l02-lookup |
+| m25-l02: Names and CoreDNS | CoreDNS and its Corefile | m25-l02-corefile |
+| m25-l03: Every kind of Service | NodePort | m25-l03-entry |
+| m25-l03: Every kind of Service | LoadBalancer | m25-l03-entry |
+| m25-l03: Every kind of Service | ExternalName and Services without selectors | m25-l03-entry |
+| m25-l03: Every kind of Service | Traffic policies and session affinity | m25-l03-policy |
+
+## m09: Keep your data
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -156,7 +202,23 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m09-l03: Snapshots and storage recovery | Storage restoration | m09-l03-restore |
 | m09-l03: Snapshots and storage recovery | Recovery verification | m09-l03-restore |
 
-## m10: Choose the workload
+## m26: Storage up close
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m26-l01: Block, file and object storage | Block storage | m26-l01-kinds |
+| m26-l01: Block, file and object storage | File storage | m26-l01-kinds |
+| m26-l01: Block, file and object storage | Object storage | m26-l01-kinds |
+| m26-l01: Block, file and object storage | IOPS, throughput and latency | m26-l01-speed |
+| m26-l02: Rescue a volume | Static provisioning | m26-l02-states |
+| m26-l02: Rescue a volume | Matching claims and volumes | m26-l02-states |
+| m26-l02: Rescue a volume | Recovering a Released volume | m26-l02-rescue |
+| m26-l03: Running a database | A single database instance | m26-l03-restart |
+| m26-l03: Running a database | Replication and failover | m26-l03-who |
+| m26-l03: Running a database | Logical backups | m26-l03-restart |
+| m26-l03: Running a database | Database operators | m26-l03-who |
+
+## m10: Pick the right kind of workload
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -172,7 +234,7 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m10-l03: Termination, disruption, and drain | PodDisruptionBudget | m10-l03-drain |
 | m10-l03: Termination, disruption, and drain | Node cordon and drain | m10-l03-drain |
 
-## m11: Trust and boundaries
+## m11: Who may do what
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -190,7 +252,7 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m11-l03: Protecting Secrets and tenant boundaries | Tenant boundary controls | m11-l03-tenant-controls |
 | m11-l03: Protecting Secrets and tenant boundaries | Layered least privilege | m11-l03-tenant-controls |
 
-## m12: Observe and diagnose
+## m12: Find out what is wrong
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -211,7 +273,7 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m12-l03: Metrics, logs, and traces | Distributed tracing | m12-l03-request-context |
 | m12-l03: Metrics, logs, and traces | OpenTelemetry collection and context | m12-l03-request-context |
 
-## m13: Deliver and scale
+## m13: Release and grow
 
 | Lesson | Concept | Scene |
 | --- | --- | --- |
@@ -229,6 +291,23 @@ Generated from the validated curriculum: 69 lessons, 213 concepts, 138 scenes.
 | m13-l03: Release configuration and safe delivery | Readiness-gated delivery | m13-l03-delivery-gates |
 | m13-l03: Release configuration and safe delivery | Evidence-based promotion | m13-l03-delivery-gates |
 | m13-l03: Release configuration and safe delivery | Rollback compatibility | m13-l03-delivery-gates |
+
+## m31: The cloud native world
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m31-l01: The world around Kubernetes | The CNCF and project maturity | m31-l01-maturity |
+| m31-l01: The world around Kubernetes | The cloud native landscape | m31-l01-map |
+| m31-l01: The world around Kubernetes | Open standards OCI, CRI, CNI and CSI | m31-l01-map |
+| m31-l01: The world around Kubernetes | How the Kubernetes community works | m31-l01-maturity |
+| m31-l02: What cloud native means | Cloud native principles | m31-l02-pets |
+| m31-l02: What cloud native means | The twelve-factor app | m31-l02-pets |
+| m31-l02: What cloud native means | Monoliths and microservices | m31-l02-split |
+| m31-l02: What cloud native means | Serverless on Kubernetes | m31-l02-split |
+| m31-l02: What cloud native means | Roles around the platform | m31-l02-split |
+| m31-l03: Fast hands and a calm exam | Generating manifests with kubectl | m31-l03-loop |
+| m31-l03: Fast hands and a calm exam | JSONPath, custom columns and sorting | m31-l03-loop |
+| m31-l03: Fast hands and a calm exam | Exam strategy | m31-l03-time |
 
 ## m14: Inside the API
 

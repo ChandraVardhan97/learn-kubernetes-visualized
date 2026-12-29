@@ -1,10 +1,10 @@
-# Demonstrate a least-privilege ServiceAccount
+# Give an app only the rights it needs
 
 Guided exercise
 
 ## Objective
 
-Read the Role and its binding, prove the allowed and denied actions, and inspect security settings on the Pod.
+Find the rule that gives an account its rights, test what it may and may not do, and look at the safety settings of its Pod.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Read the Role and its binding, prove the allowed and denied actions, and inspect
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- The disposable kind administrator must be able to impersonate the exercise ServiceAccount.
+- Use the practice cluster, where you are the administrator. Only then can you test with the name of another account.
 
 **Initial state**
 
-Setup makes a reader Role and a RoleBinding for m11-reader, then starts a restricted Pod that uses the ServiceAccount without an automatic token mount.
+There is an account m11-reader with a Role and a RoleBinding, and a Pod that uses the account.
 
 **Expected results**
 
-- The account can list Pods in kv-lab and is denied a Secret read.
-- The process runs as UID 1000 and the Pod has automatic token mounting disabled.
+- The account may list Pods in kv-lab, but it may not read Secrets.
+- The app runs as user 1000, and the Pod gets no token file.
 
 ## Setup
 
@@ -31,7 +31,7 @@ Setup makes a reader Role and a RoleBinding for m11-reader, then starts a restri
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the ServiceAccount, Role, RoleBinding and Pod.
+2. Create the account, its rights and the Pod.
 
    ```bash
    (
@@ -43,7 +43,7 @@ Setup makes a reader Role and a RoleBinding for m11-reader, then starts a restri
 
 ## Diagnose
 
-1. Inspect the binding subject and the actions allowed by the referenced Role.
+1. Read the Role, the RoleBinding and the settings of the Pod.
 
    ```bash
    (
@@ -59,13 +59,13 @@ Setup makes a reader Role and a RoleBinding for m11-reader, then starts a restri
 <details>
 <summary>Reveal solution</summary>
 
-1. The binding grants the account listed in its subject the namespaced verbs from the Role. Kubernetes authorizes the API action independently from the UID and capabilities inside the container.
+1. The Role lists the rights, and the RoleBinding gives them to the account. Reading Secrets is not on the list, so it is forbidden. The user inside the container is another question. It has nothing to do with rights in the API.
 
 </details>
 
 ## Verify
 
-1. Impersonate the account for allow and deny checks. Then inspect the running container UID and token-mount setting.
+1. Ask the cluster what the account may do. Then look at the user in the container and at the token setting.
 
    ```bash
    (

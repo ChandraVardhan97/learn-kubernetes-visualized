@@ -6,7 +6,7 @@
   "level": "intermediate",
   "module": "m25",
   "order": 3,
-  "minutes": 12,
+  "minutes": 13,
   "prerequisites": [
     "m25-l02"
   ],
@@ -139,7 +139,39 @@ spec:
 
 This is only an entry in DNS. No port, no list of Pods, no forwarding of packets. Be careful with web addresses: the other side sees the short name in the request, and its certificate will not fit.
 
-If you only know an *IP address*, you can make a Service without a selector and write the EndpointSlice yourself. To your apps, it looks like any other Service.
+If you only know an *IP address*, you can make a Service without a selector and write the list of addresses yourself. Normally Kubernetes writes this list, the **EndpointSlice**, for you. Save this as `old-printer.yaml`:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: old-printer
+spec: # No selector, so Kubernetes makes no list.
+  ports:
+    - name: http
+      port: 80
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: old-printer-1
+  labels:
+    kubernetes.io/service-name: old-printer # This connects it to the Service.
+addressType: IPv4
+ports:
+  - name: http # The same name as in the Service.
+    port: 8080
+endpoints:
+  - addresses: ["192.0.2.40"] # The machine outside.
+```
+
+```bash
+kubectl apply -n doorbell -f old-printer.yaml
+kubectl get service,endpointslice -n doorbell
+kubectl describe service old-printer -n doorbell
+```
+
+`describe` shows the address outside as the endpoint. To your apps, it looks like any other Service.
 
 ## Where did the visitor come from?
 

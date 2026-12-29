@@ -6,7 +6,7 @@
   "level": "intermediate",
   "module": "m09",
   "order": 2,
-  "minutes": 11,
+  "minutes": 13,
   "prerequisites": [
     "m09-l01"
   ],
@@ -84,6 +84,28 @@ kubectl get storageclass
 ```
 
 The one marked `(default)` is used when a claim names none. The columns tell you the rest of the recipe: who builds it, what happens after you delete the claim, *when* it is built, and whether it can grow.
+
+A page of the catalogue is an object like any other. This one belongs to the practice cluster and uses its own provisioner:
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: keep-my-data
+provisioner: rancher.io/local-path # Who builds it? This differs in every cluster.
+volumeBindingMode: WaitForFirstConsumer # When?
+reclaimPolicy: Retain # What happens after the claim is deleted?
+```
+
+Save it as `keep-my-data.yaml`. A StorageClass belongs to the whole cluster, so it needs no namespace:
+
+```bash
+kubectl apply -f keep-my-data.yaml
+kubectl get storageclass
+kubectl delete storageclass keep-my-data
+```
+
+In a cloud, you would write the provisioner of that cloud, and `allowVolumeExpansion: true` if the disks may grow later.
 
 ## <span id="walkthrough-delay-a-decision-until-workload-topology-is-known" aria-hidden="true" />Why waiting can be right
 

@@ -1,10 +1,10 @@
-# Keep a PVC file across Pod replacement
+# Keep a file when its Pod is gone
 
 Guided exercise
 
 ## Objective
 
-Follow the PVC to its bound volume and verify that replacing its consumer leaves stored content intact.
+Write a file to a disk, replace the Pod, and check that the file is still there.
 
 ## Requirements & expected results
 
@@ -12,16 +12,16 @@ Follow the PVC to its bound volume and verify that replacing its consumer leaves
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Use the default local-path provisioner. This lab demonstrates a Pod replacement on local storage.
+- Use the StorageClass of the practice cluster. Its disks are folders on a node.
 
 **Initial state**
 
-The fixture creates PVC m09 and its consumer Pod. The default StorageClass provisions a local volume once the consumer is placed.
+There is a claim called m09 and a Pod that uses it.
 
 **Expected results**
 
-- The claim becomes Bound.
-- A new Pod reads the original marker from /data/proof.txt and uses the same PV.
+- The claim is Bound.
+- A new Pod reads the old file /data/proof.txt from the same volume.
 
 ## Setup
 
@@ -31,7 +31,7 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the claim and its first consumer.
+2. Create the claim and the Pod.
 
    ```bash
    (
@@ -43,7 +43,7 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
 
 ## Diagnose
 
-1. Inspect the claim, StorageClass binding mode, mount and backing PV.
+1. Look at the claim, the StorageClass, the volume behind it and the folder in the Pod.
 
    ```bash
    (
@@ -61,7 +61,7 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
 <details>
 <summary>Reveal solution</summary>
 
-1. Write the marker, replace only the Pod, and compare the old and new UIDs and volume bindings.
+1. Write a file. Delete the Pod and create it again. The new Pod has another UID, but it uses the same volume.
 
    ```bash
    (
@@ -81,7 +81,7 @@ The fixture creates PVC m09 and its consumer Pod. The default StorageClass provi
 
 ## Verify
 
-1. Read the existing marker from the replacement Pod.
+1. Read the file from the new Pod.
 
    ```bash
    (
@@ -99,7 +99,7 @@ bash check.sh
 
 ## Clean up
 
-1. Remove the Pod and claim. The lab provisioner will reclaim the volume and delete the teaching file.
+1. Remove the Pod and the claim. The rule of this StorageClass is Delete, so the file is deleted too.
 
    ```bash
    bash cleanup.sh

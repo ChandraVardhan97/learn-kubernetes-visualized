@@ -110,6 +110,17 @@ spec:
                   number: 80 # The port of the Service.
 ```
 
+The word `example` is the name of an **IngressClass**. It is a small object that says which controller is meant. Normally the controller brings it along when you install it:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: example
+spec:
+  controller: example.com/ingress-controller # Written in the manual of the controller.
+```
+
 You will see Ingress in many clusters, and in the exams. It works and it is not going away. But it gets no new features, and the Kubernetes project recommends its successor for new work.
 
 One warning if you look after an older cluster. The most popular controller, **Ingress NGINX**, was retired in March 2026. It still runs where it is installed, but nobody fixes its security holes any more. This tells you whether you have it:
@@ -128,7 +139,32 @@ kubectl get pods --all-namespaces --selector app.kubernetes.io/name=ingress-ngin
 | `Gateway` | which doors are open: names, ports, certificates | the platform team |
 | `HTTPRoute` | which requests go to my app | the team that owns the app |
 
-So an app team can change its own routes without touching the front door. An `HTTPRoute` points to the Gateway it wants to be attached to, and the Gateway decides whether it accepts.
+The first two look like this. The platform team writes them once:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: example
+spec:
+  controllerName: example.com/gateway-controller # Written in the manual of the controller.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+spec:
+  gatewayClassName: example
+  listeners: # The doors that are open.
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same # Only routes from this namespace may use the door.
+```
+
+So an app team can change its own routes without touching the front door. An `HTTPRoute` points to the Gateway it wants to be attached to, and the Gateway decides whether it accepts:
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -241,4 +277,4 @@ Because the certificate is shown before the message is decrypted. At that moment
 
 </details>
 
-Next, you go under the floor: the lessons in [Networking from the wire up](/learn/intermediate/m25-l01/) show how packets, names and Services really work.
+Next, you go under the floor: the lessons in [Networking up close](/learn/intermediate/m25-l01/) show how packets, names and Services really work.

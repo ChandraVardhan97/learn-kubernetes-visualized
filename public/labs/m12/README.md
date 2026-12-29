@@ -1,10 +1,10 @@
-# Separate a crashing process from a routing fault
+# Two problems at once
 
 Troubleshooting challenge
 
 ## Objective
 
-Use logs and Service evidence to identify two independent failures, then restore routing to healthy Pods.
+Find out which of two problems stops the visitors, and repair only that one.
 
 ## Requirements & expected results
 
@@ -12,7 +12,7 @@ Use logs and Service evidence to identify two independent failures, then restore
 
 - Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- Keep m12-crash in its deliberate failed state. Fix only the Service.
+- Leave the Pod m12-crash as it is. Repair only the Service.
 
 **Initial state**
 
@@ -20,8 +20,8 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
 
 **Expected results**
 
-- You can identify the configuration fault from the crash logs.
-- Service m12 routes traffic to the healthy Deployment while the separate crash fixture is untouched.
+- You can say why m12-crash stops. The answer is in its logs.
+- The page opens again, and m12-crash has not changed.
 
 ## Setup
 
@@ -31,7 +31,7 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
    bash -c 'source ./_common.sh'
    ```
 
-2. Create the independent crash and routing fixtures.
+2. Create the crashing Pod and the web app.
 
    ```bash
    (
@@ -44,7 +44,7 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
 
 ## Diagnose
 
-1. Wait for the process to emit the deliberate configuration error. Use the Pod description to inspect its restart and last exit state.
+1. Read the logs of the crashing Pod, and how its last try ended.
 
    ```bash
    (
@@ -61,7 +61,7 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
    )
    ```
 
-2. Compare healthy web Pod labels, Service selector, EndpointSlices and a failing client request.
+2. Compare the labels of the web Pods with the selector of the Service. Then try to open the page.
 
    ```bash
    (
@@ -85,7 +85,7 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
 <details>
 <summary>Reveal solution</summary>
 
-1. Match the Service selector to the web Pods. The unrelated crash does not explain why the Service selected no backends.
+1. Change the selector of the Service so that it fits the labels of the web Pods. The crashing Pod has nothing to do with it.
 
    ```bash
    kubectl --context kind-kv-lab -n kv-lab patch service m12 --type merge -p '{"spec":{"selector":{"app":"m12"}}}'
@@ -95,7 +95,7 @@ Pod m12-crash keeps crashing. Deployment m12 is healthy, but requests to Service
 
 ## Verify
 
-1. Require success from the original client and confirm that a separate crash fixture still exists.
+1. Open the page again, and check that the crashing Pod still exists.
 
    ```bash
    (

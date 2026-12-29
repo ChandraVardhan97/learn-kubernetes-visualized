@@ -16,7 +16,7 @@ const diagnosticSignatures = new Set<string>();
 let manifests = 0;
 const schemaPaths = new Set<string>();
 
-const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass']);
+const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass', 'PriorityClass']);
 
 function run(command: string, args: string[], label: string, input?: string) {
   const result = spawnSync(command, args, { input, encoding: 'utf8' });

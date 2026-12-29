@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog includes 21 module labs, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog includes a lab for each of 25 modules, three cumulative capstones within m20, offline restore within m18, six optional practice challenges, and four labs in Going further (m21 and m22). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -47,7 +47,7 @@ Before deploying a changed lab bundle, use an Apple Silicon Mac and a fresh Wind
 
 1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m23 commands on the page, then clean up its resources and cluster.
 2. From the candidate's source checkout with its locked Node dependencies installed, run `bash scripts/run-labs.sh all /absolute/path/to/downloaded/kv-labs.zip`. Use Bash inside Ubuntu on Windows and keep the ZIP on the Ubuntu filesystem.
-3. Require all 34 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
+3. Require all 39 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
 
 Use smoke for a representative subset, all for the complete catalog, or pass an exercise ID such as m20-stateful or p02. Running m18 selects snapshot capture. Selecting m18-offline-restore also captures its prerequisite snapshot. The static validator checks the instructions, ZIP parity, namespaces, and Bash, Python and YAML syntax. With kubeconform on PATH, it checks compatible standard manifests against Kubernetes 1.37 schemas.
 
@@ -62,13 +62,18 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | m04 | Init ordering, shared emptyDir, ConfigMap and Secret | Companion is a regular container |
 | m05 | Readiness and EndpointSlice, rollout and undo | Probe effect differs from restart |
 | m06 | DNS, Service selector and EndpointSlice | No cloud load balancer installed |
+| m24 | Build an image, load it into kind, release it and go back | Needs Docker; the image stays on this computer |
 | m07 | Burstable resources and unschedulable placement | No host resource exhaustion |
+| m27 | A Pod that waits, and a PriorityClass that makes room | Small requests on one node; no real shortage |
 | m08 | Baseline, deny and allow HTTP policy probes | Dataplane enforcement must be measured |
+| m25 | An egress policy that blocks DNS, and the rule that repairs it | Needs an enforcing dataplane, like m08 |
 | m09 | PVC file survives consuming Pod replacement | No node-loss or CSI snapshot claim |
+| m26 | Bring back the data of a Released volume | Local volume on one node; no cloud disk |
 | m10 | Stable identity, per-node work, Job/CronJob and PDB | No drain of the shared node |
 | m11 | RBAC allow/deny and restricted container settings | Impersonation tests authorization |
 | m12 | Crash evidence and broken Service diagnosis | No observability stack installed |
 | m13 | Kustomize render and HPA conditions | Resource HPA requires Metrics Server |
+| m31 | Five short exam tasks against the clock | Practice only; the real exam has other tasks |
 | m14 | SSA conflict and a terminating finalizer | No real external cleanup operation |
 | m15 | Lease inspection, repeated apply and bounded watch | Manual Lease is not leader election |
 | m16 | CRD schema and Python polling operator | No production controller framework |

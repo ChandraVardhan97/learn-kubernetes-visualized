@@ -106,6 +106,17 @@ spec:
     persistentVolumeClaimName: app-data # Take a photo of this disk.
 ```
 
+The recipe behind the name `lab-snapshots` is written by whoever looks after the storage:
+
+```yaml
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: lab-snapshots
+driver: hostpath.csi.k8s.io # The storage driver that takes the photo.
+deletionPolicy: Delete # Delete the photo together with the VolumeSnapshot, or Retain it.
+```
+
 In the status, wait for `readyToUse: true`. Before that, the photo is still being developed.
 
 Now the first warning. A snapshot sees the *disk*. It does not see what your app still has in memory and has not written yet. A database may be in the middle of something. Many databases can clean up after that, just as after a power cut. But it is safer to use the database's own backup command, or to pause writing for a moment.

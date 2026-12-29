@@ -46,7 +46,7 @@ test('parallel lesson tabs preserve completion and bookmarks',async({page,contex
  await page.getByRole('button',{name:'Mark complete',exact:true}).click();
  await second.getByRole('button',{name:'Bookmark lesson',exact:true}).click();
  await page.goto('/curriculum/');
- await expect(page.locator('.progress-panel')).toContainText('1 of 63 lessons');
+ await expect(page.locator('.progress-panel')).toContainText('1 of 78 lessons');
  await expect(page.locator('[data-lesson][data-done]')).toHaveCount(1);
  await expect(page.locator('[data-lesson=m01-l01]')).toContainText('(completed)');
  await expect(page.locator('.bookmark-list li')).toHaveCount(1);
@@ -88,14 +88,14 @@ test('learning path, scene branches, completion and bookmarks work',async({page}
  expect(parse(await experiment.locator('pre code').innerText()).spec.containers[0].resources.requests.cpu).toBe('2');
  await expect(experiment.locator('.scene-narration')).toContainText('Keep the Pod Pending');
  await page.goto('/curriculum/');
- await expect(page.locator('.progress-panel')).toContainText('3 of 63 lessons');
+ await expect(page.locator('.progress-panel')).toContainText('3 of 78 lessons');
  await expect(page.locator('.bookmark-list li')).toHaveCount(3);
- await page.reload();await expect(page.locator('.progress-panel')).toContainText('3 of 63 lessons');
+ await page.reload();await expect(page.locator('.progress-panel')).toContainText('3 of 78 lessons');
  const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export progress'}).click();
  const download=await exported;const exportPath=await download.path();expect(exportPath).toBeTruthy();
  await page.locator('input[type=file]').setInputFiles(exportPath!);
  await expect(page.getByRole('status')).toContainText('Progress imported and merged');
- await expect(page.locator('.progress-panel')).toContainText('3 of 63 lessons');
+ await expect(page.locator('.progress-panel')).toContainText('3 of 78 lessons');
  const before=await page.evaluate(()=>localStorage.getItem('kubernetes-visualized:progress:v1'));
  await page.locator('input[type=file]').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{not valid')});
  await expect(page.getByRole('status')).toContainText(/JSON|valid|Unexpected|property/i);
@@ -118,7 +118,7 @@ test('an opened lesson is remembered, continues, and exports with finished labs'
  await expect(page.locator('.progress-panel')).toContainText(`0 of ${labPages.length} labs`);
  await page.locator('input[type=file]').setInputFiles(file!);
  await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
- await expect(page.locator('.progress-panel')).toContainText('1 of 63 lessons');
+ await expect(page.locator('.progress-panel')).toContainText('1 of 78 lessons');
 });
 
 test('search finds rendered lesson text and direct anchors resolve',async({page})=>{

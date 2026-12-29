@@ -6,7 +6,7 @@
   "level": "intermediate",
   "module": "m11",
   "order": 1,
-  "minutes": 10,
+  "minutes": 12,
   "prerequisites": [
     "m10-l03"
   ],
@@ -154,6 +154,34 @@ A Role and a RoleBinding live in one namespace and only count there. For things 
 
 The middle line is the useful one. Kubernetes brings ready-made ClusterRoles: `view`, `edit` and `admin`. Hand one of them to a team with a RoleBinding, and it works in their namespace only.
 
+This is how the big version looks. A monitoring app may look at all nodes, and nodes belong to no namespace:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: read-nodes
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pod-reader-may-read-nodes
+subjects:
+  - kind: ServiceAccount
+    name: pod-reader
+    namespace: learning
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: read-nodes
+```
+
+Save it as `node-reader.yaml` for the test below. Be careful with a ClusterRoleBinding. It counts in every namespace, also in those that are made next year.
+
 ## <span id="practice-verify-permissions-without-printing-credentials" aria-hidden="true" />Try it
 
 You can ask "would this be allowed?" without doing it:
@@ -168,7 +196,17 @@ kubectl auth can-i get secrets -n learning --as=$READER
 kubectl auth can-i list pods -n default --as=$READER
 ```
 
-Yes, no, no, no. The full name of a ServiceAccount is always `system:serviceaccount:` plus the namespace plus the name.
+Yes, no, no, no. Now add the second file and ask about the nodes:
+
+```bash
+READER=system:serviceaccount:learning:pod-reader
+kubectl auth can-i list nodes --as=$READER
+kubectl apply -f node-reader.yaml
+kubectl auth can-i list nodes --as=$READER
+kubectl delete -f node-reader.yaml
+```
+
+First no, then yes. The full name of a ServiceAccount is always `system:serviceaccount:` plus the namespace plus the name.
 
 `--as` lets you slip into somebody else's role. This only works because you are the administrator of your practice cluster. To see everything that the reader may do:
 
