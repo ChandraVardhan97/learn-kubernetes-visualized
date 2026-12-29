@@ -1,33 +1,79 @@
 ---
-lessonId: "m20-l01"
-title: "Capstone: recover a stateless app"
-description: "Recover a stateless app by identifying the failed link between a Service and its ready Pods."
-level: "advanced"
-module: "m20"
-order: 1
-minutes: 16
-prerequisites: ["m11-l03", "m17-l03", "m19-l03"]
-objectives: ["Collect Pod, Service, and endpoint evidence for the same request.", "Repair the selector that excludes the intended healthy backends.", "Demonstrate recovery from the original client and record what changed."]
-concepts: [{"id": "m20-l01-stateless-failure", "title": "Ready Pods can sit outside a Service selector", "scene": "m20-l01-stateless-failure"}, {"id": "m20-l01-stateless-recovery", "title": "Repair one relationship, then verify a real request", "scene": "m20-l01-stateless-recovery"}]
-sources: [{"title": "Debug Services", "url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/"}, {"title": "EndpointSlices", "url": "https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/"}, {"title": "Service selectors", "url": "https://kubernetes.io/docs/concepts/services-networking/service/"}]
-lab: "m20"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m20-l01",
+  "title": "Final exercise 1: the shop is up, and nobody gets in",
+  "description": "All Pods are ready, and still the page does not load. Find the one broken link without touching anything that works.",
+  "level": "advanced",
+  "module": "m20",
+  "order": 1,
+  "minutes": 7,
+  "prerequisites": [
+    "m11-l03",
+    "m17-l03",
+    "m19-l03"
+  ],
+  "objectives": [
+    "Follow a request station by station.",
+    "Repair the cause, and leave the rest alone.",
+    "Write a short report that helps the next person."
+  ],
+  "concepts": [
+    {
+      "id": "m20-l01-stateless-failure",
+      "title": "Ready Pods can sit outside a Service selector",
+      "scene": "m20-l01-stateless-failure"
+    },
+    {
+      "id": "m20-l01-stateless-recovery",
+      "title": "Repair one relationship, then verify a real request",
+      "scene": "m20-l01-stateless-recovery"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Debug Services",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/"
+    },
+    {
+      "title": "Service",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/service/"
+    }
+  ],
+  "lab": "m20",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-healthy-pod-is-one-link-in-the-request-path" aria-hidden="true" />Investigate a healthy app that clients cannot reach
+## Your phone rings
 
-You are on call for a small web app. The Deployment reports ready Pods, but a client in the same namespace cannot load the page. Your task is to find the first failed link in the request path, change only what is needed, and prove the page is reachable again. You will use the Pod and Service concepts from foundations together with the evidence-gathering workflow from the debugging modules.
+It is Maya. "Nobody can open the menu page!" You look, and everything seems fine: the Deployment is there, 2 of 2 Pods are ready, there are no restarts. And yet the page does not load.
 
-Start by checking that you are in the disposable cluster and using the `kv-lab` namespace. Use the failure scene to predict which evidence shows whether the Pods are ready and whether the Service routes to them. In this incident, a DNS answer can succeed because the Service exists. The request can still fail because its backend set is empty.
+This is the first of three final exercises. You need nothing new for them, only what you already know, and a cool head. Try it on your own first. The way to the solution is below.
+
+<RealLife title="the restaurant is open, but the sign is wrong">
+
+The kitchen is warm. The cooks are ready. The food is good. But outside, somebody has turned the arrow on the sign, and it now points to the car park. So the guests walk past.
+
+A bad manager would fire the cooks and hire new ones. That costs a lot, and the sign would still be wrong.
+
+</RealLife>
+
+## The rules
+
+1. **Look before you change anything.** Write down what you see.
+2. **Change only one thing**, the one that is really broken.
+3. **Prove it from the same place** where it failed before.
+
+## Go along the way
 
 <Scene id="m20-l01-stateless-failure" />
 
-## <span id="walkthrough-narrow-the-investigation-before-changing-state" aria-hidden="true" />Find and repair the selector mismatch
+The request goes: **name → Service → endpoints → Pod → app**. You know this chain from [Debug network and storage failures](/learn/intermediate/m12-l02/). Ask at each station: "Is everything still fine up to here?"
 
-The example Service is intentionally broken. It selects `app: broken-selector`. The Deployment’s Pods carry `app: m20-web`. Inspect the labels and the Service selector together, and use EndpointSlices to check which eligible addresses are actually published. Try the request from `m20-client` using `http://m20-web`. Note the result rather than relying only on status columns.
+Start the exercise from the folder `m20` of the downloaded labs. The [lab page](/labs/m20-stateless/) leads you through it step by step. This is the Service that you find there:
 
 ```yaml
 apiVersion: v1
@@ -35,46 +81,99 @@ kind: Service
 metadata:
   name: m20-web
   namespace: kv-lab
-  labels:
-    lab: m20
 spec:
   selector:
-    app: broken-selector # Deployment Pods actually use app=m20-web.
+    app: broken-selector
   ports:
     - port: 80
       targetPort: 80
 ```
 
-Predict what will change after replacing the Service selector with `app: m20-web`. The Service name and existing healthy Pods can stay in place. The endpoint controller can publish matching backend addresses. Wait for those endpoints to be eligible, then repeat the original request. Trace the change in the recovery scene.
+And these are the questions, one command for each:
+
+```bash
+# Run it after the setup step of the lab.
+kubectl -n kv-lab get pods -l app=m20-web --show-labels        # Are the cooks there? What is on their badge?
+kubectl -n kv-lab exec m20-client -- nslookup m20-web          # Does the name work?
+kubectl -n kv-lab get service m20-web -o yaml                  # Whom is the Service looking for?
+kubectl -n kv-lab get endpointslices -l kubernetes.io/service-name=m20-web   # Whom has it found?
+kubectl -n kv-lab exec m20-client -- wget -qO- -T 3 http://m20-web           # Does it work from here?
+```
+
+Stop and think before you read on. What do you expect at each station? Where does the chain break?
+
+## The solution
+
+The Pods wear the label `app: m20-web`. The Service looks for `app: broken-selector`. It finds nobody, so the list of endpoints is **empty**. The name works, because the Service exists. But there is nobody behind it.
+
+The repair is one line: correct the selector. The Pods do not even notice. A moment later, Kubernetes fills the endpoints by itself.
 
 <Scene id="m20-l01-stateless-recovery" />
 
-Open **Inspect the recovered request path** to follow the evidence you will collect during the capstone. Keep the original client and URL for the final retry.
+Then try the same request again, from the same Pod `m20-client`. Not from your laptop, and not with `port-forward`, because that would go around the Service.
 
-## <span id="practice-produce-a-short-recovery-record" aria-hidden="true" />Record the recovered request path
+## Why not simply…
 
-Download all module files and follow the [stateless capstone](/labs/m20-stateless/). This script sets up the deliberate failure, proves the request fails, repairs the selector, and verifies the response. Pause to predict before following the solution, or run the guided stages described in the lab. Keep a short record of the original symptom, the Pods’ actual labels, the correction, the EndpointSlice evidence, and the response seen by the same client.
+**…restart the Pods?** They are fine. The new ones would have the same labels.
 
-```bash
-# Download all m20 files first, then run only this investigation.
-bash capstone-stateless.sh
-# Read-only follow-up evidence after the script's repair.
-kubectl --context kind-kv-lab -n kv-lab get pods -l app=m20-web --show-labels
-kubectl --context kind-kv-lab -n kv-lab get service m20-web -o yaml
-kubectl --context kind-kv-lab -n kv-lab get endpointslices -l kubernetes.io/service-name=m20-web -o yaml
-kubectl --context kind-kv-lab -n kv-lab exec m20-client -- wget -qO- -T 3 http://m20-web
+**…change the labels on the Pods?** This would work at once. But the Deployment would make its next Pod with the old label, and it would break again on some night.
+
+**…delete the Service and make a new one?** Then it gets a new IP address, and somebody may have remembered the old one.
+
+## Write it down
+
+Five lines are enough. They are worth more than an hour of searching next time:
+
+```text
+What:     The menu page did not load, from 09:10 to 09:25.
+Why:      The Service selector was app=broken-selector, the Pods have app=m20-web.
+Seen in:  No endpoints for the Service, although 2 of 2 Pods were ready.
+Repair:   Corrected the selector. Same request from m20-client works.
+Better:   Alarm if a Service has no endpoints for more than a minute.
 ```
 
-## <span id="pitfalls-avoid-fixing-the-symptom-by-changing-unrelated-layers" aria-hidden="true" />Fix the resource that owns the setting
+The last line is the most important one. It turns a bad morning into something good.
 
-Restarting already-ready Pods would leave the wrong selector in place. Relabeling those Pods by hand could produce a temporary match and leave the Deployment template wrong for future Pods. Fix the configuration relationship that caused the incident, and check that it still works after a healthy copy is replaced if you want to go further.
+## Mistakes people make
+
+**"The Pods are green, so it is not Kubernetes."** Green Pods are one station out of five.
+
+**Changing three things at the same time.** It works again, and you do not know why.
+
+**Testing from another place.** Then you have tested another way.
+
+<KeyPoints>
+
+- Ready Pods do not mean that anyone can reach them.
+- Empty endpoints mean: wrong selector, or Pods that are not ready.
+- Repair the thing that is wrong, and not the thing that suffers from it.
+- Test again from where it failed.
+- Write down what, why, seen in, repair, better.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+"The app cannot be reached. Repair it" comes in nearly every exam. Look first at the endpoints. If they are empty, compare selector and labels, then readiness. If they are not empty, compare `targetPort` with the port of the container, and then look for a NetworkPolicy. You will solve most of these tasks in two minutes.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The repaired Service now has endpoint addresses. What is the strongest final check?</summary>
+<summary>The endpoints are there now, but the client gets "connection refused". What do you look at next?</summary>
 
-Request the original URL from `m20-client` and verify the expected content. Endpoint addresses show that the mapping recovered. The same client’s response exercises DNS, forwarding, and the backend together.
+The port. The Service has found the Pods, but it knocks at a door where nobody listens. Compare `targetPort` with the port on which the app really listens.
 
 </details>
+
+<details>
+
+<summary>Why does the name `m20-web` work in DNS although no Pod is behind it?</summary>
+
+DNS gives you the address of the Service. The Service has its address as soon as it exists, whether it has any Pods or not.
+
+</details>
+
+Solve it in the [first final lab](/labs/m20-stateless/). Next: this time, data is gone.

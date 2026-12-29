@@ -1,33 +1,59 @@
 ---
-lessonId: "m20-l03"
-title: "Capstone: GitOps and an operator"
-description: "Put a custom resource under declarative management and verify the operator’s separate ownership of its children."
-level: "advanced"
-module: "m20"
-order: 3
-minutes: 16
-prerequisites: ["m16-l03", "m19-l01", "m20-l02"]
-objectives: ["Identify the fields owned by the declarative manager and the objects managed by the operator.", "Explain an intentional field conflict using managed fields.", "Prove repeatability, missing-child repair, and dependent cleanup in the same exercise."]
-concepts: [{"id": "m20-l03-platform-ownership", "title": "GitOps owns intention; operator owns implementation", "scene": "m20-l03-platform-ownership"}, {"id": "m20-l03-platform-recovery", "title": "Repeat, repair, then collect owned children", "scene": "m20-l03-platform-recovery"}]
-sources: [{"title": "Server-side apply conflicts", "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"}, {"title": "Operator pattern", "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"}, {"title": "Owner references and garbage collection", "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"}, {"title": "Argo CD automated sync", "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/"}]
-lab: "m20"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m20-l03",
+  "title": "Final exercise 3: your own small platform",
+  "description": "Put everything together. Your own kind of object, a program that takes care of it, and clear rules about who may change what.",
+  "level": "advanced",
+  "module": "m20",
+  "order": 3,
+  "minutes": 9,
+  "prerequisites": [
+    "m16-l03",
+    "m19-l01",
+    "m20-l02"
+  ],
+  "objectives": [
+    "Run a small platform with your own kind and an operator.",
+    "Predict what happens with a conflict, a deleted child and a deleted parent.",
+    "Look back, and choose what you want to do next."
+  ],
+  "concepts": [
+    {
+      "id": "m20-l03-platform-ownership",
+      "title": "GitOps owns intention; operator owns implementation",
+      "scene": "m20-l03-platform-ownership"
+    },
+    {
+      "id": "m20-l03-platform-recovery",
+      "title": "Repeat, repair, then collect owned children",
+      "scene": "m20-l03-platform-recovery"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Custom resources",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/"
+    },
+    {
+      "title": "Operator pattern",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"
+    },
+    {
+      "title": "Server-side apply",
+      "url": "https://kubernetes.io/docs/reference/using-api/server-side-apply/"
+    }
+  ],
+  "lab": "m20",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-each-controller-needs-a-clear-declaration-boundary" aria-hidden="true" />Declare a WebApp and derive its children
+## The last exercise
 
-A platform user requests a web page called `m20-platform` with a message and one replica. The user needs a small declaration. The lab reconciler supplies a Deployment and ConfigMap. In this capstone, an apply manager called `kv-gitops` owns the WebApp specification. The operator reads the WebApp and derives the implementation resources. It manages their configuration and uses owner references to link them to that particular WebApp.
-
-Trace the two responsibilities in the first scene. If the message changes, update the WebApp and let the operator propagate it. If a generated ConfigMap is deleted while the WebApp stays present, the operator can recreate it. This keeps the source of intent in a place the platform user can read and change.
-
-<Scene id="m20-l03-platform-ownership" />
-
-## <span id="walkthrough-the-conflict-is-an-expected-result" aria-hidden="true" />Reproduce a field ownership conflict
-
-The WebApp manifest is the declaration for this exercise. After applying it with `kv-gitops`, another apply manager called `kv-human` attempts to set a different value in an owned field. It should get a conflict. Inspect the management record and locate the field and owner. The chosen policy is to leave the original declaration in place.
+At the beginning of the course, you started a single container. Now you will run a small platform. A colleague writes five lines and gets a web page. They do not need to know anything about Deployments or ConfigMaps. You do.
 
 ```yaml
 apiVersion: labs.kv.example/v1alpha1
@@ -35,39 +61,130 @@ kind: WebApp
 metadata:
   name: m20-platform
   namespace: kv-lab
-  labels:
-    lab: m20
 spec:
   replicas: 1
   message: gitops-declared-page
 ```
 
-## <span id="practice-report-four-independent-observations" aria-hidden="true" />Verify repeated reconciliation, repair, and deletion
+<RealLife title="ordering from the menu">
 
-Use a disposable cluster. The [platform capstone](/labs/m20-platform/) script installs the CRD, applies the WebApp, runs the reconciler, checks the conflict and stable Deployment UID, deletes and repairs the ConfigMap, and finally deletes the parent. If you want to inspect the live resources, run the manual early steps after installing the CRD and before the script’s final delete. Record four observations: the conflict, stable UID during repeated passes, the recreated ConfigMap’s content, and disappearance of generated dependents after parent deletion.
+A guest orders "Menu 3". They do not say "take a pan, 200 grams of rice, an onion". The kitchen knows what belongs to it.
+
+For this to work, everyone needs a clear role. The **guest** decides what they want to eat. The **kitchen** decides how it is made. The guest does not walk into the kitchen and stir the pan. And the kitchen does not change the order without asking.
+
+</RealLife>
+
+<Scene id="m20-l03-platform-ownership" />
+
+Three have a say here, and each of them owns something different:
+
+| Who | Owns | You know it from |
+| --- | --- | --- |
+| Git, as the manager `kv-gitops` | The `spec` of the WebApp | [GitOps](/learn/advanced/m19-l01/) |
+| The operator | The Deployment, the ConfigMap and the `status` | [Build an operator](/learn/advanced/m16-l02/) |
+| Kubernetes | The Pods, and tidying up | [Deleting things](/learn/advanced/m14-l03/) |
+
+## Predict first
+
+The [lab](/labs/m20-platform/) does four things. Write down **before** each one what you expect. Then look. This is the best way to find out what you really understand.
+
+**1. Somebody changes the message by hand**, as the manager `kv-human`. What does the API server say?
+
+**2. The operator goes round three times**, and nothing has changed. Does the Deployment keep its UID?
+
+**3. Somebody deletes the ConfigMap.** Who brings it back?
+
+**4. Somebody deletes the WebApp**, and the operator is not running. What happens to the Deployment and the ConfigMap?
+
+<details>
+
+<summary>Compare your answers</summary>
+
+1. A conflict. The field belongs to `kv-gitops`. The value stays as it is.
+2. Yes, it is the same one. The operator looks, finds that everything is right, and does nothing.
+3. The operator, in its next round. The new ConfigMap has a new UID, and the owner on it is the same.
+4. Kubernetes deletes them. Their owner is gone. The operator is not needed for that.
+
+</details>
 
 ```bash
-# Run only the platform investigation from the downloaded m20 directory.
+# Run from the folder m20 of the downloaded labs. It does all four, one after the other.
 bash capstone-platform.sh
-# To inspect before the script's final parent deletion, run its early steps manually:
-kubectl --context kind-kv-lab -n kv-lab apply --server-side --field-manager=kv-gitops -f platform.yaml
-python3 webapp-reconciler.py --iterations 2 --interval 1
-kubectl --context kind-kv-lab -n kv-lab get webapp m20-platform -o yaml --show-managed-fields
-kubectl --context kind-kv-lab -n kv-lab get deployment m20-platform -o yaml --show-managed-fields
 ```
 
 <Scene id="m20-l03-platform-recovery" />
 
-## <span id="pitfalls-this-is-not-a-hidden-production-platform" aria-hidden="true" />Connect the exercise to production controllers
+If one of your answers was wrong, that is worth more than three right ones. Go back to the lesson in the table above and read it again.
 
-This capstone runs server-side apply and a local script. A production GitOps controller adds repository monitoring and policy, and a deployed operator needs watches, reliable retries, scoped permissions, and observability. The lab lets you verify the ownership model without needing either production component. Before adding persistent storage or external services, decide which parts of application state should remain when the WebApp is removed.
+## What is still missing for real life?
+
+Our operator is a script, and the "Git" is you. If you wanted to offer this to a hundred colleagues, you would need:
+
+- An operator that runs in the cluster, with a small role, two copies and a Lease.
+- Argo CD or Flux instead of your hand.
+- A schema that refuses nonsense, and a status that explains what is wrong.
+- A NetworkPolicy, a quota and Pod Security for each team.
+- Metrics, alarms, and a page with instructions.
+- An answer to the question: "What should stay if somebody deletes their WebApp by mistake?"
+
+You have met all of these in the course. This is what is now called **platform engineering**: not running Kubernetes for its own sake, but making it so simple that the others hardly notice it.
+
+## Look back
+
+Here are ten questions. If you can answer them to a friend, without looking, you have understood Kubernetes:
+
+1. What happens, step by step, between `kubectl apply` and a running container?
+2. Why does a Deployment not start Pods itself?
+3. How does a request find a Pod whose address changes all the time?
+4. When is a Pod *running*, but should not get any visitors?
+5. Where is a password that you put in a Secret? Who can read it?
+6. A node goes silent. What happens after 50 seconds, and what after five minutes?
+7. Why three etcd members, and not two or four?
+8. What does a request do, and what does a limit do?
+9. How do you find out why a Pod does not start, in four commands?
+10. Somebody has broken in. What do you do first, and what do you **not** do?
+
+## Where to go from here
+
+- **For an exam:** the [exam page](/exams/) shows for every topic which lesson belongs to it. Take the timed lab, [five tasks in 15 minutes](/labs/m31/), again and again until you have time left.
+- **To get faster:** solve the [puzzles](/puzzles/) and the practice labs.
+- **To look things up:** [all resources](/resources/) with an example for each.
+- **To really learn it:** build something of your own and run it for a few months. Nothing teaches you as much as your own mistakes at three in the morning.
+
+You began with a lunch box. Now you can run the restaurant.
+
+<KeyPoints>
+
+- Good platforms have clear owners: the user says what, the operator says how.
+- Conflicts, repairs and tidying up follow from ownership.
+- Predict, then look. That is how you find out what you know.
+- A platform is good if others can use it without knowing it.
+- Keep practising. An exam tests your fingers as well as your head.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKAD, CKA, CKS">
+
+A sensible order is KCNA, then CKAD or CKA, then CKS (you must have passed the CKA before it). The practical exams take two hours, with about 15 to 20 tasks. Do the easy ones first, mark the hard ones, and always check the context in which you are working. Half of the lost points come from the right solution in the wrong cluster.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The Deployment UID remained stable after several passes. Then the ConfigMap got a new UID after deletion. Can both outcomes be correct?</summary>
+<summary>A colleague wants a different background colour and changes the ConfigMap that the operator has made. What will happen, and what would you suggest?</summary>
 
-Yes. Repeated reconciliation left the existing Deployment in place. When the ConfigMap was missing, the operator created a new object for the same WebApp. Its data and owner reference show that the new child represents the current declaration.
+The operator writes its own version back in the next round. The colour belongs into the WebApp, as a new field in the CRD, which the operator then carries into the ConfigMap.
 
 </details>
+
+<details>
+
+<summary>Somebody deletes the WebApp of a team by mistake. With GitOps, what happens next?</summary>
+
+First Kubernetes removes the children. Then the GitOps program notices that the WebApp is in Git but not in the cluster, and creates it again. The operator builds the rest. If the app had data on a volume, it now depends on whether you decided to keep it.
+
+</details>
+
+Solve it in the [third final lab](/labs/m20-platform/). And then: well done. Really.

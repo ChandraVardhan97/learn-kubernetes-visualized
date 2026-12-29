@@ -1,0 +1,222 @@
+---
+{
+  "lessonId": "m22-l02",
+  "title": "Who did what? The audit log",
+  "description": "Let the API server keep a diary, write down only what matters, and ask it questions after something has gone wrong.",
+  "level": "advanced",
+  "module": "m22",
+  "order": 2,
+  "minutes": 9,
+  "prerequisites": [
+    "m11-l01",
+    "m28-l03"
+  ],
+  "objectives": [
+    "Write a policy that records the right things.",
+    "Switch on the audit log of an API server.",
+    "Find out who read a Secret."
+  ],
+  "concepts": [
+    {
+      "id": "m22-l02-audit-event",
+      "title": "What an audit event holds",
+      "scene": "m22-l02-record"
+    },
+    {
+      "id": "m22-l02-audit-policy",
+      "title": "Audit levels and rule order",
+      "scene": "m22-l02-levels"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Auditing",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/"
+    },
+    {
+      "title": "Audit policy reference",
+      "url": "https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/"
+    }
+  ],
+  "lab": "m22-audit",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## "Who deleted that?"
+
+On Monday morning a Deployment is missing. Nobody deleted it, everybody says. Perhaps a script did it. Perhaps somebody with a stolen password. Events are kept for only one hour, and the logs of the app do not know.
+
+If you had a diary now!
+
+<RealLife title="the visitors' book">
+
+At the entrance to an office building, there is a book. Everybody who comes in writes down their name, the time and the person they want to visit.
+
+Most of the time nobody reads it. But when a laptop is missing on Monday, it is worth gold. You do not have to ask who *could* have been there. You look up who *was* there.
+
+And there is a rule for the porter: "Write down **who** visited the safe, but never **what was in it**."
+
+</RealLife>
+
+In Kubernetes, everything goes through the API server. So this is the right place for the book. It is called the **audit log**. For each request, it can write down who, what, when, from where, and what the answer was.
+
+Two things to know right away. By default the log is **off**, and you cannot switch it on for last week. And it knows only about requests to the API. What a program does *inside* a container is not in there. For that, you will get to know another tool in [Catch it in the act](/learn/advanced/m30-l02/).
+
+<Scene id="m22-l02-record" />
+
+## How much should be written down?
+
+There are four **levels**:
+
+| Level | What is written down |
+| --- | --- |
+| `None` | Nothing |
+| `Metadata` | Who, what, when, answer. No content. |
+| `Request` | The same, and what was sent |
+| `RequestResponse` | The same, and what came back |
+
+A cluster gets thousands of requests per minute, and most of them are boring: "Anything new?" So you write a **policy**. It is a list of rules, and the **first one that fits** decides. Save it as `audit-policy.yaml`:
+
+```yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]      # One line per request is enough.
+rules:
+  # Who touched a Secret? Never write down what is in it.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps]
+  # Changes to rights: write down everything.
+  - level: RequestResponse
+    resources:
+      - group: rbac.authorization.k8s.io
+    verbs: [create, update, patch, delete]
+  # Somebody opened a shell in a Pod.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers]
+  # All other reading is only noise.
+  - level: None
+    verbs: [get, list, watch]
+  # Everything else: short.
+  - level: Metadata
+```
+
+<Scene id="m22-l02-levels" />
+
+The order is important. If the rule with `None` stood at the top, it would also fit "read a Secret", and you would never hear about it.
+
+## Switch it on
+
+The API server is a static Pod. You add options to its file, and because it lives in a container, it must also be allowed to see the policy and the folder for the log:
+
+```yaml
+# In /etc/kubernetes/manifests/kube-apiserver.yaml, only the new parts:
+spec:
+  containers:
+    - command:
+        - kube-apiserver
+        - --audit-policy-file=/etc/kubernetes/audit/policy.yaml
+        - --audit-log-path=/var/log/kubernetes/audit/audit.log
+        - --audit-log-maxage=30      # Days
+        - --audit-log-maxbackup=5    # Old files
+        - --audit-log-maxsize=100    # Megabytes per file
+      volumeMounts:
+        - name: audit-policy
+          mountPath: /etc/kubernetes/audit
+          readOnly: true
+        - name: audit-log
+          mountPath: /var/log/kubernetes/audit
+  volumes:
+    - name: audit-policy
+      hostPath:
+        path: /etc/kubernetes/audit
+        type: DirectoryOrCreate
+    - name: audit-log
+      hostPath:
+        path: /var/log/kubernetes/audit
+        type: DirectoryOrCreate
+```
+
+If you forget the mounts, the API server does not start, because it cannot find the policy. You know how to look for that from [Repair a broken control plane](/learn/advanced/m28-l03/). In a hosted cluster there is a switch for it instead, and the log goes to the provider's logging service.
+
+## Ask it something
+
+Each line is a JSON object, so `jq` can search it. "Who read the Secret `payroll`, and did they get it?"
+
+```bash
+# On the control plane machine:
+jq -r 'select(.objectRef.resource == "secrets" and .objectRef.name == "payroll")
+  | [.requestReceivedTimestamp, .verb, .user.username, .responseStatus.code] | @tsv' \
+  /var/log/kubernetes/audit/audit.log
+```
+
+One trap: if somebody lists **all** Secrets, they also get the content of all of them. But the line has no name in it. So look for `list` and `watch` on Secrets as well.
+
+These things are worth an alarm:
+
+- An app that suddenly gets many answers with 403. Is somebody trying the doors?
+- `exec` into a Pod in production, although nobody is working on a problem.
+- A new binding to `cluster-admin`.
+- Answers with 200 for `system:anonymous`, apart from the health checks.
+- Somebody reads Secrets in a namespace where they have nothing to do.
+
+None of this is proof. It is a good question, and the log tells you whom to ask.
+
+You can do all of it in the [audit lab](/labs/m22-audit/): switch on the log, find the app that reads a Secret too often, and take away its right.
+
+## Look after the book
+
+Whoever breaks in would love to tear out the page with their name. So send the lines to another system right away, where even the administrators of the cluster cannot change anything. And watch the size, or the disk of the control plane gets full, and your safety tool has brought down the cluster.
+
+## Mistakes people make
+
+**`RequestResponse` for everything.** Then all your passwords are in the log.
+
+**`None` at the top.** The first rule that fits wins.
+
+**Switching it on after the incident.** Do it on the first day.
+
+**Never looking at it.** A few alarms that somebody reads are better than a huge archive.
+
+<KeyPoints>
+
+- The audit log says who asked the API for what, and what the answer was.
+- It is off by default and cannot look back.
+- The first rule that fits decides about the level.
+- For Secrets, use `Metadata` and never more.
+- Bring the log to a place where an intruder cannot change it.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+This is a nearly certain task. Remember three parts: the flags, the `volumeMounts` and the `volumes`. For the log, the mount must be writable. For a single file, use `type: File`, or `FileOrCreate` for the log. After saving, wait for the API server and check that the log file is growing.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>The log shows that an app has been reading a Secret for weeks without any need. You remove its RoleBinding. Are you finished?</summary>
+
+No. Whoever controls the app may have written down the value long ago. Change the password that is in the Secret, and look in the log for what else this app has done.
+
+</details>
+
+<details>
+
+<summary>You want to know which files a program in a Pod has opened. What does the audit log say?</summary>
+
+Nothing. It only knows about requests to the API server. For what happens inside containers, you need a tool that watches the Linux kernel, such as Falco.
+
+</details>
+
+Practise in the [audit lab](/labs/m22-audit/). Next: can you trust the images that you run?

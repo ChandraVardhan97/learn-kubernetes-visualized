@@ -1,83 +1,208 @@
 ---
-lessonId: "m19-l03"
-title: "Service meshes and platform boundaries"
-description: "Trace which traffic a service mesh manages and decide which policy layer can enforce a particular rule."
-level: "advanced"
-module: "m19"
-order: 3
-minutes: 16
-prerequisites: ["m19-l02", "m11-l03"]
-objectives: ["Distinguish a mesh control plane from its traffic-handling data plane.", "Trace workload identity and mutual TLS on a covered connection.", "Explain what network policy and provider settings still control independently of a mesh."]
-concepts: [{"id": "m19-l03-mesh-identity", "title": "A mesh secures a defined traffic path", "scene": "m19-l03-mesh-identity"}, {"id": "m19-l03-platform-boundaries", "title": "Network policy, mesh policy, and provider ownership differ", "scene": "m19-l03-platform-boundaries"}]
-sources: [{"title": "Istio security concepts", "url": "https://istio.io/latest/docs/concepts/security/"}, {"title": "Istio traffic management", "url": "https://istio.io/latest/docs/concepts/traffic-management/"}, {"title": "Kubernetes NetworkPolicy", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"}, {"title": "Cluster components", "url": "https://kubernetes.io/docs/concepts/overview/components/"}]
-lab: "m19"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m19-l03",
+  "title": "Do you need a service mesh?",
+  "description": "See what a mesh does between your apps, what it costs, and when something simpler is enough.",
+  "level": "advanced",
+  "module": "m19",
+  "order": 3,
+  "minutes": 9,
+  "prerequisites": [
+    "m19-l02",
+    "m11-l03"
+  ],
+  "objectives": [
+    "Explain what a mesh adds to a normal Service.",
+    "Say what mutual TLS proves on both sides.",
+    "Decide if a mesh is worth it, and what else could help."
+  ],
+  "concepts": [
+    {
+      "id": "m19-l03-mesh-identity",
+      "title": "A mesh secures a defined traffic path",
+      "scene": "m19-l03-mesh-identity"
+    },
+    {
+      "id": "m19-l03-platform-boundaries",
+      "title": "Network policy, mesh policy, and provider ownership differ",
+      "scene": "m19-l03-platform-boundaries"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Istio security concepts",
+      "url": "https://istio.io/latest/docs/concepts/security/"
+    },
+    {
+      "title": "Istio ambient mode",
+      "url": "https://istio.io/latest/docs/ambient/overview/"
+    },
+    {
+      "title": "Linkerd automatic mTLS",
+      "url": "https://linkerd.io/2/features/automatic-mtls/"
+    },
+    {
+      "title": "Cilium transparent encryption",
+      "url": "https://docs.cilium.io/en/stable/security/network/encryption/"
+    },
+    {
+      "title": "Gateway API for service mesh",
+      "url": "https://gateway-api.sigs.k8s.io/mesh/"
+    }
+  ],
+  "lab": "m19",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-a-mesh-introduces-another-control-and-data-path" aria-hidden="true" />Where a service mesh processes traffic
+## Forty apps that call each other
 
-Checkout calls inventory and you want both sides to prove their workload identity while encrypting the connection. A **service mesh** manages selected application-to-application traffic using a control plane and traffic-handling components. A mesh control plane distributes configuration and often coordinates identity and certificates. Its data plane processes the covered connections using proxies. Depending on the mesh and its mode, those proxies can run alongside Pods or at the node or workload waypoint level.
+In the beginning, there were three apps. Now there are forty. The same questions come up in each of them: How do we encrypt the traffic? Is the caller really the checkout? What if the answer takes too long? Why is it slow, and where?
 
-With **mutual TLS (mTLS)**, both participants present credentials. On a mesh-managed hop, the traffic handlers can verify identities and encrypt transport. Authorization policy can then decide whether the calling identity may use the destination. Inspect the first scene to see where traffic goes when only one workload is enrolled or policy selects a different path.
+Every team solves it in its own way, in Java, Go and Python. One forgets the timeout. Another one has turned off the check of the certificates "for the test".
+
+<RealLife title="a messenger for every department">
+
+In a large company, the departments send each other letters. At first, everyone runs themselves. Some seal the envelopes, others forget. Nobody knows how many letters there are.
+
+Then every department gets its own **messenger**. You simply put the letter on the desk. The messenger seals it, looks at the ID card of the other messenger, tries again if nobody is there, and writes everything down.
+
+The departments do not notice much of it, and that is the good thing about it. But forty messengers also cost money, and each letter takes a little longer.
+
+</RealLife>
+
+The messengers are called **proxies**. All of them together, with an office that gives them instructions, are a **service mesh**. The well-known ones are **Istio**, **Linkerd** and **Cilium**.
+
+## What the messenger does
+
+- **Encrypt, and check who it is.** This is mutual TLS, or **mTLS**. With normal HTTPS, only the server shows its ID card. Here **both** do. The name on it is the ServiceAccount of the Pod.
+- **Decide who may.** "Only `checkout` may call `payment`, and only with POST." A NetworkPolicy knows only addresses and ports. A mesh knows names and paths.
+- **Handle trouble.** Timeouts, trying again, giving a broken copy a break.
+- **Share out the traffic.** Send 5% to the new version, 95% to the old one.
+- **Measure.** How many requests, how many errors, how long? For all apps in the same way, without changing them.
 
 <Scene id="m19-l03-mesh-identity" />
 
-## <span id="walkthrough-traffic-features-change-application-failure-behavior" aria-hidden="true" />How retries change request behavior
+This is how it looks in Istio. The first object demands mTLS, and the second one is the guest list:
 
-A mesh can also add timeouts, retries, traffic splitting, and telemetry where it understands the protocol. Those features change failures the application sees. If the mesh retries a request to charge a card after a timeout, the first attempt may already have succeeded. Only retry operations with suitable safety guarantees and give the overall request a sensible time budget.
+```yaml
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: shop
+spec:
+  mtls:
+    mode: STRICT        # Nobody gets in without an ID card.
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: payment-callers
+  namespace: shop
+spec:
+  selector:
+    matchLabels:
+      app: payment
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/shop/sa/checkout"]
+      to:
+        - operation:
+            methods: ["POST"]
+```
+
+In `principals` you see the ServiceAccount. So now it pays off if each app has its own, and not all of them use `default`.
+
+## Where does the messenger sit?
+
+- **Sidecar:** one proxy in each Pod. It is well tested, but with 500 Pods you have 500 proxies, and to update them you must restart every Pod.
+- **Without a sidecar:** one proxy per node for the encryption, and extra ones only where you need rules for paths. Istio calls it **ambient**. Cilium also works on the node.
+
+Either way: it protects only the traffic that goes **through** the messenger. A Pod that is not part of the mesh runs with its letter as it always did. During a move, `PERMISSIVE` allows both. Do not forget to switch to `STRICT` at the end.
+
+## Trying again can hurt
+
+A mesh can repeat a request if no answer comes. That is wonderful for "show me the menu". But what about "charge 40 euros"? Perhaps the first one *did* arrive, and only the answer got lost.
 
 <Scene id="m19-l03-platform-boundaries" />
 
-## <span id="practice-write-an-ownership-map-before-installing-an-add-on" aria-hidden="true" />Identify which layer owns a policy
+So only repeat what may safely happen twice. For everything else, the app needs an order number, so that the other side notices: "I have already charged this one." You know the word from [Inside a controller](/learn/advanced/m15-l01/): idempotent.
 
-The sample NetworkPolicy permits ingress on port 80 from selected Pods in `kv-lab`. A compatible CNI enforces it at the network layer. An example mesh rule could make a different decision using a workload certificate or HTTP route if the traffic actually passes through the mesh. Meanwhile an infrastructure load balancer can control traffic before either policy sees it. Identify which layer owns each decision and how you would prove it.
+And there is a second trap. If the app tries three times, and the mesh tries three times for each of them, there are nine requests to a service that is already overloaded. Decide who does the repeating, and only one of them.
 
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: m19-web-ingress
-  namespace: kv-lab
-  labels:
-    lab: m19
-spec:
-  podSelector:
-    matchLabels:
-      app: m19-web
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: m19-client
-      ports:
-        - protocol: TCP
-          port: 80
-```
+## Do you need one?
+
+Look at the problem first, and then at the smallest tool that solves it:
+
+| What you want | The simple way |
+| --- | --- |
+| Limit who can talk to whom | NetworkPolicy |
+| Encrypt traffic between nodes | WireGuard in Cilium or Calico, one switch |
+| 5% to the new version, from outside | Gateway API, as in [Gateway API](/learn/intermediate/m08-l03/) |
+| Timeouts for three apps | A library |
+| mTLS with names, rules for paths, measuring, for 40 apps | **Now** a mesh is worth it |
+
+A mesh is one more system that somebody has to understand, update and repair at three in the morning. With three apps, it is a messenger service for a family of four.
+
+## Look at the home of your apps
+
+In your practice cluster, there is no mesh, and this shows you how to find out in any cluster:
 
 ```bash
-kubectl --context kind-kv-lab -n kv-lab get networkpolicies
-kubectl --context kind-kv-lab -n kv-lab get pods -o wide
-# Add-on discovery is read-only; absence is an expected local outcome.
-kubectl --context kind-kv-lab get crd -o name
-kubectl --context kind-kv-lab get namespaces
+kubectl get crd -o name | grep -E 'istio|linkerd|cilium' || echo "No mesh here."
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{": "}{.spec.containers[*].name}{" "}{.spec.initContainers[*].name}{"\n"}{end}' | grep -E 'istio-proxy|linkerd-proxy' || echo "No messengers in the Pods."
 ```
 
-The [platform operations lab](/labs/m19/) assumes the base kind cluster. Inspect which resources actually exist. A mesh extension needs a compatible installation, enrolled workloads, and a test for protected, rejected, and unenrolled paths.
+In a cluster with sidecars, you would see `istio-proxy` in each Pod. That is why `kubectl get pods` suddenly shows `2/2` there instead of `1/1`.
 
-## <span id="pitfalls-extra-machinery-has-costs-and-blind-spots" aria-hidden="true" />Verify where mesh coverage ends
+## Mistakes people make
 
-Extra proxies can affect latency and resource use. Check certificate renewal, traffic coverage, and behavior when the control plane is temporarily unreachable. Existing proxies may keep prior configuration during an outage, while new workloads or updated policies need fresh state. The exact guarantees depend on the mesh implementation.
+**A mesh because everybody has one.** Write down the problem first.
+
+**Leaving it on `PERMISSIVE`.** It looks safe, but it still lets unencrypted traffic in.
+
+**Trying again everywhere.** Charging a card three times is not reliability.
+
+**Blaming the app.** With a mesh, there are two more stations on the way. Look at the messenger's log as well.
+
+<KeyPoints>
+
+- A mesh puts a proxy between your apps: encryption, identity, rules, retries, measuring.
+- With mTLS, both sides show who they are. The name comes from the ServiceAccount.
+- It protects only traffic that goes through it.
+- Repeat only what may safely happen twice.
+- First look for the smallest tool that solves your problem.
+
+</KeyPoints>
+
+<ExamTip for="KCNA, CKS">
+
+KCNA: know what a mesh is for, and the words data plane (the proxies) and control plane (the office). CKS: Pod-to-Pod encryption with Cilium or Istio is on the list. With Istio, look for a `PeerAuthentication` with `STRICT`. With Cilium, look for a `CiliumNetworkPolicy` with `authentication.mode: required`.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>A request between two enrolled services uses mTLS. Does that establish that a host-level client can only reach the service through the same policy?</summary>
+<summary>NetworkPolicy allows the checkout to reach the payment app on port 8080. Now only POST to /charge should be allowed. Can you do that with a NetworkPolicy?</summary>
 
-It establishes that the observed connection used a covered path. Trace the host-level client separately and verify whether it reaches a mesh-managed listener, passes network policy, or can access some other address.
+No. It knows addresses and ports, but not methods and paths. For that you need something that understands HTTP, such as a mesh or a Gateway with a policy.
 
 </details>
+
+<details>
+
+<summary>One namespace has mTLS set to PERMISSIVE. Is the traffic encrypted?</summary>
+
+Between two apps in the mesh, yes. But an app outside the mesh can still send plain text, and it is accepted. Only STRICT refuses that.
+
+</details>
+
+Practise in the [platform lab](/labs/m19/). Next: three final exercises that need everything you have learned.

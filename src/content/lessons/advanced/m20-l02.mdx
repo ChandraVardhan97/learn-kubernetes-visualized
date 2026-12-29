@@ -1,29 +1,73 @@
 ---
-lessonId: "m20-l02"
-title: "Capstone: recover stateful data"
-description: "Restore a deliberately deleted file and prove that the restored data persists after the consumer Pod is replaced."
-level: "advanced"
-module: "m20"
-order: 2
-minutes: 16
-prerequisites: ["m10-l03", "m18-l03", "m20-l01"]
-objectives: ["Distinguish deletion inside a persistent volume from loss of a Pod.", "Validate a host-side backup before copying it back.", "Compare the recovered bytes through the original and replacement Pods."]
-concepts: [{"id": "m20-l02-stateful-loss", "title": "Persistence preserves deletion as well as data", "scene": "m20-l02-stateful-loss"}, {"id": "m20-l02-stateful-restore", "title": "Restore bytes, then prove a new Pod sees them", "scene": "m20-l02-stateful-restore"}]
-sources: [{"title": "Persistent volume lifecycle", "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"}, {"title": "Volumes and persistence", "url": "https://kubernetes.io/docs/concepts/storage/volumes/"}, {"title": "Volume snapshots", "url": "https://kubernetes.io/docs/concepts/storage/volume-snapshots/"}]
-lab: "m20"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m20-l02",
+  "title": "Final exercise 2: the orders are gone",
+  "description": "A file has been deleted on a volume, and a new Pod does not bring it back. Restore it, and prove that it is the right one.",
+  "level": "advanced",
+  "module": "m20",
+  "order": 2,
+  "minutes": 9,
+  "prerequisites": [
+    "m10-l03",
+    "m18-l03",
+    "m20-l01"
+  ],
+  "objectives": [
+    "Tell a lost Pod from lost data.",
+    "Restore a file from a backup without making it worse.",
+    "Prove with a checksum that the data is right."
+  ],
+  "concepts": [
+    {
+      "id": "m20-l02-stateful-loss",
+      "title": "Persistence preserves deletion as well as data",
+      "scene": "m20-l02-stateful-loss"
+    },
+    {
+      "id": "m20-l02-stateful-restore",
+      "title": "Restore bytes, then prove a new Pod sees them",
+      "scene": "m20-l02-stateful-restore"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Persistent volumes",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
+    },
+    {
+      "title": "kubectl cp",
+      "url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_cp/"
+    }
+  ],
+  "lab": "m20",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-persistence-also-preserves-mistakes" aria-hidden="true" />Distinguish Pod replacement from a deleted file
+## "I only tidied up a little"
 
-A worker writes an order record to `/data/orders.csv` on a persistent volume. Later the file is deleted by mistake. Recreating the Pod with the same claim leaves the data in its current state, including the missing file. Your task is to take a small backup before the loss, restore the data, and prove that a new Pod sees the recovered bytes. Crash and replacement recovery exercise different mechanisms from recovering an application record deleted on disk.
+Somebody deleted the file `orders.csv`. It was on a PersistentVolume. "No problem," says a colleague, "it's a *persistent* volume! I'll just restart the Pod."
 
-The PVC below requests 64 MiB. The lab’s writer mounts that claim and writes a known fixture. The first scene lets you compare replacement with deletion inside the volume. Before running the loss step, record the expected value and the backup’s checksum.
+The Pod starts again. The file is still gone. Of course it is.
+
+<RealLife title="the locker remembers everything">
+
+You have a locker at the station. It keeps everything that you put in, even if you go home and come back.
+
+But if **you yourself** take the letter out and throw it away, the locker keeps that too. It keeps the empty space, very reliably. A new key does not bring the letter back. Only a **copy** of the letter helps.
+
+</RealLife>
+
+*Persistent* means: it survives the Pod. It does not mean: it survives mistakes.
 
 <Scene id="m20-l02-stateful-loss" />
+
+## Before the accident
+
+In this exercise, you make the backup first, then you lose the file, and then you bring it back. The files are in the folder `m20` of the downloaded labs, and the [lab page](/labs/m20-stateful/) leads you through. The claim is small:
 
 ```yaml
 apiVersion: v1
@@ -31,8 +75,6 @@ kind: PersistentVolumeClaim
 metadata:
   name: m20
   namespace: kv-lab
-  labels:
-    lab: m20
 spec:
   accessModes: [ReadWriteOnce]
   resources:
@@ -40,39 +82,96 @@ spec:
       storage: 64Mi
 ```
 
-## <span id="walkthrough-consistency-is-an-explicit-assumption" aria-hidden="true" />Restore known bytes from a host backup
+Copy the file out of the Pod, and make a **fingerprint** of both, the original and the copy. If the two are equal, the backup is good:
 
-The lab uses a single small fixture with no concurrent writer while the backup is captured. The script copies it out to a private host directory and checks the exact expected bytes. It deletes the file only after that check. A real database can have open transactions and internal buffers, so choose a database-supported backup procedure and test the recovery point before relying on it.
+```bash
+# Run it after the setup step of the lab.
+kubectl -n kv-lab cp m20-data:/data/orders.csv ./orders.csv
+kubectl -n kv-lab exec m20-data -- sha256sum /data/orders.csv
+sha256sum ./orders.csv
+```
 
-The restore uses `kubectl cp` with a container image that has `tar`. It verifies the copied bytes against the host backup before removing the original Pod. The replacement mounts the same PVC, and the script reads the file again from inside that Pod, comparing length and checksum. Follow both checkpoints in the restore scene.
+A backup without this check is a hope. It could be empty, or cut off in the middle.
+
+## After the accident
+
+What does a careful person do now?
+
+1. **Stop writing.** If the app goes on writing, everything gets mixed up. In real life: scale to 0.
+2. **Save the broken state** as well. Perhaps the backup is older than you think, and you still need something from it.
+3. **Restore**, first in another place if possible, and not on top of the original.
+4. **Check the fingerprint** on the volume.
+5. **Replace the Pod**, and check it once more from the new one. Only then do you know that it is really on the disk and not only in the old Pod.
 
 <Scene id="m20-l02-stateful-restore" />
 
-## <span id="practice-make-each-recovery-claim-testable" aria-hidden="true" />Verify the file before and after replacement
-
-Use all files from the [stateful capstone](/labs/m20-stateful/). Run the staged procedure if you want to observe and diagnose each boundary. Record the original Pod UID and the recovered Pod UID, confirm the claim stayed bound, and compare file bytes at both checkpoints. The read-only follow-up commands display the synthetic fixture. In a real incident, prefer integrity evidence you can safely share over exposing private records.
+The proof consists of three things. The Pod has a **new** UID. The claim is still **the same**. And the fingerprint is **equal** to the one from before:
 
 ```bash
-# Run in the downloaded m20 directory.
-bash capstone-stateful.sh
-# Verify the backup is retained on the host and the restored value is mounted.
-backup_dir=$(python3 backup-path.py m20)
-cat "$backup_dir/orders.csv"
-kubectl --context kind-kv-lab -n kv-lab exec m20-data -- cat /data/orders.csv
-kubectl --context kind-kv-lab -n kv-lab get pvc m20 -o wide
-kubectl --context kind-kv-lab -n kv-lab get pod m20-data -o jsonpath='{.metadata.uid}{"\n"}'
+# Run it at the end of the lab.
+kubectl -n kv-lab get pod m20-data -o jsonpath='{.metadata.uid}{"\n"}'
+kubectl -n kv-lab get pvc m20
+kubectl -n kv-lab exec m20-data -- sha256sum /data/orders.csv
 ```
 
-## <span id="pitfalls-data-integrity-needs-application-knowledge" aria-hidden="true" />Test the recovery your application needs
+## Which backup helps against what?
 
-A new Pod name or a ready status does not tell you whether it restored the intended data. Verify records that matter to the application and the time period you need. This exercise gives direct evidence for file recovery and persistence on the same claim. Recovering from a lost node, a lost volume, or an inconsistent database requires additional scenarios.
+| What happened | A new Pod | Another copy (replica) | A snapshot of the volume | A backup somewhere else |
+| --- | --- | --- | --- | --- |
+| The Pod crashed | helps | helps | | |
+| The node is dead | perhaps | helps | | helps |
+| Somebody deleted a file | no | **no**, deleted there too | helps | helps |
+| The disk is broken | no | helps | perhaps not | helps |
+| The whole account is gone | no | no | no | helps |
+
+Read the third line again. Replicas copy mistakes too, and within milliseconds.
+
+## A file is not a database
+
+Here it was one small file, and nobody was writing to it. For a real database, you must not simply copy the files while it is running. You would get half of a change. Use its own tool, for example `pg_dump`, as in [Running a database](/learn/intermediate/m26-l03/). And ask the *application* whether it is all right: "How many orders are there? What is the newest one?"
+
+## Mistakes people make
+
+**Restarting until it works.** A restart does not bring data back. It can even make it worse.
+
+**Restoring over the original.** If the backup is bad, you now have nothing at all.
+
+**"The Pod is Running, so the data is back."** Look at the data.
+
+**Backup and original on the same disk.** They die together.
+
+<KeyPoints>
+
+- A volume survives the Pod. It does not survive a mistake.
+- Only a copy in another place helps against deleting.
+- First stop writing, then restore, then check.
+- A checksum proves that two files are the same.
+- Check once more from a new Pod.
+
+</KeyPoints>
+
+<ExamTip for="CKA, CKAD">
+
+`kubectl cp` needs `tar` in the container. If there is none, use `kubectl exec POD -- cat /file > file`. If a task says "make sure that the data survives", write a test file, delete the Pod, and look whether it is still there.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The checksum matched in the first Pod just after restore. What does the second check add?</summary>
+<summary>A database has three replicas. Somebody runs `DELETE FROM orders`. Do the replicas help?</summary>
 
-It proves that a newly started consumer can mount the same claim and read the restored bytes. That helps catch a copy sent to the wrong directory or a value that existed only in the original container’s writable layer.
+No. They do the same thing, right away. Replicas help if a machine fails. Against mistakes you need a backup, or a database that can go back to a certain time.
 
 </details>
+
+<details>
+
+<summary>After the restore, the file has the right size, but another checksum. Is that all right?</summary>
+
+No. The content is different, even if it is only one character. Find out why before anybody works with it: perhaps it is another version, or it was damaged while copying.
+
+</details>
+
+Solve it in the [second final lab](/labs/m20-stateful/). Next: the last one, and it brings everything together.

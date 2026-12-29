@@ -1,0 +1,279 @@
+---
+{
+  "lessonId": "m29-l03",
+  "title": "Thicker walls around a Pod",
+  "description": "Take away what a container does not need from the Linux kernel, and put strangers into a sandbox.",
+  "level": "advanced",
+  "module": "m29",
+  "order": 3,
+  "minutes": 12,
+  "prerequisites": [
+    "m11-l02",
+    "m29-l02"
+  ],
+  "objectives": [
+    "Explain what seccomp, AppArmor and a sandbox each protect.",
+    "Load a seccomp profile of your own and use it in a Pod.",
+    "Protect the machine and the cloud metadata from Pods."
+  ],
+  "concepts": [
+    {
+      "id": "m29-l03-kernel",
+      "title": "seccomp and AppArmor",
+      "scene": "m29-l03-walls"
+    },
+    {
+      "id": "m29-l03-sandbox",
+      "title": "RuntimeClass and sandboxes",
+      "scene": "m29-l03-walls"
+    },
+    {
+      "id": "m29-l03-host",
+      "title": "A small host and closed doors",
+      "scene": "m29-l03-walls"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Seccomp and Kubernetes",
+      "url": "https://kubernetes.io/docs/reference/node/seccomp/"
+    },
+    {
+      "title": "Restrict a container's syscalls with seccomp",
+      "url": "https://kubernetes.io/docs/tutorials/security/seccomp/"
+    },
+    {
+      "title": "AppArmor",
+      "url": "https://kubernetes.io/docs/tutorials/security/apparmor/"
+    },
+    {
+      "title": "Runtime class",
+      "url": "https://kubernetes.io/docs/concepts/containers/runtime-class/"
+    },
+    {
+      "title": "gVisor documentation",
+      "url": "https://gvisor.dev/docs/"
+    }
+  ],
+  "lab": "m29",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../components/Scene.astro';
+
+## All containers share one kernel
+
+Think back to the [first lesson](/learn/foundations/m01-l01/): a container is not a small computer. It is a normal process behind a curtain. All containers on a node talk to **the same Linux kernel**.
+
+If there is a mistake in the kernel, a clever intruder can step through the curtain. Then they are on the machine, and all the other Pods are theirs too. So today we make the wall thicker, in three steps.
+
+<RealLife title="guests in your house">
+
+You have guests. The kernel is your kitchen, and everybody wants something from it.
+
+**Step 1, a menu.** Guests may order only what is on the list: water, tea, toast. Nobody can ask for the gas main. This is **seccomp**.
+
+**Step 2, closed rooms.** Whatever they order, they may not go into the bedroom and may not open the desk. This is **AppArmor**.
+
+**Step 3, a guest house.** For people that you do not know at all, there is a small house in the garden with its own kitchen. If they break something, it is not yours. This is a **sandbox**.
+
+</RealLife>
+
+<Scene id="m29-l03-walls" />
+
+## Step 1: seccomp, a list of allowed questions
+
+A program asks the kernel for everything: "Open this file", "Send this packet". Such a question is a **system call**. There are more than 300 of them, and a web server needs perhaps 60. Many break-ins used one that hardly anybody needs.
+
+The simplest protection is one line, and you know it from [Security contexts](/learn/intermediate/m11-l02/): `seccompProfile: { type: RuntimeDefault }`. It uses a good list that comes with containerd. This is enough for nearly everyone.
+
+You can also write your own list. It is a file **on the node**, in the folder `/var/lib/kubelet/seccomp/`. This one allows everything, except making folders:
+
+```bash
+cat > no-mkdir.json <<'JSON'
+{
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "syscalls": [
+    { "names": ["mkdir", "mkdirat"], "action": "SCMP_ACT_ERRNO" }
+  ]
+}
+JSON
+for node in $(kubectl get nodes -o name | cut -d/ -f2); do
+  docker exec "$node" mkdir -p /var/lib/kubelet/seccomp/profiles
+  docker exec -i "$node" sh -c 'cat > /var/lib/kubelet/seccomp/profiles/no-mkdir.json' < no-mkdir.json
+done
+```
+
+The Pod says which list counts for it. Save it as `walled.yaml`:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: walled
+spec:
+  securityContext:
+    seccompProfile:
+      type: Localhost
+      localhostProfile: profiles/no-mkdir.json   # Below /var/lib/kubelet/seccomp/
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sleep", "3600"]
+```
+
+```bash
+kubectl apply -f walled.yaml
+kubectl wait --for=condition=Ready pod/walled --timeout=60s
+kubectl exec walled -- id -un
+kubectl exec walled -- mkdir /tmp/box || true
+kubectl exec walled -- touch /tmp/note && echo "Files are fine."
+kubectl delete pod walled --grace-period=1
+```
+
+You are **root** in this container, and still: `mkdir: can't create directory '/tmp/box': Operation not permitted`. The question did not even get as far as the kitchen.
+
+If a node does not have the file, the Pod does not start there. That is why real teams spread their profiles with a DaemonSet or with the **Security Profiles Operator**.
+
+## Step 2: AppArmor, closed rooms
+
+AppArmor asks a different question. Not "which system call?" but "**which file, which network, which right?**" Ubuntu and Debian have AppArmor. Red Hat uses SELinux instead, with the same idea.
+
+This profile lets a program read everything and write nothing:
+
+```text
+#include <tunables/global>
+profile no-writing flags=(attach_disconnected) {
+  #include <abstractions/base>
+  file,
+  deny /** w,
+}
+```
+
+You load it on the node, and then you name it in the container:
+
+```bash
+# On the node:
+sudo apparmor_parser -q /etc/apparmor.d/no-writing
+sudo aa-status | grep no-writing
+```
+
+```yaml
+# Only the important part of the container:
+securityContext:
+  appArmorProfile:
+    type: Localhost
+    localhostProfile: no-writing   # The name of the profile, not of the file.
+```
+
+Pay attention to the difference: seccomp wants the **path of the file**, AppArmor wants the **name in the profile**. Practice clusters in Docker usually have no AppArmor, so you can only try this on a real machine.
+
+## Step 3: a sandbox
+
+What if you run code that you do not trust at all, such as programs that your customers upload? Then a list is not enough. You want them to have **their own kernel**.
+
+- **gVisor** puts a small kernel, written in Go, between the container and the real one. The program is called `runsc`.
+- **Kata Containers** starts a tiny virtual machine for each Pod.
+
+Both are installed on the node and registered in containerd. In Kubernetes, you give them a name with a **RuntimeClass**:
+
+```yaml
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: sandboxed
+handler: runsc        # The name in the settings of containerd.
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: stranger
+spec:
+  runtimeClassName: sandboxed
+  containers:
+    - name: app
+      image: nginx:1.28.0-alpine
+```
+
+How do you notice that it works? `kubectl exec stranger -- dmesg` shows the start of gVisor, and not that of your machine. The price: a bit slower, and some special programs do not run in it.
+
+If the node does not know the handler, you see that too. The Pod hangs in `ContainerCreating` with the event `no runtime for "runsc" is configured`.
+
+## The machine itself
+
+The thickest wall does not help if the garden gate is open.
+
+- **A small machine.** What is not installed cannot be attacked. No desktop, no compiler, no old web server. `systemctl list-units --type=service` and `ss -tlnp` show what is running and listening. Take away the rest with `systemctl disable --now` and `apt remove`. There are systems made only for this, such as Talos, Bottlerocket and Flatcar.
+- **Few open ports.** To a worker, only 10250 from the control plane, and the ports that your users need. SSH only from your own network.
+- **No free rides out of the Pod.** `hostPath`, `hostNetwork`, `hostPID` and `privileged` are holes in the wall. Pod Security with `restricted` closes them all.
+
+## The talkative neighbour: cloud metadata
+
+In a cloud, every machine can ask an address, `169.254.169.254`: "Who am I?" The answer can also contain a **key to your cloud account**. And a Pod on this machine can ask as well! Real, expensive break-ins began in exactly this way.
+
+Close it with a NetworkPolicy:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: no-metadata
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+```
+
+In addition, switch on the protected version in the cloud (on AWS it is called IMDSv2, with a hop limit of 1).
+
+## Mistakes people make
+
+**Copying a profile to only one node.** The Pod starts there and nowhere else.
+
+**`Unconfined`, because something did not work.** Find out which call was missing. The kernel log of the node says so.
+
+**A sandbox for everything.** Your own web server does not need one. Code from strangers does.
+
+**Thinking of Pods only.** An old, open service on the node gets around all of it.
+
+<KeyPoints>
+
+- All containers share the kernel of the node.
+- seccomp limits system calls. AppArmor limits files and rights. A sandbox brings its own kernel.
+- `RuntimeDefault` is one line, and it should be everywhere.
+- A RuntimeClass gives a runtime a name. The Pod chooses it.
+- Close the metadata address, and keep the host small.
+
+</KeyPoints>
+
+<ExamTip for="CKS">
+
+Know where things belong: seccomp files in `/var/lib/kubelet/seccomp/`, and AppArmor profiles loaded with `apparmor_parser` **on the node where the Pod runs**. The field `securityContext.appArmorProfile` replaces the old annotation. For a RuntimeClass, the task gives you the handler. Delete and create the Pod again, because these fields cannot be changed.
+
+</ExamTip>
+
+## Check your understanding
+
+<details>
+
+<summary>A Pod uses your seccomp profile. On node 1 it runs, on node 2 it does not start. Why?</summary>
+
+The profile is a file on the node, and node 2 does not have it. Copy it to all nodes, for example with a DaemonSet.
+
+</details>
+
+<details>
+
+<summary>Your platform runs programs that unknown customers have written. Is RuntimeDefault enough?</summary>
+
+Better not. The programs still talk to the shared kernel. A sandbox such as gVisor or Kata gives them a kernel of their own. If they find a hole in it, they are still not on your machine.
+
+</details>
+
+Practise in the [security lab](/labs/m29/). Next: you change sides and think like a burglar.

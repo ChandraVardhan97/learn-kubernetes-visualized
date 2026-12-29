@@ -1,78 +1,241 @@
 ---
-lessonId: "m19-l02"
-title: "Tenancy and software supply chains"
-description: "Combine tenant boundaries with image verification and trace how a cluster enforces each control."
-level: "advanced"
-module: "m19"
-order: 2
-minutes: 16
-prerequisites: ["m12-l03", "m19-l01"]
-objectives: ["Explain what a namespace scopes and what requires additional isolation controls.", "Explain how a tag, digest, signature, and provenance answer different questions.", "Verify a tenant’s API permissions, network behavior, and image admission independently."]
-concepts: [{"id": "m19-l02-tenant-layers", "title": "Namespace scope needs additional isolation controls", "scene": "m19-l02-tenant-layers"}, {"id": "m19-l02-artifact-trust", "title": "Digest identity is input to a verification policy", "scene": "m19-l02-artifact-trust"}]
-sources: [{"title": "Kubernetes multi-tenancy", "url": "https://kubernetes.io/docs/concepts/security/multi-tenancy/"}, {"title": "Container image names and digests", "url": "https://kubernetes.io/docs/concepts/containers/images/"}, {"title": "Sigstore signature verification", "url": "https://docs.sigstore.dev/cosign/verifying/verify/"}, {"title": "NetworkPolicy", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"}]
-lab: "m19"
-reviewed: "2026-10-27"
-kubernetesVersion: "1.37"
+{
+  "lessonId": "m19-l02",
+  "title": "Many teams, one cluster",
+  "description": "Give every team its own flat in a shared house, with walls that hold, and know when they need a house of their own.",
+  "level": "advanced",
+  "module": "m19",
+  "order": 2,
+  "minutes": 10,
+  "prerequisites": [
+    "m12-l03",
+    "m19-l01"
+  ],
+  "objectives": [
+    "Set up a namespace that is safe for a team.",
+    "Test the walls from the point of view of the team.",
+    "Decide between a namespace, separate nodes and a cluster of their own."
+  ],
+  "concepts": [
+    {
+      "id": "m19-l02-tenant-layers",
+      "title": "Namespace scope needs additional isolation controls",
+      "scene": "m19-l02-tenant-layers"
+    },
+    {
+      "id": "m19-l02-artifact-trust",
+      "title": "Digest identity is input to a verification policy",
+      "scene": "m19-l02-artifact-trust"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Multi-tenancy",
+      "url": "https://kubernetes.io/docs/concepts/security/multi-tenancy/"
+    },
+    {
+      "title": "Pod Security Standards",
+      "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+    },
+    {
+      "title": "Resource quotas",
+      "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/"
+    },
+    {
+      "title": "Recommended labels",
+      "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/common-labels/"
+    }
+  ],
+  "lab": "m19",
+  "reviewed": "2026-12-30",
+  "kubernetesVersion": "1.38"
+}
 ---
 
 import Scene from '../../../components/Scene.astro';
 
-## <span id="mental-model-isolation-is-a-set-of-enforced-boundaries" aria-hidden="true" />Choose how to isolate tenants
+## "Can we have a cluster too?"
 
-Two teams share a cluster. Each should manage its own apps. One team also wants to ensure that only builds from its approved pipeline reach production. A **namespace** scopes objects such as Pods and Roles. It gives you a place to apply namespaced access rules and resource budgets. Tenant isolation also needs to cover network traffic, privileged workloads, cluster-scoped configuration, and the degree of trust teams place in the same nodes and control plane.
+Six teams want to use Kubernetes. Do you build six clusters? That means six control planes, six upgrades and six monitoring systems, and each cluster is half empty. Or do you put everyone into one? Then the test of one team brings down the shop of another.
 
-In the tenant scene, try an API request, a network connection, and a privileged Pod proposal. RBAC, network policy enforcement, and admission each answer a different part of the question. A quota limits use of a shared resource. Stronger isolation requirements may call for separate nodes, control planes, or clusters, depending on the threat model.
+<RealLife title="a house with flats">
+
+A house with six flats is cheaper than six houses. There is only one roof, one heating system and one caretaker.
+
+But it works only if the flats have **walls and doors**. Everyone has a key only for their own. Every flat has its own electricity meter, so that nobody uses it all up. You cannot walk through a neighbour's living room. And there are house rules: no open fire on the balcony.
+
+Would you let a stranger who throws knives rent a flat there? Then rather a separate house at the other end of town.
+
+</RealLife>
+
+A **namespace** alone is only a name on the door. You need five things so that it becomes a flat:
+
+| In the house | In Kubernetes | Without it |
+| --- | --- | --- |
+| Key | Role and RoleBinding for a group | Everybody can change everything |
+| Electricity meter | ResourceQuota and LimitRange | One team uses up everything |
+| Walls | NetworkPolicy | Everybody can talk to everybody |
+| House rules | Pod Security | One Pod takes over the node |
+| Name on the letterbox | Labels: team, contact, cost centre | Nobody knows whom to call |
 
 <Scene id="m19-l02-tenant-layers" />
 
-## <span id="walkthrough-an-artifact-digest-identifies-bytes-not-intent" aria-hidden="true" />Verify who built a pinned image
+## Build a flat
 
-An image **tag** is a human-readable name that can be moved. A **digest** identifies particular image manifest contents or an image index. Pinning by digest protects against silently pulling different bytes when the tag moves. A **signature** can tie the artifact to a signer trusted by your policy, and **provenance** can record which source and build process produced it. A verification policy can require specific identities or build conditions, then accept or reject a workload at admission. Test these distinctions in the artifact scene.
-
-<Scene id="m19-l02-artifact-trust" />
-
-## <span id="practice-trace-one-denied-action-to-its-enforcement-point" aria-hidden="true" />Test each enforcement layer
-
-This optional NetworkPolicy isolates selected Pods in both directions without adding any allow rules. It only takes effect with supporting network enforcement, and other policies can still permit traffic. Apply it to a labeled disposable Pod and compare a fresh connection before and after. Then use a tenant identity to inspect an intended grant and an action it should lack. The registry command shows the manifest information for a training image. It does not verify a signature or assert a provenance policy.
+Save this as `flat.yaml`. It is a good template for every new team:
 
 ```yaml
-apiVersion: networking.k8s.io/v1
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-bakery
+  labels:
+    team: bakery
+    pod-security.kubernetes.io/enforce: restricted    # House rules
+---
+apiVersion: rbac.authorization.k8s.io/v1              # Key
+kind: RoleBinding
+metadata:
+  name: bakery-may-edit
+  namespace: team-bakery
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: bakery
+---
+apiVersion: v1                                        # Meter
+kind: ResourceQuota
+metadata:
+  name: budget
+  namespace: team-bakery
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "40"
+    services.loadbalancers: "1"
+---
+apiVersion: v1                                        # A small default for everyone
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: team-bakery
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+      default: { memory: 256Mi }
+---
+apiVersion: networking.k8s.io/v1                      # Walls: only from the own namespace
 kind: NetworkPolicy
 metadata:
-  name: m19-isolate
-  namespace: kv-lab
-  labels:
-    lab: m19
+  name: only-from-us
+  namespace: team-bakery
 spec:
-  podSelector:
-    matchLabels:
-      tenant-experiment: isolated
-  policyTypes: [Ingress, Egress]
-  ingress: []
-  egress: []
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
 ```
 
 ```bash
-kubectl --context kind-kv-lab auth can-i create clusterrolebindings
-kubectl --context kind-kv-lab -n kv-lab get roles,rolebindings,resourcequotas,networkpolicies
-# Read the actual registry manifest information; do not invent a digest.
-docker buildx imagetools inspect nginx:1.28.0-alpine
-# Remove the optional policy after its isolated experiment.
-kubectl --context kind-kv-lab -n kv-lab delete networkpolicy m19-isolate --ignore-not-found
+kubectl apply -f flat.yaml
 ```
 
-Use the [platform operations lab](/labs/m19/) for the permissions and drift baseline. Test network blocking or image signature enforcement only in an environment configured for those controls.
+## Rattle at the doors
 
-## <span id="pitfalls-security-controls-can-be-bypassed-by-a-broader-permission" aria-hidden="true" />Check what the tenant is actually allowed to do
+You are the admin. You can walk through every wall, so your own test says nothing. With `--as`, you can put on the shoes of somebody from the bakery:
 
-Broad rights to create privileged Pods or change cluster-scoped bindings can undermine tenant boundaries. Test permissions with the actual tenant identity, not a cluster administrator. Even an image with an approved signature can contain defects. Maintain the checks relevant to the threat, such as reviewing build provenance, scanning the artifact, and restricting runtime access.
+```bash
+ME="--as=asha --as-group=bakery"
+kubectl auth can-i create deployments -n team-bakery $ME
+kubectl auth can-i get secrets -n kube-system $ME || true
+kubectl auth can-i create clusterrolebindings $ME || true
+kubectl auth can-i delete resourcequota -n team-bakery $ME || true
+```
+
+Yes, no, no, no. The last one is important: a team that can delete its own meter has no meter. Now the house rules:
+
+```bash
+kubectl run root-party -n team-bakery $ME --image=nginx:1.28.0-alpine --overrides='{"spec":{"containers":[{"name":"root-party","image":"nginx:1.28.0-alpine","securityContext":{"privileged":true}}]}}' || true
+kubectl delete -f flat.yaml
+```
+
+`violates PodSecurity "restricted:latest": privileged ...`. The team may create Pods, but not this one.
+
+## What everybody still shares
+
+Even in a good flat, you share the roof with the others:
+
+- **The API server and etcd.** A program that asks a thousand times a second slows down everyone.
+- **The kernel of the nodes.** You know why this matters from [Thicker walls around a Pod](/learn/advanced/m29-l03/).
+- **Everything without a namespace:** nodes, CRDs, ClusterRoles, StorageClasses. There is only one version of a CRD for the whole house. If two teams need different ones, there will be a fight.
+- **DNS.** The names of all Services can be looked up, even if the wall stops the traffic.
+
+So the question is: **how much do you trust the neighbours?**
+
+| Who are they? | What fits |
+| --- | --- |
+| Teams of the same company | Namespaces with the five things |
+| Teams with secret data or noisy work | In addition their own nodes, with taints |
+| Customers who bring their own programs | Own cluster, or a virtual cluster with a sandbox |
+
+A **virtual cluster** (vCluster, for example) lies in between: each team gets its own small API server, which runs as a Pod in the big cluster. They can install their own CRDs and still share the machines.
+
+## Whose image is this?
+
+One more wall concerns what comes in. In [Images you can trust](/learn/advanced/m22-l03/) you saw signatures and the doorman. In a shared house, that is part of the house rules: only images from our own registry, only signed ones.
+
+<Scene id="m19-l02-artifact-trust" />
+
+## Mistakes people make
+
+**A namespace and nothing else.** It is only a name on the door.
+
+**Testing the walls as an admin.** Use `--as` and `--as-group`.
+
+**Giving `admin` because it is easier.** `edit` is enough for daily work. With `admin`, a team can give away rights in its namespace.
+
+**Doing it by hand for each team.** After the tenth, one of them has no NetworkPolicy. Put the template in Git.
+
+<KeyPoints>
+
+- A namespace needs a key, a meter, walls, house rules and a name.
+- Test from the point of view of the team with `--as`.
+- The control plane, the kernel and everything without a namespace stay shared.
+- The less trust there is, the more separation you need: nodes, virtual cluster, own cluster.
+- Make a template, and let Git apply it.
+
+</KeyPoints>
+
+<ExamTip for="CKS, CKA">
+
+Isolation tasks usually combine: a namespace with the label `pod-security.kubernetes.io/enforce`, a NetworkPolicy that denies everything, and a small Role. Check with `kubectl auth can-i ... --as=system:serviceaccount:NAMESPACE:NAME`. Remember the full name of a ServiceAccount.
+
+</ExamTip>
 
 ## Check your understanding
 
 <details>
 
-<summary>The image is pinned by digest. How would you show that your approved pipeline produced it?</summary>
+<summary>Two teams have their own namespaces and perfect roles. Team A's app can still read from the database of team B over the network. How can that be?</summary>
 
-Verify a signature and associated provenance for that digest against the trusted pipeline identity and build rules. The digest gives you a stable artifact identity to verify. The attestation supplies evidence about its origin.
+RBAC only guards the API server. It has nothing to do with the network between Pods. There is no NetworkPolicy, or the network plugin does not support them.
 
 </details>
+
+<details>
+
+<summary>A customer wants to upload programs that run in your cluster. Is a namespace of their own enough?</summary>
+
+No. The programs share the kernel with everyone else, and a hole in it would be a door to all of them. Use a sandbox, separate nodes, or better still a cluster of their own.
+
+</details>
+
+Practise in the [platform lab](/labs/m19/). Next: traffic between apps that nobody can listen to.
