@@ -6,13 +6,13 @@
   "level": "foundations",
   "module": "m32",
   "order": 2,
-  "minutes": 15,
+  "minutes": 20,
   "prerequisites": [
     "m32-l01"
   ],
   "objectives": [
     "Start a model server in Docker and check that it is ready.",
-    "Explain why the program and the weights are two separate downloads.",
+    "Work out how much memory the weights and the KV cache of a model need.",
     "Keep the server closed to everybody but yourself."
   ],
   "concepts": [
@@ -24,6 +24,11 @@
     {
       "id": "m32-l02-weights",
       "title": "Pinning a model to one version",
+      "scene": "m32-l02-start"
+    },
+    {
+      "id": "m32-l02-kv",
+      "title": "The size of the KV cache",
       "scene": "m32-l02-start"
     },
     {
@@ -120,7 +125,7 @@ docker run -d --name kv-model --shm-size 1g \
 - `--revision` picks one exact version of its files. People can change the files behind a name. Nobody can change what this long number means.
 - `--max-model-len 2048` says how long a question and its answer may be together, in tokens.
 - `--kv-cache-memory-bytes 512M` puts memory aside for the notes, the KV cache.
-- `--enforce-eager` skips a long warm-up. That is good for practice. In a real restaurant you would let it warm up.
+- `--enforce-eager` runs the calculation step by step, as it is written. Without it, vLLM first compiles the model into a faster form. That makes the start much longer, so we skip it for practice. In a real restaurant you would accept the wait.
 
 <Scene id="m32-l02-start" />
 
@@ -144,7 +149,44 @@ Press Ctrl+C to stop reading. The server keeps running. One of the lines tells y
 CPU KV cache size: 13,056 tokens, Maximum concurrency for 2,048 tokens per request: 6.38x
 ```
 
-So all guests together can have about 13,000 tokens on the counter. That is enough for six very long orders at the same time. In a later module you learn to work out this number yourself.
+So all guests together can have about 13,000 tokens on the counter. That is enough for six orders of the longest size.
+
+## Do the sum yourself
+
+You can work out that number before you start a server, and you should, because it decides how many guests fit. Four facts are in the file `config.json` of the model: 32 layers, 5 heads for keys and values, 64 numbers for each head, and 2 bytes for each number. A *head* is one of several searches that a layer does at the same time.
+
+```text
+bytes per token = 2 (key and value) x 32 layers x 5 heads x 64 numbers x 2 bytes
+                = 40,960 bytes
+
+tokens that fit = 512 MiB / 40,960 bytes = 13,107
+```
+
+The log says 13,056 and not 13,107, because vLLM hands out this memory in blocks. Here, one block holds the notes for 128 tokens. 102 whole blocks fit, and 102 x 128 = 13,056. Blocks have a big advantage: two orders that begin with the same text can share them.
+
+Now you have the first formula of capacity planning:
+
+```text
+memory = weights + (bytes per token x tokens of all guests) + the program itself
+```
+
+For our server that is 724 MB, plus 537 MB for the notes, plus the program. On our test machine it used 3.3 GB in total, so here the program is the biggest part. For large models on a GPU it is the other way round: the weights and the notes fill almost everything.
+
+Did you notice that `--max-model-len` is not in the formula? It only limits a single order. A higher value does not cost memory by itself, but one long order can then push out several short ones.
+
+## What runs inside
+
+Look at the start of each line in the log. You see three names:
+
+- **APIServer** takes the HTTP requests, cuts the text into tokens, and turns the tokens of the answer back into text.
+- **EngineCore** is the head of the kitchen. Before every step, it decides which orders the model works on, and it hands out the blocks for the notes.
+- **Worker** holds the weights and does the calculation. With several GPUs, there is one worker for each.
+
+They are separate processes, so that slow text work in one does not make the expensive chip wait. This is also why they need shared memory.
+
+The EngineCore does not finish one order before it starts the next. After every single token, it can let a new order in and let a finished one go. This is called **continuous batching**, and you will measure what it brings in the next lesson.
+
+## Which model is in there?
 
 Now ask which models it has:
 
@@ -197,7 +239,8 @@ The model stays in the volume, so the next start is faster. To delete it as well
 <KeyPoints>
 
 - A model server takes the orders, and the model does the thinking. They are two downloads with two versions.
-- The number of weights times the bytes for each weight gives you the size of a model.
+- Weights times bytes gives you the size of a model. Layers, heads and numbers give you the size of its notes for each token.
+- The EngineCore decides after every token which orders are in the batch.
 - `/health` tells you when the server is ready. `docker logs` tells you what it is doing.
 - Put `127.0.0.1` in front of the port. A model server has no password of its own unless you set one.
 
@@ -216,6 +259,14 @@ Name the steps: the image, the weights, loading them into memory, and the warm-u
 <summary>A model has 7 billion weights, and each one takes 2 bytes. Does it fit on a computer with 8 GB of memory?</summary>
 
 No. 7 billion times 2 bytes is 14 GB, and that is only the weights. The notes and the program need memory too. You will learn later how to make a model smaller.
+
+</details>
+
+<details>
+
+<summary>You give our server 1 GiB for its notes and not 512 MiB. How many guests fit if each of them needs 1,000 tokens?</summary>
+
+1 GiB is 1,073,741,824 bytes. Divided by 40,960 bytes, that is 26,214 tokens, or 204 whole blocks of 128. A guest with 1,000 tokens needs 8 blocks, because 7 blocks hold only 896. So 25 guests fit, if they share nothing. If you divide 26,214 by 1,000, you get 26, and that is one too many.
 
 </details>
 

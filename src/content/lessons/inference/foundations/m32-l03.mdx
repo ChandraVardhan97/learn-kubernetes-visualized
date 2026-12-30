@@ -6,14 +6,14 @@
   "level": "foundations",
   "module": "m32",
   "order": 3,
-  "minutes": 15,
+  "minutes": 20,
   "prerequisites": [
     "m32-l02"
   ],
   "objectives": [
     "Send a question to a model server and find the important parts of the reply.",
     "Read a short Python program that sends JSON and reads a stream.",
-    "Tell a refused order from a broken stream."
+    "Measure TTFT and ITL, and explain why a batch of guests costs so little extra."
   ],
   "concepts": [
     {
@@ -28,8 +28,13 @@
     },
     {
       "id": "m32-l03-streaming",
-      "title": "Streaming an answer",
+      "title": "Streaming, TTFT and ITL",
       "scene": "m32-l03-stream"
+    },
+    {
+      "id": "m32-l03-batch",
+      "title": "Batching",
+      "scene": "m32-l03-batch"
     }
   ],
   "sources": [
@@ -232,9 +237,45 @@ A waiter is a person who serves food and drinks at a restaurant or café.
 First piece after 0.10 s. 17 pieces in 1.18 s.
 ```
 
-The very first question after a start can take a few seconds longer, because parts of the server are still getting ready. So measure again before you judge.
+The very first question after a start took between 2 and 14 seconds, because parts of the server are still getting ready. So measure again before you judge.
 
-Those two numbers follow us through the whole course. The first one is the wait until something appears. The second one shows how fast the rest comes. When people say that a model is slow, always ask which of the two they mean.
+## Three numbers for speed
+
+Those times have names, and you will find them in every report about model servers:
+
+- **TTFT**, time to first token: 0.10 s here. It holds the time in the queue and the whole prefill.
+- **ITL**, inter-token latency: the time between two tokens. Here it is (1.18 - 0.10) / 16 = 0.068 s, because 17 pieces have 16 gaps.
+- **E2E**, end to end: the time for everything.
+
+They belong together:
+
+```text
+E2E = TTFT + (tokens in the answer - 1) x ITL
+1.18 = 0.10 + 16 x 0.068
+```
+
+So you can predict the time for an answer you have not asked for. 300 tokens would take about 0.10 + 299 x 0.068 = 20 seconds. When people say that a model is slow, ask which of the numbers they mean. A bad TTFT and a bad ITL have different causes and different cures.
+
+A person reads about 5 words per second, which is 6 to 7 tokens. An ITL of 0.068 s gives 15 tokens per second, so even this small computer writes faster than you read.
+
+## Eight guests at once
+
+What happens when more people ask at the same time? You might expect that two guests wait twice as long. We measured it on the same machine, with answers of 60 tokens each:
+
+| Guests at once | TTFT | ITL | Tokens per second, all guests together |
+| --- | --- | --- | --- |
+| 1 | 0.08 s | 0.061 s | 16 |
+| 2 | 0.12 s | 0.060 s | 33 |
+| 4 | 0.19 s | 0.064 s | 60 |
+| 8 | 0.31 s | 0.061 s | 123 |
+
+Eight guests get their answers almost as fast as one. The server does more than seven times the work in the same time. How can that be?
+
+Remember what limits decode: for every token, the weights have to be read from memory. With eight guests in one **batch**, the server reads the weights once and uses them for eight tokens. The expensive part is shared. TTFT does grow, because eight questions have to be read first.
+
+<Scene id="m32-l03-batch" />
+
+This is the most important fact about the cost of serving a model. A server with one guest wastes almost everything you pay for. It does not go on forever, though. At some point the calculation becomes the limit, or the memory for the notes is full, and then everybody waits. Finding that point is the job of a later module.
 
 ## Mistakes that cost an evening
 
@@ -250,12 +291,13 @@ Those two numbers follow us through the whole course. The first one is the wait 
 - `usage` counts the tokens, and `finish_reason` says why the answer ended.
 - A status that starts with 4 is about your order. One that starts with 5 is about the server.
 - Streaming shows the first words earlier. It does not make the model faster.
+- E2E = TTFT + (tokens - 1) x ITL. A batch shares the reading of the weights, so more guests cost little extra.
 
 </KeyPoints>
 
 <MayBeAsked ask="What does streaming improve, and what does it not improve?">
 
-It improves the time until the first token appears, and that is what people notice. It does not change how long the whole answer takes, or how much work the server has. Then name the price: the status is already sent when something breaks, so your program has to check that the stream ended properly.
+It improves the time until a person sees something: TTFT and not E2E. It does not change ITL, E2E, or how much work the server has. Then name the price: the status is already sent when something breaks, so your program has to check that the stream ended properly.
 
 </MayBeAsked>
 
@@ -266,6 +308,14 @@ It improves the time until the first token appears, and that is what people noti
 <summary>A chat about Maya's menu has ten messages. A guest writes the next one, which is only three words long. Does the server read only three words?</summary>
 
 No. The program sends the whole conversation again, because the model remembers nothing. The server reads all eleven messages and the chat template. That is why long chats cost more, and why it is worth keeping the notes from last time. A later module is about exactly that.
+
+</details>
+
+<details>
+
+<summary>A server has a TTFT of 0.4 s and an ITL of 0.02 s. You turn on a longer system text, and TTFT rises to 1.2 s. What happens to an answer with 100 tokens?</summary>
+
+Before: 0.4 + 99 x 0.02 = 2.4 s. After: 1.2 + 99 x 0.02 = 3.2 s. The longer text adds prefill, so only TTFT grows. Each further token costs almost the same as before.
 
 </details>
 

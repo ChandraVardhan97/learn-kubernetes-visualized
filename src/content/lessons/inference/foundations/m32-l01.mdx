@@ -6,11 +6,11 @@
   "level": "foundations",
   "module": "m32",
   "order": 1,
-  "minutes": 12,
+  "minutes": 18,
   "prerequisites": [],
   "objectives": [
     "Explain the difference between training a model and using it.",
-    "Describe how a model writes an answer, one token after another.",
+    "Describe how a model writes an answer, and what limits prefill and decode.",
     "Say what a model can know about today, and how to tell it more."
   ],
   "concepts": [
@@ -101,14 +101,29 @@ Tokens are the unit for everything that follows. The speed of a model is counted
 
 ## How a model writes an answer
 
-You might expect a model to think of an answer and then print it. It does something simpler. It looks at all the text so far and picks **one** token that could come next. Then it adds this token to the text and does the same again. It goes on until it picks a special token that means "I am done".
+A model does not think of a whole answer and then print it. It does one calculation, again and again: given all the text so far, how likely is each possible next token?
+
+Our model knows 49,152 different tokens, and it gives every one of them a score. A function called **softmax** turns the scores into probabilities that add up to 100%. We asked it for a dish with mango and looked at the three most likely tokens. Each row is one step:
+
+| Most likely | Second | Third |
+| --- | --- | --- |
+| "One" 43% | "M" 16% | "A" 6% |
+| " mango" 23% | " dish" 14% | " delicious" 12% |
+| "-" 66% | " dish" 15% | " dessert" 2% |
+| "based" 32% | "inspired" 22% | "inf" 10% |
+
+Then one token has to be picked. This is called **sampling**. If you always take the first column, you get "One mango-based ..." every time. If you roll dice with these probabilities, you sometimes get "One dish ..." instead. The setting `temperature` controls this: the scores are divided by it before softmax. A low temperature makes the favourite stronger. A high one gives the others a better chance.
+
+The picked token is added to the text, and the calculation runs again. It goes on until the model picks a special token that means "I am done".
 
 So every answer has two parts, and you will meet their names in every lesson of this course:
 
 1. **Prefill.** The model reads your whole question at once and takes notes while it reads.
 2. **Decode.** The model writes the answer, one token at a time. It uses its notes, so it does not have to read everything again.
 
-The notes have a name too: the **KV cache**. For now it is enough to know that they exist and that they take up memory.
+The notes have a name too: the **KV cache**. The model works in layers, and ours has 32 of them. In each layer, every token gets two lists of numbers. The *key* says what this token can be found by, and the *value* says what it has to tell. To write the next token, the model compares it with the keys of all earlier tokens and collects the values that matter. This step is called **attention**. Keys and values of old tokens never change, so it would be a waste to calculate them again.
+
+The notes are not small. For our model, one token needs 40,960 bytes of them, about 40 KB. An order and an answer with 2,000 tokens together fill 82 MB. The next lesson shows where this number comes from.
 
 <RealLife title="one order, one dish at a time">
 
@@ -120,9 +135,34 @@ A long order takes longer to read. A long meal takes longer to cook. They are tw
 
 <Scene id="m32-l01-loop" />
 
+## Two parts, two different limits
+
+Prefill and decode use the same weights, but they wait for different things. This is the most useful idea in the whole module.
+
+In **prefill**, all tokens of the question are known, so the model can work on them side by side. The limit is how much the chip can calculate per second.
+
+In **decode**, each token depends on the one before it, so nothing can be done side by side for one guest. For every single token, the chip has to read all the weights from memory once. For our model that is 724 MB per token. The limit is how fast the memory can deliver them:
+
+```text
+highest speed for one guest = memory speed / size of the weights
+100 GB per second / 0.724 GB = about 138 tokens per second
+```
+
+No chip with that memory can go faster than this for one guest, one token at a time, however good it is at calculating. A model with ten times the weights is ten times slower. That is why people pay for GPUs with very fast memory, and why making the weights smaller makes answers faster.
+
+You can see both limits on our test machine, a small server with four processor cores. We sent questions of different lengths:
+
+| Tokens in the question | Wait for the first token | Time for each further token |
+| --- | --- | --- |
+| 73 | 0.11 s | 0.05 s |
+| 434 | 0.43 s | 0.06 s |
+| 1,635 | 1.73 s | 0.07 s |
+
+The long question makes the first wait much longer. The time for each further token hardly changes.
+
 ## Why it makes things up
 
-At every step, the model picks a token that fits well after the text so far. "Fits well" is not the same as "is true". If you ask for the menu of a restaurant it has never heard of, a made-up dish fits very well.
+Look at the table of probabilities again. It says how well a token fits after the text so far, judged by everything the model saw in training. "Fits well" is not the same as "is true", and no column says "I do not know". If you ask for the menu of a restaurant it has never heard of, a made-up dish fits very well.
 
 You can help it. Put the facts into your question, and the model can read them during prefill:
 
@@ -146,13 +186,14 @@ The small model of this course answers: "Vegetable Biryani 9 euros, Mango Lassi 
 - Training makes the weights. Inference only reads them.
 - A model reads and writes tokens, which are small pieces of text.
 - First it reads the whole question (prefill). Then it writes one token at a time (decode).
+- Prefill is limited by how fast the chip calculates. Decode is limited by how fast it reads the weights from memory.
 - A model knows what was in its training and what you send with the question. It learns nothing from your questions.
 
 </KeyPoints>
 
 <MayBeAsked ask="What happens between a prompt and an answer?">
 
-Say it in this order: the text is cut into tokens, prefill reads all of them and fills the KV cache, and decode writes one token at a time until a stop token or the limit. Then add what it means for the guest: a long question makes the wait for the first word longer, and a long answer makes the rest longer.
+Say it in this order: the text is cut into tokens, prefill reads all of them and fills the KV cache, and decode writes one token at a time until a stop token or the limit. Then name the two limits: prefill works on all tokens side by side and needs calculation, decode reads all weights once per token and needs fast memory. A strong answer ends with the result for the guest: a long question delays the first word, and a long answer takes longer to finish.
 
 </MayBeAsked>
 

@@ -569,5 +569,362 @@
         ]
       }
     ]
+  },
+  {
+    "id": "m32-l03-batch",
+    "title": "One reading, many tokens",
+    "kind": "queue",
+    "description": "See why eight guests cost little more than one.",
+    "assumption": "Four guests stand for eight. The speeds were measured with the small model on four processor cores.",
+    "frames": [
+      {
+        "title": "One guest",
+        "narration": "For one new token, the chip reads all 724 MB of weights. Then it calculates for a moment, and starts again.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "724 MB for each step"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "1 guest in the batch"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": "16 tokens per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "read once",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "More guests join the batch",
+        "narration": "The next guests have been read in prefill. Each one has notes of their own.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "One copy"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "4 guests in the batch"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "Notes for 4 guests"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One reading, a token for everybody",
+        "narration": "The chip still reads the weights once. Now this one reading gives a token to every guest in the batch.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "Still 724 MB"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "One step"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Guest 2",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "read once",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One leaves, another comes",
+        "narration": "Guest 2 is finished after this token. A waiting guest takes the place before the next step.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest 5",
+            "type": "token",
+            "state": "active",
+            "detail": "Was waiting"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "Next step"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "m",
+            "label": "joins",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When there is no room for more notes",
+        "description": "The batch can only grow while the KV cache has free blocks.",
+        "frames": [
+          {
+            "title": "Every guest needs blocks",
+            "narration": "The notes of each guest grow by one line with every token.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "active",
+                "detail": "8 guests"
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "warning",
+                "detail": "90% full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The next guest has to wait",
+            "narration": "There is no block left. The guest stays in the queue, and TTFT grows with every second.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 9",
+                "type": "token",
+                "state": "warning",
+                "detail": "In the queue"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "failed",
+                "detail": "100% full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "no room",
+                "state": "blocked"
+              },
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A guest leaves and frees blocks",
+            "narration": "As soon as an answer is finished, its blocks are free again.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 9",
+                "type": "token",
+                "state": "ready",
+                "detail": "Starts now"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Has free blocks"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "joins",
+                "state": "active"
+              },
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]

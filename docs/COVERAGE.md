@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 96 lessons, 296 concepts, 186 scenes.
+Generated from the validated curriculum: 96 lessons, 298 concepts, 187 scenes.
 
 ## m23: Start here
 
@@ -453,7 +453,9 @@ Generated from the validated curriculum: 96 lessons, 296 concepts, 186 scenes.
 | m32-l01: What inference is | Prefill and decode | m32-l01-loop |
 | m32-l02: Run your first model server | What a model server does | m32-l02-start |
 | m32-l02: Run your first model server | Pinning a model to one version | m32-l02-start |
+| m32-l02: Run your first model server | The size of the KV cache | m32-l02-start |
 | m32-l02: Run your first model server | Who can reach the server | m32-l02-door |
 | m32-l03: Just enough Python and HTTP | A request, a status and a reply | m32-l03-request |
 | m32-l03: Just enough Python and HTTP | JSON and Python dictionaries | m32-l03-request |
-| m32-l03: Just enough Python and HTTP | Streaming an answer | m32-l03-stream |
+| m32-l03: Just enough Python and HTTP | Streaming, TTFT and ITL | m32-l03-stream |
+| m32-l03: Just enough Python and HTTP | Batching | m32-l03-batch |

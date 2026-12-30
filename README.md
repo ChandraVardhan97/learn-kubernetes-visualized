@@ -63,7 +63,7 @@ npm run preview
 - Ten puzzles: broken clusters you repair in the browser, one kubectl command at a time.
 - Three questions after every lesson, and a [Review](https://learn-k8s.chandubodduluri.com/review/) page that brings them back after some days.
 - [Why is my Pod stuck?](https://learn-k8s.chandubodduluri.com/stuck-pod/): paste the output of `kubectl describe pod` and see the cause, out of 30 common ones. The text never leaves the browser.
-- 186 visuals you step through, each with a text version. One shape per kind of object, used on every page.
+- 187 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Progress, quiz answers and solved puzzles stay in the browser, and can be exported to a file and imported again.
 - 45 labs, each with its own page: 23 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.

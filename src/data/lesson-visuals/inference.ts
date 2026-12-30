@@ -20,4 +20,5 @@ export const inference = {
     ['ask.py', 'sends it with POST', 'Model server', 'The server reads the order.'],
     ['Model server', 'answers', 'ask.py', 'First 200, then the text.']),
   'm32-l03-stream': explain('What does streaming change?', 'You read the first piece much earlier. The last one arrives at the same time as before.', 'One long wait', 'The first piece', 'Piece by piece', 'The end'),
+  'm32-l03-batch': explain('Why do eight guests cost little more than one?', 'Reading the weights is the slow part of decode. A batch does it once for everybody.', 'One guest', 'More guests join', 'One reading for all', 'One leaves, one comes'),
 } satisfies VisualStories;
