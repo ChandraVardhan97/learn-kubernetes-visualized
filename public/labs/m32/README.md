@@ -12,7 +12,9 @@ Start a model server, ask it a question, watch the answer arrive piece by piece,
 
 - Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
-- A folder where the lab files are together: start.sh, ask.py and question.json.
+- Bash with curl and python3. To open the bundle you also need unzip.
+- Enough free memory. Stop other containers and practice clusters first, because a busy computer can need minutes for one answer.
+- All files of this lab in one folder. The scripts use each other.
 - An internet connection for the first start.
 
 **Initial state**
@@ -28,7 +30,7 @@ No model server is running, and nothing uses port 8000 on your computer.
 
 ## Setup
 
-1. Start the server. The first time, it downloads the program and the model, about 3 GB together. Later starts take less than a minute.
+1. Start the server. The first time, it downloads the program and the model, about 3 GB together. This can take 5 to 15 minutes. Later starts skip the downloads. At the end, the script sends one short question, because the first answer after a start is always slow.
 
    ```bash
    bash start.sh
@@ -51,10 +53,10 @@ No model server is running, and nothing uses port 8000 on your computer.
 <details>
 <summary>Reveal solution</summary>
 
-1. Send the question in question.json, and wait for the whole answer.
+1. Send the question in question.json, and wait for the whole answer. The screen stays empty until it is complete.
 
    ```bash
-   curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @question.json | python3 -m json.tool
+   curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @question.json | python3 -m json.tool --no-ensure-ascii
    ```
 
 2. Ask the same question again, and print each piece as soon as it is there.
@@ -63,7 +65,7 @@ No model server is running, and nothing uses port 8000 on your computer.
    python3 ask.py 'What does a waiter do? Answer in one sentence.'
    ```
 
-3. Now ask for something that this model cannot know.
+3. Now ask for something that this model cannot know. The answer stops in the middle of a sentence, because ask.py allows 60 tokens at most.
 
    ```bash
    python3 ask.py 'What is on the menu at the Mango Tree restaurant today?'
@@ -102,7 +104,7 @@ bash check.sh
 
 ## Clean up
 
-1. Stop the server. The model stays on your disk, so the next lab starts faster.
+1. Stop the server. The model stays on your disk, so the next lab starts faster. To delete the downloads too, run bash cleanup.sh --all.
 
    ```bash
    bash cleanup.sh

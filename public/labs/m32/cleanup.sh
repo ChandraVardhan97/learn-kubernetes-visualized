@@ -2,8 +2,8 @@
 source "$(dirname "$0")/_common.sh"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 if [ "${1:-}" = --all ]; then
-  docker volume rm "$VOLUME" >/dev/null 2>&1 || true
-  docker image rm "$IMAGE" >/dev/null 2>&1 || true
+  docker volume rm -f "$VOLUME" >/dev/null
+  ! docker image inspect "$IMAGE" >/dev/null 2>&1 || docker image rm "$IMAGE" >/dev/null
   echo 'The server, the model and the image are gone.'
 else
   echo 'The server is gone. The model stays on your disk for the next lab.'
