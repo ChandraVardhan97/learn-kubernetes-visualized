@@ -23,7 +23,7 @@ export const inferenceLabs: Exercise[] = [
     solution: [
       s('Send the question in question.json, and wait for the whole answer. The screen stays empty until it is complete.', "curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @question.json | python3 -m json.tool --no-ensure-ascii"),
       s('Ask the same question again, and print each piece as soon as it is there.', "python3 ask.py 'What does a waiter do? Answer in one sentence.'"),
-      s('Now ask for something that this model cannot know. The answer stops in the middle of a sentence, because ask.py allows 60 tokens at most.', "python3 ask.py 'What is on the menu at the Mango Tree restaurant today?'"),
+      s('Now ask for something that this model cannot know. The answer stops in the middle of a sentence, because ask.py allows 60 tokens at most. The model may invent a menu instead of saying that it does not know.', "python3 ask.py 'What is on the menu at the Mango Tree restaurant today?'"),
       s('Look for your question in the log of the server.', "docker logs --tail 5 kv-model\ndocker logs kv-model 2>&1 | grep -i waiter || echo 'Your question is not in the log.'"),
     ],
     verify: [s('Check that the server answers, and that its door is open to your own computer only.', "curl -sf http://127.0.0.1:8000/v1/models | grep -F '\"id\":\"HuggingFaceTB/SmolLM2-360M-Instruct\"'\npython3 ask.py 'What does a waiter do? Answer in one sentence.' | grep -F 'First piece after'\ndocker port kv-model | grep -Fx '8000/tcp -> 127.0.0.1:8000'")],

@@ -65,7 +65,7 @@ No model server is running, and nothing uses port 8000 on your computer.
    python3 ask.py 'What does a waiter do? Answer in one sentence.'
    ```
 
-3. Now ask for something that this model cannot know. The answer stops in the middle of a sentence, because ask.py allows 60 tokens at most.
+3. Now ask for something that this model cannot know. The answer stops in the middle of a sentence, because ask.py allows 60 tokens at most. The model may invent a menu instead of saying that it does not know.
 
    ```bash
    python3 ask.py 'What is on the menu at the Mango Tree restaurant today?'

@@ -2,6 +2,10 @@
 source "$(dirname "$0")/_common.sh"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
+# The model file uses the number format bfloat16. Many ARM chips, such as the Apple M1,
+# cannot calculate with it, and the server would crash. float16 works on them.
+DTYPE=auto
+case "$(docker version -f '{{.Server.Arch}}')" in arm64|aarch64) DTYPE=float16 ;; esac
 # 127.0.0.1 keeps the door closed to the rest of your network.
 # The volume keeps the model, so it is downloaded only once.
 docker run -d --name "$NAME" --label lab=m32 --shm-size 1g \
@@ -9,13 +13,18 @@ docker run -d --name "$NAME" --label lab=m32 --shm-size 1g \
   -v "$VOLUME:/root/.cache/huggingface" \
   -e VLLM_USE_V2_MODEL_RUNNER=0 \
   "$IMAGE" "$MODEL" --revision "$REVISION" \
-  --max-model-len 2048 --kv-cache-memory-bytes 512M --enforce-eager >/dev/null
+  --dtype "$DTYPE" --max-model-len 2048 --kv-cache-memory-bytes 512M --enforce-eager >/dev/null
 for ((second = 0; second < 900; second += 3)); do
   if curl -sf "$URL/health" >/dev/null; then
     echo 'The server is up. Sending one short question first, because the first answer is always slow ...'
     if ! curl -sf --max-time 600 "$URL/v1/chat/completions" -H 'Content-Type: application/json' -d '{"model":"'"$MODEL"'","messages":[{"role":"user","content":"Hello"}],"max_tokens":2}' >/dev/null; then
-      docker logs --tail 20 "$NAME" >&2
-      echo 'The server gave no answer. Stop other containers to free memory, and run this again.' >&2
+      docker logs --tail 40 "$NAME" >&2
+      sleep 2
+      if [ "$(docker container inspect "$NAME" -f '{{.State.Running}}')" = true ]; then
+        echo 'The server gave no answer in 10 minutes. Stop other containers and run this again.' >&2
+      else
+        echo 'The server crashed on its first question. Look for the first ERROR line above.' >&2
+      fi
       exit 1
     fi
     echo "The model server is ready at $URL"

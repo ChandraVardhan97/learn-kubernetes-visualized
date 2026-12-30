@@ -104,6 +104,7 @@ docker run -d --name kv-model --shm-size 1g \
   vllm/vllm-openai-cpu:v0.30.0 \
   HuggingFaceTB/SmolLM2-360M-Instruct \
   --revision a10cc1512eabd3dde888204e902eca88bddb4951 \
+  --dtype auto \
   --max-model-len 2048 \
   --kv-cache-memory-bytes 512M \
   --enforce-eager
@@ -123,6 +124,7 @@ docker run -d --name kv-model --shm-size 1g \
 
 - The name of the model, as it is written on Hugging Face.
 - `--revision` picks one exact version of its files. People can change the files behind a name. Nobody can change what this long number means.
+- `--dtype auto` keeps the number format of the model file. Ours is *bfloat16*: 2 bytes for each weight, with a wide range but few digits. A chip needs special instructions to calculate with it. Many ARM chips, such as the Apple M1, do not have them. There you write `--dtype float16`, which also takes 2 bytes. The start script of the lab chooses for you.
 - `--max-model-len 2048` says how long a question and its answer may be together, in tokens.
 - `--kv-cache-memory-bytes 512M` puts memory aside for the notes, the KV cache.
 - `--enforce-eager` runs the calculation step by step, as it is written. Without it, vLLM first compiles the model into a faster form. That makes the start much longer, so we skip it for practice. In a real restaurant you would accept the wait.
@@ -225,6 +227,8 @@ You just ran a file from the internet, so it is fair to ask whether that was saf
 **`Insufficient space in /dev/shm`.** The option `--shm-size 1g` is missing. Remove the container and start it again with the option.
 
 **The container stops without a message.** Look at `docker ps -a`. Exit code 137 often means that the memory was not enough. Give Docker at least 6 GB in its settings.
+
+**The server starts, and then crashes on the first question.** On an ARM chip, this is often the number format. The program meets an instruction that the chip does not know, and stops. Use `--dtype float16`.
 
 **`port is already allocated`.** Another program uses port 8000. Stop that program, or write `-p 127.0.0.1:8001:8000` and use 8001 in your requests.
 
