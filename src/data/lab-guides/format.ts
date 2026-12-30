@@ -16,7 +16,7 @@ export interface GuideStep {
   /** Present on the step that holds the answer. It stays closed until someone asks for it. */
   answer?: { hint: string; picture: Frame; caption: string };
 }
-export type LabIconName = 'pod' | 'gone' | 'cut' | 'node' | 'disk' | 'lock' | 'loop' | 'file';
+export type LabIconName = 'pod' | 'gone' | 'cut' | 'node' | 'disk' | 'lock' | 'loop' | 'file' | 'token';
 export interface LabGuide {
   icon: LabIconName;
   /** One line for the list of labs. */
@@ -37,6 +37,8 @@ export const object = shape('object');
 export const storage = shape('storage');
 export const component = shape('control');
 export const terminal = shape('actor');
+export const token = shape('token');
+export const cache = shape('cache');
 
 const line = (state: SceneEdge['state']) => (from: string, to: string, label?: string): SceneEdge => ({ from, to, label, state });
 export const works = line('active');

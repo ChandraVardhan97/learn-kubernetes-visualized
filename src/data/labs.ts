@@ -2,6 +2,7 @@ import { advancedLabs, buildLabs, intruderLab, lockLabs, recoveryLab } from './a
 import { capstoneLabs } from './capstone-labs';
 import { furtherLabs, operationsLab } from './further-labs';
 import { foundationLabs } from './foundation-labs';
+import { inferenceLabs } from './inference-labs';
 import { intermediateLabs } from './intermediate-labs';
 import { moduleLabFiles } from './lab-files';
 import type { Lab } from './lab-format';
@@ -26,6 +27,7 @@ export const moduleLabs: Lab[] = [
   { id: 'm29', moduleId: 'm29', files: moduleLabFiles.m29, exercises: lockLabs },
   { id: 'm30', moduleId: 'm30', files: moduleLabFiles.m30, exercises: [intruderLab] },
   { id: 'm20', moduleId: 'm20', files: moduleLabFiles.m20, exercises: capstoneLabs },
+  ...inferenceLabs.map(exercise => ({ id: exercise.id, moduleId: exercise.id, files: moduleLabFiles[exercise.id], exercises: [exercise], dockerOnly: true as const })),
 ].sort((a, b) => position(a) - position(b));
 const all = [...moduleLabs, ...practiceLabs, ...furtherLabs];
 

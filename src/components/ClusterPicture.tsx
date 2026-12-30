@@ -31,6 +31,27 @@ export function Shape({ kind, width: w, height: h }: { kind: NonNullable<SceneNo
         <rect className="picture-actor" width={w} height={h} rx={12} />
         <g className="picture-actor-dots"><circle cx={16} cy={14} r={4} /><circle cx={29} cy={14} r={4} /><circle cx={42} cy={14} r={4} /></g>
       </>;
+    case 'token':
+      // A kitchen ticket: a bite out of each short side.
+      return <path className="picture-token" d={`M14 0h${w - 28}a14 14 0 0 1 14 14v${h / 2 - 25}a11 11 0 0 0 0 22v${h / 2 - 25}a14 14 0 0 1 -14 14h${28 - w}a14 14 0 0 1 -14 -14v${25 - h / 2}a11 11 0 0 0 0 -22v${25 - h / 2}a14 14 0 0 1 14 -14z`} />;
+    case 'gpu': {
+      const cells = Math.floor((w - 28) / 24);
+      const legs = Math.floor((w - 20) / 22);
+      return <>
+        <path className="picture-gpu-legs" d={Array.from({ length: legs }, (_, index) => `M${(w - (legs - 1) * 22) / 2 + index * 22} -6v${h + 12}`).join('')} />
+        <rect className="picture-gpu" width={w} height={h} rx={10} />
+        <g className="picture-gpu-memory">{Array.from({ length: cells }, (_, index) => <rect key={index} x={(w - cells * 24 + 8) / 2 + index * 24} y={9} width={16} height={12} rx={3} />)}</g>
+      </>;
+    }
+    case 'cache': {
+      const cells = Math.floor((w - 8) / 20);
+      const edge = (w - cells * 20) / 2;
+      return <>
+        <rect className="picture-cache" width={w} height={h} rx={10} />
+        <path className="picture-cache-cells" d={`M0 24h${w}` + Array.from({ length: cells - 1 }, (_, index) => `M${edge + (index + 1) * 20} 0v24`).join('')} />
+        <g className="picture-cache-notes">{Array.from({ length: Math.ceil(cells * .6) }, (_, index) => <circle key={index} cx={edge + index * 20 + 10} cy={12.5} r={4} />)}</g>
+      </>;
+    }
     default:
       return <>
         <path className="picture-object" d={`M8 0h${w - 30}l22 22v${h - 30}a8 8 0 0 1 -8 8h${16 - w}a8 8 0 0 1 -8 -8v${16 - h}a8 8 0 0 1 8 -8z`} />
@@ -41,7 +62,7 @@ export function Shape({ kind, width: w, height: h }: { kind: NonNullable<SceneNo
 
 /** One shape on its own, for explaining what the drawings mean. */
 export function ShapeSample({ kind }: { kind: NonNullable<SceneNode['type']> }) {
-  const [width, height] = kind === 'pod' ? [64, 104] : kind === 'service' ? [148, 56] : kind === 'storage' ? [96, 92] : [132, 84];
+  const [width, height] = kind === 'pod' ? [64, 104] : kind === 'service' ? [148, 56] : kind === 'storage' ? [96, 92] : kind === 'token' ? [104, 64] : [132, 84];
   return (
     <svg className="shape-sample" width={width + 6} height={height + 6} viewBox={`-3 -3 ${width + 6} ${height + 6}`} aria-hidden="true">
       <Shape kind={kind} width={width} height={height} />

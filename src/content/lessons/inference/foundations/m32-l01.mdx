@@ -1,0 +1,169 @@
+---
+{
+  "lessonId": "m32-l01",
+  "title": "What inference is",
+  "description": "See what happens between a question and an answer, in a kitchen you already know, before you run any command.",
+  "level": "foundations",
+  "module": "m32",
+  "order": 1,
+  "minutes": 12,
+  "prerequisites": [],
+  "objectives": [
+    "Explain the difference between training a model and using it.",
+    "Describe how a model writes an answer, one token after another.",
+    "Say what a model can know about today, and how to tell it more."
+  ],
+  "concepts": [
+    {
+      "id": "m32-l01-training",
+      "title": "Training and inference",
+      "scene": "m32-l01-training"
+    },
+    {
+      "id": "m32-l01-weights",
+      "title": "Weights",
+      "scene": "m32-l01-training"
+    },
+    {
+      "id": "m32-l01-tokens",
+      "title": "Tokens",
+      "scene": "m32-l01-loop"
+    },
+    {
+      "id": "m32-l01-decode",
+      "title": "Prefill and decode",
+      "scene": "m32-l01-loop"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Hugging Face: Text generation",
+      "url": "https://huggingface.co/docs/transformers/main/en/llm_tutorial"
+    },
+    {
+      "title": "Hugging Face: Tokenizers",
+      "url": "https://huggingface.co/docs/transformers/main/en/tokenizer_summary"
+    },
+    {
+      "title": "Model card: SmolLM2-360M-Instruct",
+      "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct"
+    }
+  ],
+  "lab": "m32",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A new helper at the Mango Tree
+
+Maya's restaurant is doing well, and her phone never stops. Do you have a table? What is in the biryani? Is there anything without nuts? She wants a helper on the website that answers such questions in full sentences.
+
+A friend shows her a chat program. She types a question, and words appear on the screen. It looks like magic, and Maya does not like magic in her kitchen. Before she lets it talk to her guests, she wants to know three things. What does it do while it answers? What does it cost her? And why does it sometimes make things up?
+
+The thing that answers is called a **model**. Each time somebody asks it something, it does a piece of work. That work is called **inference**. In this course you learn to run it well: for yourself, for a small restaurant, and in the end for thousands of guests at once.
+
+## First it learns, then it works
+
+A model is a very large list of numbers and a recipe for using them. The numbers are called **weights**.
+
+At first the numbers are random, and the model writes nonsense. Then comes **training**. The model reads an enormous amount of text and guesses, again and again, how the text goes on. After each guess, its numbers change a little, so that the next guess is better. For a big model this takes many expensive machines and weeks or months.
+
+When training ends, the numbers are saved in a file. From then on, people only use them. That is inference: the model reads its weights, and it does not change them.
+
+<RealLife title="cooking school and the Friday shift">
+
+Training is cooking school. It is long and expensive, and it happens before the cook starts at your restaurant. Inference is the Friday shift: orders come in, food goes out. The cook uses what they have learned.
+
+The comparison stops in one place. A real cook gets better with every shift. A model does not. After a million orders, its weights are exactly the same as on the first day.
+
+</RealLife>
+
+<Scene id="m32-l01-training" />
+
+This explains two things that surprise many people. The model does not remember what you told it yesterday, unless your program sends it again. And it does not know what happened after its training, such as today's menu.
+
+## Models read tokens, not words
+
+A model works with numbers, so your text has to become numbers first. It is cut into small pieces, and each piece has a number. Such a piece is called a **token**. Short, common words are often one token. Rare or long words are cut into several.
+
+Here is a sentence as the small model of this course sees it. A line marks each cut:
+
+```text
+The| M|ango| Tree| serves| unbelie|v|ably| good| bir|y|ani
+```
+
+That is 7 words and 12 tokens. The word "biryani" needs three of them, and "good" needs one. Most tokens bring their space with them, as in " good". Another model may cut the same sentence differently.
+
+Tokens are the unit for everything that follows. The speed of a model is counted in tokens per second. Its memory is counted in tokens. Many companies send you a bill for tokens.
+
+## How a model writes an answer
+
+You might expect a model to think of an answer and then print it. It does something simpler. It looks at all the text so far and picks **one** token that could come next. Then it adds this token to the text and does the same again. It goes on until it picks a special token that means "I am done".
+
+So every answer has two parts, and you will meet their names in every lesson of this course:
+
+1. **Prefill.** The model reads your whole question at once and takes notes while it reads.
+2. **Decode.** The model writes the answer, one token at a time. It uses its notes, so it does not have to read everything again.
+
+The notes have a name too: the **KV cache**. For now it is enough to know that they exist and that they take up memory.
+
+<RealLife title="one order, one dish at a time">
+
+A waiter brings the cook an order for a whole table. The cook reads the complete order first and puts notes on the counter. That is prefill. Then the cook makes one dish after another, always with an eye on the notes. That is decode.
+
+A long order takes longer to read. A long meal takes longer to cook. They are two different kinds of waiting, and later you will learn how to make each of them shorter.
+
+</RealLife>
+
+<Scene id="m32-l01-loop" />
+
+## Why it makes things up
+
+At every step, the model picks a token that fits well after the text so far. "Fits well" is not the same as "is true". If you ask for the menu of a restaurant it has never heard of, a made-up dish fits very well.
+
+You can help it. Put the facts into your question, and the model can read them during prefill:
+
+```text
+Menu today: vegetable biryani 9 euros, mango lassi 4 euros.
+What is on the menu today? Answer in one sentence.
+```
+
+The small model of this course answers: "Vegetable Biryani 9 euros, Mango Lassi 4 euros." It has learned nothing new. It read the menu in your question, and it will have forgotten it by the next one.
+
+## Three mistakes at the start
+
+**"It will learn from our guests over time."** It will not. If it should know something new, send it along with the question, or train a new version.
+
+**"It answered well once, so it knows this."** One good answer can be luck. Ask ten times, in different words, before you trust it with your guests.
+
+**"The answer stopped halfway, so the server is broken."** Look at the field `finish_reason` in the reply. `length` means that the answer reached the limit you allowed. You will see it in the lab.
+
+<KeyPoints>
+
+- Training makes the weights. Inference only reads them.
+- A model reads and writes tokens, which are small pieces of text.
+- First it reads the whole question (prefill). Then it writes one token at a time (decode).
+- A model knows what was in its training and what you send with the question. It learns nothing from your questions.
+
+</KeyPoints>
+
+<MayBeAsked ask="What happens between a prompt and an answer?">
+
+Say it in this order: the text is cut into tokens, prefill reads all of them and fills the KV cache, and decode writes one token at a time until a stop token or the limit. Then add what it means for the guest: a long question makes the wait for the first word longer, and a long answer makes the rest longer.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Maya changes the price of the biryani. The helper on her website still tells people the old price. She answers "9 euros, not 8!" in the chat. Will the next guest hear the right price?</summary>
+
+No. Her message does not change the weights, and the next guest starts a new chat. Her website has to send the current menu along with every question.
+
+</details>
+
+You can see all of this for yourself in the [first lab](/labs/m32/). In the next lesson, we start the server that it uses, and look at each part of the command.

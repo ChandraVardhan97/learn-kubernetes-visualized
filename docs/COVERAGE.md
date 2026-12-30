@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 93 lessons, 286 concepts, 180 scenes.
+Generated from the validated curriculum: 96 lessons, 296 concepts, 186 scenes.
 
 ## m23: Start here
 
@@ -442,3 +442,18 @@ Generated from the validated curriculum: 93 lessons, 286 concepts, 180 scenes.
 | m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
 | m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
 | m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
+
+## m32: Meet the model
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m32-l01: What inference is | Training and inference | m32-l01-training |
+| m32-l01: What inference is | Weights | m32-l01-training |
+| m32-l01: What inference is | Tokens | m32-l01-loop |
+| m32-l01: What inference is | Prefill and decode | m32-l01-loop |
+| m32-l02: Run your first model server | What a model server does | m32-l02-start |
+| m32-l02: Run your first model server | Pinning a model to one version | m32-l02-start |
+| m32-l02: Run your first model server | Who can reach the server | m32-l02-door |
+| m32-l03: Just enough Python and HTTP | A request, a status and a reply | m32-l03-request |
+| m32-l03: Just enough Python and HTTP | JSON and Python dictionaries | m32-l03-request |
+| m32-l03: Just enough Python and HTTP | Streaming an answer | m32-l03-stream |

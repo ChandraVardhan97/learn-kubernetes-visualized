@@ -1,5 +1,5 @@
 import {test,expect,type Locator} from '@playwright/test';
-import { labPages } from '../../src/data/lab-guides';
+import { labPages, labPagesOf } from '../../src/data/lab-guides';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import {parse} from 'yaml';
@@ -112,12 +112,12 @@ test('an opened lesson is remembered, continues, and exports with finished labs'
  await page.goto('/labs/m06/#verify');await page.locator('[data-lab-done]').evaluate((button:HTMLElement)=>button.click());
  await page.goto('/curriculum/');
  await expect(page.getByRole('link',{name:'Continue: From kubectl to a running Pod'})).toBeVisible();
- await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPagesOf('kubernetes').length} labs`);
  const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export progress'}).click();const file=await (await exported).path();
  await page.evaluate(()=>localStorage.clear());await page.reload();
- await expect(page.locator('.progress-panel')).toContainText(`0 of ${labPages.length} labs`);
+ await expect(page.locator('.progress-panel')).toContainText(`0 of ${labPagesOf('kubernetes').length} labs`);
  await page.locator('input[type=file]').setInputFiles(file!);
- await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPages.length} labs`);
+ await expect(page.locator('.progress-panel')).toContainText(`1 of ${labPagesOf('kubernetes').length} labs`);
  await expect(page.locator('.progress-panel')).toContainText('1 of 90 lessons');
 });
 

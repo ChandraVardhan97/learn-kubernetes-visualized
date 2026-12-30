@@ -1,0 +1,48 @@
+---
+import Base from '../layouts/Base.astro';
+import { ShapeSample } from '../components/ClusterPicture';
+import CoursePath from '../components/CoursePath.astro';
+import { getCoreLessons, lessonHref } from '../lib/content';
+import '../styles/cluster-picture.css';
+import '../styles/reference-pages.css';
+import '../styles/home.css';
+
+const lessons = await getCoreLessons('inference');
+const descriptions = {
+  foundations: 'Start here if you have never run a model. You need a laptop with Docker, but no Kubernetes and no graphics card.',
+};
+const shapes = [
+  { kind: 'token', name: 'Token', text: 'A small piece of text. Models read and write these, and not words.' },
+  { kind: 'gpu', name: 'GPU', text: 'The chip that does the calculations. Its lights show how full its memory is.' },
+  { kind: 'cache', name: 'KV cache', text: 'The notes a model keeps about one conversation while it answers.' },
+] as const;
+const links = lessons.map(lesson => ({ id: lesson.data.lessonId, title: lesson.data.title, href: lessonHref(lesson) }));
+---
+<Base title="Inference" description={`Learn to run and serve AI models, from the first token on your own laptop. ${lessons.length} visual lessons with labs.`} share="inference">
+ <div class="page-pad inference-page">
+  <header class="page-header">
+   <h1>Serve a model, from first token to a full fleet</h1>
+   <p>Inference is what happens each time somebody asks a model something. The {lessons.length} lessons here show you how it works, and a lab lets you run a model of your own. Every Kubernetes word you meet here is explained in the <a href="/curriculum/">Kubernetes lessons</a>.</p>
+   <div class="home-actions inference-start"><a class="button primary" id="inference-start" href={links[0].href}>Start the first lesson</a></div>
+  </header>
+  <CoursePath course="inference" descriptions={descriptions}/>
+ </div>
+ <section class="page-pad home-shapes" aria-labelledby="shapes-title">
+  <div><h2 id="shapes-title">Three new shapes</h2><p>They join the <a href="/#shapes-title">seven shapes</a> of the Kubernetes lessons, and look the same in every drawing.</p></div>
+  {shapes.map(({ kind, name, text }) => <div class="home-shape"><span><ShapeSample kind={kind}/></span><div><h3>{name}</h3><p>{text}</p></div></div>)}
+ </section>
+ <script type="application/json" id="lesson-links" is:inline set:html={JSON.stringify(links).replaceAll('<', '\\u003c')}></script>
+ <script>
+  import { nextLesson, readProgress } from '../lib/progress';
+
+  const start = document.querySelector<HTMLAnchorElement>('#inference-start')!;
+  function showContinue() {
+   const next = nextLesson(readProgress(), JSON.parse(document.querySelector('#lesson-links')!.textContent!) as { id: string; title: string; href: string }[], 'inference');
+   if (!next) return;
+   start.href = next.href;
+   start.textContent = `Continue: ${next.title}`;
+  }
+  addEventListener('pageshow', showContinue);
+  showContinue();
+ </script>
+</Base>

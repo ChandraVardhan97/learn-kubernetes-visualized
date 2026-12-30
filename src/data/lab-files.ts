@@ -242,5 +242,14 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "platform-conflict.yaml",
     "webapp-reconciler.py",
     "backup-path.py"
+  ],
+  "m32": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "ask.py",
+    "question.json",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

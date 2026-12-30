@@ -3,8 +3,8 @@ import Base from '../layouts/Base.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 import Icon from '../components/Icon.astro';
 import LabIcon from '../components/LabIcon.astro';
-import { levelNames, levels } from '../data/modules';
-import { labPages } from '../data/lab-guides';
+import { courses, levelNames, levelsOf, type Course } from '../data/modules';
+import { labPages, labPagesOf } from '../data/lab-guides';
 import '../styles/labs-list.css';
 
 const broken = labPages.filter(page => page.exercise.kind === 'challenge').length;
@@ -12,13 +12,14 @@ const filters = [
   { id: 'all', label: 'All labs', count: labPages.length },
   { id: 'fix', label: 'Something to fix', count: broken },
   { id: 'guided', label: 'Guided', count: labPages.length - broken },
+  { id: 'model', label: 'Run a model', count: labPagesOf('inference').length },
 ];
 const pages = Object.fromEntries(labPages.flatMap(page => [
   ...(page.position === 0 ? [[page.lab.id, page.id]] : []),
   [page.id, page.id],
 ]));
 ---
-<Base title="Labs" description="Hands-on Kubernetes labs for your own laptop. Break a workload, trace a request, and recover data in a small local cluster." share="labs">
+<Base title="Labs" description="Hands-on labs for your own laptop. Break a workload, trace a request, and recover data in a small local cluster, or run a real model." share="labs">
  <script is:inline define:vars={{ pages }}>
   // Labs used to be sections of this page. Old links still end in names like #m06.
   function openLab() { const page = pages[location.hash.slice(1)]; if (page) location.replace('/labs/' + page + '/'); }
@@ -28,7 +29,7 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
  <div class="labs-top"><div class="page-pad">
   <header>
    <h1>{labPages.length} labs for your own laptop</h1>
-   <p>Set up once, then pick any lab. They all run in the same small practice cluster, and each one ends with a clean-up step.</p>
+   <p>Set up once, then pick any lab. The Kubernetes labs run in one small practice cluster. The labs that run a model need only Docker. Each lab ends with a clean-up step.</p>
   </header>
   <ol>
    <li>Start Docker Desktop.</li>
@@ -48,14 +49,14 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
   </div>
   <p id="lab-empty" class="lab-empty" hidden>No labs match. Try another word, or choose All labs.</p>
 
-  {levels.map(level => (
-   <section class="lab-level" aria-labelledby={`labs-${level}`}>
-    <h2 id={`labs-${level}`}>{levelNames[level]}</h2>
+  {(Object.keys(courses) as Course[]).flatMap(course => levelsOf(course).map(level => ({ course, level, key: course === 'kubernetes' ? level : `${course}-${level}` }))).map(({ course, level, key }) => (
+   <section class="lab-level" aria-labelledby={`labs-${key}`}>
+    <h2 id={`labs-${key}`}>{course === 'kubernetes' ? levelNames[level] : `${courses[course].name}, ${levelNames[level]}`}</h2>
     <ul>
-     {labPages.filter(page => page.module.level === level).map(({ id, exercise, guide, module, lab, position }) => {
+     {labPagesOf(course).filter(page => page.module.level === level).map(({ id, exercise, guide, module, lab, position }) => {
        const kind = exercise.kind === 'challenge' ? 'fix' : 'guided';
        return (
-        <li class="lab-row" id={id} data-kind={kind} data-search={[id, module.title, exercise.title, exercise.objective, exercise.initial, guide.summary].join(' ').toLowerCase()}>
+        <li class="lab-row" id={id} data-kind={kind} data-model={lab.dockerOnly} data-search={[id, module.title, exercise.title, exercise.objective, exercise.initial, guide.summary].join(' ').toLowerCase()}>
          {position === 0 && lab.id !== id && <span id={lab.id}></span>}
          <span class="lab-row-icon" data-kind={kind}><LabIcon name={guide.icon}/></span>
          <div><h3><a href={`/labs/${id}/`}>{exercise.title}</a></h3><p>{guide.summary}</p></div>
@@ -139,7 +140,7 @@ const pages = Object.fromEntries(labPages.flatMap(page => [
   }
   function filter() {
    const words = search.value.trim().toLowerCase();
-   for (const row of rows) row.hidden = !(kind === 'all' || row.dataset.kind === kind) || !row.dataset.search!.includes(words);
+   for (const row of rows) row.hidden = !(kind === 'all' || (kind === 'model' ? 'model' in row.dataset : row.dataset.kind === kind)) || !row.dataset.search!.includes(words);
    for (const level of document.querySelectorAll<HTMLElement>('.lab-level')) level.hidden = !level.querySelector('.lab-row:not([hidden])');
    for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
    count();

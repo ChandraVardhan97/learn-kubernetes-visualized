@@ -9,6 +9,7 @@ const only = new Set(process.argv.slice(2));
 const pages = [
   { name: 'home', url: '/learn/foundations/m06-l01/', title: 'Kubernetes, Visualized' },
   { name: 'lessons', url: '/learn/foundations/m05-l01/', title: 'Learn Kubernetes one idea at a time' },
+  { name: 'inference', url: '/inference/foundations/m32-l02/', title: 'Serve a model, from first token to a full fleet' },
   { name: 'labs', url: '/labs/m02/', title: 'Kubernetes labs for your own laptop' },
   { name: 'puzzles', url: '/puzzles/no-endpoints/', title: 'Can you fix this cluster?' },
   { name: 'stuck-pod', url: '/stuck-pod/', title: 'Why is my Pod stuck?', press: 'Stuck in Pending' },

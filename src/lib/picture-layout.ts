@@ -39,14 +39,14 @@ export function wrapText(text: string, limit: number): string[] {
 export function nodeText(node: SceneNode, width: number) {
   return {
     // A document's folded corner takes some of the first line.
-    label: wrapText(node.label, Math.floor((width - (kindOf(node) === 'object' ? 48 : 26)) / 9)),
+    label: wrapText(node.label, Math.floor((width - (['object', 'token'].includes(kindOf(node)) ? 48 : 26)) / 9)),
     detail: wrapText(node.detail ?? '', Math.floor((width - 26) / 7.1)),
   };
 }
 
 /** Space that a shape needs above its text: a window bar, a lid, or room for an icon. */
 export function headroom(kind: NonNullable<SceneNode['type']>) {
-  return kind === 'actor' ? 18 : kind === 'storage' ? 20 : kind === 'pod' ? 6 : 4;
+  return kind === 'actor' ? 18 : kind === 'storage' ? 20 : kind === 'cache' ? 26 : kind === 'gpu' ? 24 : kind === 'pod' ? 6 : 4;
 }
 
 export function kindOf(node: SceneNode): NonNullable<SceneNode['type']> {

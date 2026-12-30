@@ -9,7 +9,7 @@ const root = process.env.KV_TEST_BUNDLE;
 const scratch = process.env.KV_TEST_ROOT;
 assert(root && scratch && resolve(root) === resolve(scratch, 'downloads') &&
   resolve(process.env.KUBECONFIG ?? '') === resolve(root, '.kv-lab', 'kubeconfig'), 'Use scripts/run-labs.sh with an isolated cluster');
-const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20']);
+const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20', 'm32']);
 const catalog = labs.flatMap(lab => lab.exercises.map(exercise => ({ lab, exercise })));
 const exact = catalog.some(({ exercise }) => exercise.id === mode);
 const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || (mode === 'smoke' && smoke.has(lab.id)) ||
@@ -28,7 +28,7 @@ function nodeFixture(): string {
   return JSON.stringify({ marker: metadata.annotations?.['labs.kv.example/p02'], taints: spec.taints ?? [] });
 }
 
-function runSteps(steps: LabStep[], cwd: string, env: NodeJS.ProcessEnv, timeout = 360_000): void {
+function runSteps(steps: LabStep[], cwd: string, env: NodeJS.ProcessEnv, timeout = 960_000): void {
   for (const step of steps) {
     console.log(step.text);
     if (!step.command) continue;
@@ -45,6 +45,12 @@ function runCheck(lab: Lab, exercise: Exercise, cwd: string, env: NodeJS.Process
 }
 
 function verifyCleanup(id: string, exercise: Exercise, before: string): void {
+  if (labs.find(lab => lab.id === id)?.dockerOnly) {
+    const result = spawnSync('docker', ['ps', '-aq', '--filter', 'label=lab=' + id], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), '', 'The model server still exists');
+    return;
+  }
   const resources = 'deployment,replicaset,pod,service,configmap,secret,pvc,statefulset,daemonset,job,cronjob,role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange,hpa,pdb,lease,endpointslice,ingress';
   function remaining(): string[] {
     const labeled = output(['-n', 'kv-lab', 'get', resources, '-l', 'lab=' + id, '-o', 'name']);

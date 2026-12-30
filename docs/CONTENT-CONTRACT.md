@@ -4,6 +4,10 @@ Each module has three focused MDX lessons in `src/content/lessons/<level>/<slug>
 
 Frontmatter fields: lessonId, title, description, level, module, order (1 to 3), minutes (integer), prerequisites (lesson ids), objectives (3 strings), concepts (array of {id, title, scene}), sources (array of {title, url}, official https sources first), lab, reviewed (the date somebody checked the content), kubernetesVersion.
 
+## Two courses
+
+The site has a Kubernetes course and an Inference course. A module of the second one has `course: 'inference'` in `src/data/modules.ts`, and its lessons and scenes are in `inference/<level>/`. Lessons of both courses follow the format below, with two differences for Inference: `testedWith` (such as "vLLM 0.30.0") may stand in place of kubernetesVersion, and `<MayBeAsked ask="...">` with a question from a job interview takes the place of `<ExamTip>`. Its labs that run without the cluster have `dockerOnly: true`. Only finished work is linked, and every count on a page comes from the lessons that exist.
+
 ## How a lesson reads
 
 Write for somebody who is new to the topic and reads English as a second language. Use short sentences and everyday words. Explain a term the first time you use it, and only one new term at a time.
@@ -36,7 +40,7 @@ type Scene = {
 };
 type Frame = {
  title:string; narration:string;
- nodes: {id:string;label:string;detail?:string;type?:'control'|'node'|'pod'|'service'|'storage'|'actor'|'object';state?:'idle'|'active'|'ready'|'warning'|'failed';x?:number;y?:number;group?:string}[];
+ nodes: {id:string;label:string;detail?:string;type?:'control'|'node'|'pod'|'service'|'storage'|'actor'|'object'|'token'|'gpu'|'cache';state?:'idle'|'active'|'ready'|'warning'|'failed';x?:number;y?:number;group?:string}[];
  edges?: {from:string;to:string;label?:string;state?:'idle'|'active'|'blocked'}[];
  metrics?: {label:string;value:number;max:number;unit?:string}[];
  code?:string; // accurate YAML or kubectl with current frame's values
