@@ -251,5 +251,13 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "question.json",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m33": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "look.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

@@ -57,4 +57,63 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m33: {
+    icon: 'token',
+    summary: 'See how text is cut, turn the knobs one by one, and explain what changed.',
+    intro: 'You use the same small model as before. This time you look inside: at the tokens, at the text that the server adds, and at the dice that pick the next token.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the model server', steps: setup, look: 'The model server is ready at http://127.0.0.1:8000',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the first lab.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'Model server', 'vLLM in a container', 'active'), storage('weights', 'Model file', 'Kept from the first lab')],
+          works('you', 'server', 'docker run'), works('server', 'weights', 'loads')),
+        caption: 'It is the same server and the same model as in the first lab.',
+      },
+      {
+        id: 'cut', name: 'Cut', title: 'One sentence, two languages', steps: diagnose(), look: '36 characters, 100 bytes, 100 tokens',
+        note: 'The sum is wrong. The model sees eight separate digits, and it does not calculate. It writes digits that look right.',
+        picture: picture([object('en', 'English', '30 characters'), token('nine', '9 tokens', undefined, 'ready'), object('te', 'Telugu', '36 characters'), token('hundred', '100 tokens', undefined, 'warning')],
+          works('en', 'nine', 'cut'), works('te', 'hundred', 'cut')),
+        caption: 'This model learned its tokens mostly from English. Telugu letters fall apart into single bytes, which your screen shows as question marks.',
+      },
+      {
+        id: 'read', name: 'Read', title: 'What does the model really read?', steps: diagnose(1), look: '--- 37 tokens',
+        note: 'Your question has 7 tokens. The rest comes from the chat template.',
+        picture: picture([object('question', 'Your question', '7 tokens', 'active'), object('template', 'Chat template', 'Adds 30 tokens'), server()],
+          works('question', 'template'), works('template', 'server', '37 tokens')),
+        caption: 'If you send no system message, this template puts in one of its own. If you send one, yours takes its place.',
+      },
+      {
+        id: 'draw', name: 'Draw', title: 'Turn up the temperature', steps: solve(0), look: 'different first tokens in 50 draws',
+        note: 'Your numbers will differ a little from run to run. That is the point of a draw.',
+        picture: picture([server('active'), token('a', '“A”', 'The favourite', 'ready'), token('m', '“M”', 'Close behind', 'ready'), token('x', '“Sl”', 'Only when it is hot', 'warning')],
+          works('server', 'a', 'often'), works('server', 'm', 'often'), linked('server', 'x', 'rarely')),
+        caption: 'A higher temperature gives unlikely tokens a better chance. At 2, almost every draw is different.',
+      },
+      {
+        id: 'limit', name: 'Limit', title: 'Keep only the best candidates', steps: solve(1), look: '3 different first tokens in 50 draws',
+        picture: picture([server('active'), token('a', '“A”', '27%', 'ready'), token('m', '“M”', '22%', 'ready'), token('d', '“D”', '4%', 'ready'), token('rest', 'All others', 'Not allowed', 'failed')],
+          works('server', 'a'), works('server', 'm'), works('server', 'd'), blocked('server', 'rest')),
+        caption: 'The first three together reach 53%, which is more than half. So top_p 0.5 keeps these three and throws away the rest.',
+      },
+      {
+        id: 'end', name: 'End', title: 'Three ways to end', steps: solve(2), look: 'finish_reason: stop, stop_reason: 4.',
+        picture: picture([server('active'), token('eos', 'Stop token', 'The model is done', 'ready'), object('text', 'Your stop text', '“4.”'), object('limit', 'max_tokens', '8 tokens', 'warning')],
+          works('server', 'eos', 'stop'), works('server', 'text', 'stop'), works('server', 'limit', 'length')),
+        caption: 'Both the stop token and your own text give finish_reason “stop”. The field stop_reason tells you which one it was.',
+      },
+      {
+        id: 'beyond', name: 'Beyond', title: 'What if nobody stops it?', steps: solve(3), look: 'finish_reason: length',
+        note: 'After its answer, the model writes the next question of an imagined person. Compare it with the template from before.',
+        picture: picture([token('answer', 'Answer', 'Good', 'ready'), token('eos', 'Stop token', 'Ignored', 'failed'), token('more', 'A new question', 'Written by the model', 'warning')],
+          works('answer', 'eos'), works('eos', 'more')),
+        caption: 'A model only continues a text. The stop token is what turns that into an answer.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'stop_reason: 4.',
+        picture: picture([terminal('you', 'You', 'You know the knobs'), server()], works('you', 'server', 'one setting at a time')),
+        caption: 'When an answer looks odd, you now know where to look: the tokens, the template, the draw or the end.',
+      },
+    ],
+  },
 };

@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 96 lessons, 298 concepts, 187 scenes.
+Generated from the validated curriculum: 99 lessons, 310 concepts, 193 scenes.
 
 ## m23: Start here
 
@@ -459,3 +459,20 @@ Generated from the validated curriculum: 96 lessons, 298 concepts, 187 scenes.
 | m32-l03: Just enough Python and HTTP | JSON and Python dictionaries | m32-l03-request |
 | m32-l03: Just enough Python and HTTP | Streaming, TTFT and ITL | m32-l03-stream |
 | m32-l03: Just enough Python and HTTP | Batching | m32-l03-batch |
+
+## m33: Inside a model
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m33-l01: Text becomes tokens | How a tokenizer cuts text | m33-l01-cut |
+| m33-l01: Text becomes tokens | The vocabulary | m33-l01-cut |
+| m33-l01: Text becomes tokens | Letters, bytes and tokens | m33-l01-cost |
+| m33-l01: Text becomes tokens | What a token costs | m33-l01-cost |
+| m33-l02: How a model picks the next token | From a number to a list of numbers | m33-l02-layers |
+| m33-l02: How a model picks the next token | Layers | m33-l02-layers |
+| m33-l02: How a model picks the next token | Queries, keys and values | m33-l02-attention |
+| m33-l02: How a model picks the next token | Scores and softmax | m33-l02-layers |
+| m33-l03: Chat templates, sampling and stopping | Chat templates | m33-l03-template |
+| m33-l03: Chat templates, sampling and stopping | Special tokens | m33-l03-template |
+| m33-l03: Chat templates, sampling and stopping | Temperature and top_p | m33-l03-knobs |
+| m33-l03: Chat templates, sampling and stopping | How an answer ends | m33-l03-template |

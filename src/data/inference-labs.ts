@@ -35,4 +35,34 @@ export const inferenceLabs: Exercise[] = [
       { title: 'Docker: Port publishing', url: 'https://docs.docker.com/engine/network/port-publishing/' },
     ],
   },
+  {
+    id: 'm33', title: 'Change the settings, explain the answer',
+    objective: 'See how your text is cut, read what the model really gets, and change one setting at a time until you can say why the answer changed.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'Enough free memory. Stop other containers and practice clusters first, because a busy computer can need minutes for one answer.', 'All files of this lab in one folder. The scripts use each other.', 'The downloads of the first model lab, or an internet connection. This lab uses the same server and the same model.'],
+    initial: 'No model server is running, and nothing uses port 8000 on your computer.',
+    expected: [
+      'You have seen that the same sentence costs 9 tokens in English and 100 in Telugu.',
+      'You can point at the text that the server adds to your question.',
+      'You can predict what happens to the draws when you change temperature or top_p.',
+      'You can name three reasons why an answer ends.',
+    ],
+    setup: [s('Start the server. If you did the first model lab and kept the downloads, there is nothing to download now.', 'bash start.sh')],
+    diagnose: [
+      s('Cut the same sentence twice, in English and in Telugu. Then cut a sum, and ask the model for the result.', "python3 look.py tokens 'The Mango Tree serves biryani.'\npython3 look.py tokens 'మామిడి చెట్టు బిర్యానీ వడ్డిస్తుంది.'\npython3 look.py tokens '1234 + 4321'\npython3 look.py ask 'What is 1234 + 4321? Answer with the number only.'"),
+      s('Read the complete text that the model gets for a short question. Then give it your own system message.', "python3 look.py prompt 'What does a waiter do?'\npython3 look.py prompt 'What does a waiter do?' --system 'You are the helper of the Mango Tree.'"),
+    ],
+    solution: [
+      s('Let the model pick only the first token of an answer, 50 times, with three temperatures.', "python3 look.py draw 'Name a dish with mango. Answer in one short sentence.' --temperature 0.5\npython3 look.py draw 'Name a dish with mango. Answer in one short sentence.' --temperature 1\npython3 look.py draw 'Name a dish with mango. Answer in one short sentence.' --temperature 2"),
+      s('Keep temperature 1, and allow only the top half of the probability.', "python3 look.py draw 'Name a dish with mango. Answer in one short sentence.' --temperature 1 --top-p 0.5"),
+      s('End an answer in three ways: the model stops, your text stops it, and the limit stops it.', "python3 look.py ask 'List five dishes, one per line, numbered.'\npython3 look.py ask 'List five dishes, one per line, numbered.' --stop '4.'\npython3 look.py ask 'What does a waiter do? Answer in one sentence.' --max-tokens 8"),
+      s('Tell the server to ignore the stop token, and see what the model writes after its answer.', "python3 look.py ask 'What does a waiter do? Answer in one sentence.' --ignore-eos"),
+    ],
+    verify: [s('Check that the settings do what you expect.', "python3 look.py tokens 'The Mango Tree serves biryani.' | grep -F ' 9 tokens'\npython3 look.py prompt 'What does a waiter do?' | grep -F 'You are a helpful AI assistant named SmolLM'\npython3 look.py draw 'Name a dish with mango. Answer in one short sentence.' --temperature 1 --top-p 0.1 | grep -F '1 different first tokens in 50 draws'\npython3 look.py ask 'List five dishes, one per line, numbered.' --stop '4.' | grep -F 'stop_reason: 4.'\npython3 look.py ask 'What does a waiter do? Answer in one sentence.' --max-tokens 8 | grep -F 'finish_reason: length'")],
+    cleanup: [s('Stop the server. The model stays on your disk, so the next lab starts faster. To delete the downloads too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'vLLM: Online serving', url: 'https://docs.vllm.ai/en/stable/serving/online_serving/' },
+      { title: 'vLLM: Sampling parameters', url: 'https://docs.vllm.ai/en/stable/api/vllm/sampling_params/' },
+      { title: 'Hugging Face: Chat templates', url: 'https://huggingface.co/docs/transformers/chat_templating' },
+    ],
+  },
 ];

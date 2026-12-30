@@ -38,7 +38,7 @@ test('progress of both courses survives an import on either page', async ({ page
   await page.locator('[data-lab-done]').evaluate((button: HTMLElement) => button.click());
   await page.goto('/inference/');
   const panel = page.locator('.progress-panel');
-  await expect(panel).toContainText('1 of 3 lessons and 1 of 1 lab done');
+  await expect(panel).toContainText('1 of 6 lessons and 1 of 2 labs done');
   await expect(page.locator('.bookmark-list li')).toHaveCount(1);
   const exported = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export progress' }).click();
@@ -50,7 +50,7 @@ test('progress of both courses survives an import on either page', async ({ page
     await page.locator('input[type=file]').setInputFiles(file!);
     await expect(page.getByRole('status')).toContainText('Progress imported and merged');
     await page.goto('/inference/');
-    await expect(panel).toContainText('1 of 3 lessons and 1 of 1 lab done');
+    await expect(panel).toContainText('1 of 6 lessons and 1 of 2 labs done');
     await page.goto('/curriculum/');
     await expect(panel).toContainText('1 of 90 lessons');
     await expect(panel).toContainText(`0 of ${kubernetesLabs} labs`);

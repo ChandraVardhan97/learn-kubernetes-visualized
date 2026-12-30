@@ -1,0 +1,593 @@
+[
+  {
+    "id": "m33-l03-template",
+    "title": "What the model reads",
+    "kind": "flow",
+    "description": "Follow one message through the chat template.",
+    "assumption": "The markers are those of our small model. Other models use other markers.",
+    "frames": [
+      {
+        "title": "You send a message",
+        "narration": "It has a role and a text. The text has 7 tokens.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Message",
+            "type": "object",
+            "state": "active",
+            "detail": "role: user"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The template adds the frame",
+        "narration": "It puts a system message in front, and marks where each message begins and ends.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "System message",
+            "type": "object",
+            "state": "active",
+            "detail": "Put in by the template"
+          },
+          {
+            "id": "b",
+            "label": "Your message",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Chat template",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The turn of the assistant",
+        "narration": "At the end, the template opens the line for the answer. Now the model has 37 tokens to read.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "One long text",
+            "type": "object",
+            "state": "active",
+            "detail": "37 tokens"
+          },
+          {
+            "id": "o",
+            "label": "im_start assistant",
+            "type": "token",
+            "state": "active",
+            "detail": "Open"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Answer and stop token",
+        "narration": "The model writes its answer and then the stop token. The server ends the answer there and does not show the token.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Answer",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "im_end",
+            "type": "token",
+            "state": "ready",
+            "detail": "Stop token"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Without a stop token",
+        "description": "The server ignores the stop token, so the model goes on.",
+        "frames": [
+          {
+            "title": "The answer is finished",
+            "narration": "The model writes a good answer and its stop token. Nobody reacts to it.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Answer",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "im_end",
+                "type": "token",
+                "state": "failed",
+                "detail": "Ignored"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It continues the chat",
+            "narration": "In its training, a new question comes after an answer. So the model writes one.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "im_end",
+                "type": "token",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "u",
+                "label": "A new user message",
+                "type": "object",
+                "state": "warning",
+                "detail": "Invented by the model"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "u",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Only the limit ends it",
+            "narration": "The answer stops at max_tokens, and finish_reason is \"length\".",
+            "nodes": [
+              {
+                "id": "u",
+                "label": "More and more text",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "max_tokens",
+                "type": "control",
+                "state": "failed",
+                "detail": "length"
+              }
+            ],
+            "edges": [
+              {
+                "from": "u",
+                "to": "l",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m33-l03-knobs",
+    "title": "Turning the knobs",
+    "kind": "flow",
+    "description": "See how each setting changes the draw of one token.",
+    "assumption": "The percentages come from 400 draws for each setting, and vary a little.",
+    "frames": [
+      {
+        "title": "The chances at temperature 1",
+        "narration": "Two favourites lead. Many other tokens have a small chance each.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "active",
+            "detail": "27%"
+          },
+          {
+            "id": "b",
+            "label": "“M”",
+            "type": "token",
+            "state": "active",
+            "detail": "22%"
+          },
+          {
+            "id": "c",
+            "label": "“D”",
+            "type": "token",
+            "state": "idle",
+            "detail": "4%"
+          },
+          {
+            "id": "r",
+            "label": "Thousands more",
+            "type": "token",
+            "state": "idle",
+            "detail": "47% together"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Colder: 0.5",
+        "narration": "Every lead gets bigger. We saw only 13 different tokens in 400 draws.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Temperature 0.5",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "ready",
+            "detail": "55%"
+          },
+          {
+            "id": "b",
+            "label": "“M”",
+            "type": "token",
+            "state": "ready",
+            "detail": "38%"
+          },
+          {
+            "id": "r",
+            "label": "All others",
+            "type": "token",
+            "state": "idle",
+            "detail": "7%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Hotter: 2",
+        "narration": "Everybody comes closer together. Now 400 draws gave 316 different tokens.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Temperature 2",
+            "type": "control",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "idle",
+            "detail": "2%"
+          },
+          {
+            "id": "b",
+            "label": "“M”",
+            "type": "token",
+            "state": "idle",
+            "detail": "2%"
+          },
+          {
+            "id": "r",
+            "label": "All others",
+            "type": "token",
+            "state": "warning",
+            "detail": "96%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "a",
+            "label": "",
+            "state": "idle"
+          },
+          {
+            "from": "t",
+            "to": "b",
+            "label": "",
+            "state": "idle"
+          },
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only the best half: top_p 0.5",
+        "narration": "Three tokens together have more than half of the probability. All others are out before the draw.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "top_p 0.5",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "ready",
+            "detail": "48%"
+          },
+          {
+            "id": "b",
+            "label": "“M”",
+            "type": "token",
+            "state": "ready",
+            "detail": "45%"
+          },
+          {
+            "id": "c",
+            "label": "“D”",
+            "type": "token",
+            "state": "ready",
+            "detail": "8%"
+          },
+          {
+            "id": "r",
+            "label": "All others",
+            "type": "token",
+            "state": "failed",
+            "detail": "Out"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "One bad draw",
+        "description": "The model does not go back. It builds on what it has.",
+        "frames": [
+          {
+            "title": "An unlikely token",
+            "narration": "At temperature 1, the first draw brings \"S\", which only a few answers begin with.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Temperature 1",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "“S”",
+                "type": "token",
+                "state": "warning",
+                "detail": "About 3%"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The next token has to fit it",
+            "narration": "The model now looks for something that follows \"S\". The next pieces are \"amb\" and \"al\", and the question about mango fades.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "“S”",
+                "type": "token",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "“amb” “al”",
+                "type": "token",
+                "state": "warning",
+                "detail": "Fits “S”"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A strange answer",
+            "narration": "The result is \"Sambal oh!\". Nobody checks it, unless your program does.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "“Sambal oh!”",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Confused"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,234 @@
+---
+{
+  "lessonId": "m33-l01",
+  "title": "Text becomes tokens",
+  "description": "See how a tokenizer cuts text into pieces, and why the same sentence can cost eleven times more in another language.",
+  "level": "foundations",
+  "module": "m33",
+  "order": 1,
+  "minutes": 18,
+  "prerequisites": [
+    "m32-l03"
+  ],
+  "objectives": [
+    "Explain how a tokenizer builds its pieces from letters.",
+    "Count the tokens of a text before you send it.",
+    "Predict which texts cost more, and what a model cannot see."
+  ],
+  "concepts": [
+    {
+      "id": "m33-l01-bpe",
+      "title": "How a tokenizer cuts text",
+      "scene": "m33-l01-cut"
+    },
+    {
+      "id": "m33-l01-vocabulary",
+      "title": "The vocabulary",
+      "scene": "m33-l01-cut"
+    },
+    {
+      "id": "m33-l01-bytes",
+      "title": "Letters, bytes and tokens",
+      "scene": "m33-l01-cost"
+    },
+    {
+      "id": "m33-l01-cost",
+      "title": "What a token costs",
+      "scene": "m33-l01-cost"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Hugging Face: Tokenizer summary",
+      "url": "https://huggingface.co/docs/transformers/main/en/tokenizer_summary"
+    },
+    {
+      "title": "Paper: Neural Machine Translation of Rare Words with Subword Units",
+      "url": "https://arxiv.org/abs/1508.07909"
+    },
+    {
+      "title": "vLLM: Online serving",
+      "url": "https://docs.vllm.ai/en/stable/serving/online_serving/"
+    }
+  ],
+  "lab": "m33",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The bill that did not add up
+
+The helper on Maya's website works. Then she opens a second one for guests who write Telugu. The menu is the same, the questions are the same, and the answers have about the same length. But the second helper is much slower, and its bill is many times higher.
+
+Nothing is broken. The two helpers use the same model on the same machine. The difference is made before the model sees anything: in the step that cuts the text into tokens. The part that does this is called the **tokenizer**.
+
+You already know that a model reads tokens and not words. In this lesson you see how the cuts are made. It explains a surprising number of things: strange bills, slow answers, and a model that cannot count the letters in "strawberry".
+
+## Look at the cuts
+
+You do not have to guess. The model server has an address for it, and it needs no calculation by the model:
+
+```bash
+curl -s http://127.0.0.1:8000/tokenize -H 'Content-Type: application/json' \
+  -d '{"model": "HuggingFaceTB/SmolLM2-360M-Instruct",
+       "prompt": "The Mango Tree serves biryani.",
+       "return_token_strs": true}'
+```
+
+```text
+{"count":9,"max_model_len":2048,
+ "tokens":[504,372,6446,11873,5860,1917,105,8026,30],
+ "token_strs":["The","ĠM","ango","ĠTree","Ġserves","Ġbir","y","ani","."]}
+```
+
+The sign `Ġ` stands for a space. The space belongs to the token that follows it. The numbers are what the model gets. It never sees the letters.
+
+## Rules made from counting
+
+Where do these pieces come from? Nobody wrote them by hand. Before the model was trained, a program read a large amount of text and counted.
+
+It starts with single letters. Then it looks for the two neighbours that appear together most often, and joins them into one new piece. That is rule number 1. With the new piece in place, it counts again and makes rule number 2. This method is called **byte pair encoding**, or BPE. Our model has 48,900 such rules, and the first ones are:
+
+```text
+rule 1: space + t      rule 5: space + space
+rule 2: space + a      rule 6: r + e
+rule 3: i + n          rule 7: o + n
+rule 4: h + e          rule 8: e + r
+```
+
+You can see that the text was mostly English. "the", "in", "er" and "on" are everywhere in it.
+
+When you send a text, the tokenizer uses the same rules, always the one with the lowest number first. This is " biryani" with the space before it:
+
+```text
+start:                 space b i r y a n i     8 pieces
+rule 25,   a + n:      space b i r y an i      7
+rule 27,   space + b:  " b" i r y an i         6
+rule 86,   i + r:      " b" ir y an i          5
+rule 1666, " b" + ir:  " bir" y an i           4
+rule 7775, an + i:     " bir" y ani            3
+```
+
+No other rule fits, so it stays at three tokens. All the pieces that can come out of these rules, together with the single letters and a few special signs, are the **vocabulary**. Ours has 49,152 entries, and each has a number.
+
+<Scene id="m33-l01-cut" />
+
+<RealLife title="a waiter's short forms">
+
+A waiter who writes "margherita" fifty times a night soon writes "marg". For a dish that is ordered twice a year, they still write every letter. Nobody planned these short forms. They come from what is ordered often.
+
+The comparison stops in one place. A waiter can invent a new short form tomorrow. The rules of a tokenizer are fixed before training, because the model has learned what each number means. Change the rules, and every number means something else.
+
+</RealLife>
+
+## Small changes, different tokens
+
+Because the rules work on exact letters, small differences matter:
+
+| Text | Tokens | How it is cut |
+| --- | --- | --- |
+| " mango", with a space | 1 | one piece |
+| "mango", at the very start | 2 | m, ango |
+| "biryani" | 3 | b, iry, ani |
+| "BIRYANI" | 5 | B, IR, Y, AN, I |
+| "9.99 euros" | 5 | 9, ., 9, 9, euros |
+| 🥭 | 3 | three bytes or groups of bytes |
+
+So text in capital letters costs more. Prices, product codes and long numbers cost a lot, because this tokenizer keeps every digit apart.
+
+## The same sentence in four languages
+
+Now to Maya's bill. All four sentences say that the Mango Tree serves biryani:
+
+| Language | Characters | Tokens |
+| --- | --- | --- |
+| English | 30 | 9 |
+| German | 31 | 11 |
+| Hindi | 29 | 33 |
+| Telugu | 36 | 100 |
+
+Computers store text as **bytes**. An English letter takes 1 byte. A Telugu letter takes 3. The Telugu sentence has 32 letters, 3 spaces and a full stop: 32 x 3 + 4 = 100 bytes. And it has exactly 100 tokens.
+
+So there was not a single rule that fitted. The program that made the rules saw too little Telugu to join anything, and every byte stayed alone. For Hindi it had a few rules. For English it had thousands.
+
+There is something good in this too. Every text in the world can be written as bytes, so the tokenizer never has to say "unknown word". It only gets expensive.
+
+<Scene id="m33-l01-cost" />
+
+## What one token costs
+
+Remember the two parts of an answer from the first module, and put the numbers in:
+
+- **Reading.** Prefill has to go through 100 tokens and not 9.
+- **Memory.** Each token needs 40,960 bytes of KV cache. That is 4.1 MB and not 0.37 MB, for one sentence.
+- **Writing.** At 0.06 s per token, our machine writes the English sentence in about half a second. The Telugu one takes 6 seconds.
+- **Room.** Our server allows 2,048 tokens for a question and its answer together. That is a few pages of English, but only about twenty sentences like the Telugu one.
+
+If you ask for more than fits, the server refuses, and it says exactly why:
+
+```text
+This model's maximum context length is 2048 tokens. However, you requested
+2040 output tokens and your prompt contains at least 9 input tokens, for a
+total of at least 2049 tokens.
+```
+
+What can Maya do? She can choose a model whose tokenizer was made from many languages. This is a good reason to try your own texts on a few models before you decide. A model with a cheaper price per token can still be the more expensive one, if it needs three times as many tokens.
+
+## What the model cannot see
+
+The letters inside a token are hidden from the model. We asked ours how many letters r are in "strawberry":
+
+```text
+There are 5 letters in the word strawberry.
+```
+
+The word arrives as three numbers, for "st", "raw" and "berry". Nothing in these numbers says which letters they were made of. Large models have learned to spell most words from examples, but it stays harder for them than it looks.
+
+Numbers have a similar problem. We asked for 1234 + 4321, and got 16665. The right answer is 5555. The model read eight digits and a plus sign, and then wrote digits that look like a result. It does not calculate. If a price has to be right, let your program do the sum and send the result along.
+
+## Three mistakes with tokens
+
+**"A token is about four letters, so I divide by four."** For English text, this gives a rough idea. For Telugu, this rule says 9 where the truth is 100. Ask the tokenizer.
+
+**"I counted with another tool."** Each model has its own rules. Count with the tokenizer of the model that you use, in the same version.
+
+**"One piece in the stream is one token."** Usually it is, but not always. The mango 🥭 is three tokens, and none of them can be shown alone. The server waits until the sign is complete. So a stream can have fewer pieces than tokens. For the real number, read `usage`.
+
+<KeyPoints>
+
+- A tokenizer joins letters by a fixed list of rules that comes from counting text.
+- Text without fitting rules falls apart into bytes. It still works, but it costs more.
+- Tokens decide the reading time, the memory, the writing time and the bill.
+- The model sees numbers. It does not see the letters or digits inside a token as you do.
+- Every model has its own tokenizer, so count with the right one.
+
+</KeyPoints>
+
+<MayBeAsked ask="Two teams send texts of the same length to the same model. Why can one of them need ten times the capacity?">
+
+Capacity is counted in tokens, not in characters. Then give causes: another language with few rules in the tokenizer, or many numbers, codes and capital letters. Then the effect on each part: more prefill, more KV cache for each guest, so smaller batches, and more decode steps for the same answer. A strong answer says what you would do first: take real texts of both teams, count them with the tokenizer of this model, and plan with those numbers.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A menu is sent with every question. In plain sentences it has 400 tokens, and as a table full of codes and prices it has 900, although the table has fewer characters. How is that possible?</summary>
+
+Common words are single tokens, and they bring their space along. Codes and prices match few rules, so almost every sign is a token. The shorter text can be the more expensive one.
+
+</details>
+
+<details>
+
+<summary>Somebody adds 500 new dishes as extra entries to the tokenizer, without training. Will the model know them?</summary>
+
+No. The new numbers have no meaning for the model, because its weights were trained without them. The dishes work better as ordinary text, even if each of them needs a few tokens.
+
+</details>
+
+You will cut your own sentences in the [lab of this module](/labs/m33/). The model now has a row of numbers. In the next lesson, we follow them through all 32 layers and watch the next word appear.
