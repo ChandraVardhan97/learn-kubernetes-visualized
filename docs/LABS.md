@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog has 46 labs. Two of them, m32 and m33, belong to the Inference course: they run a model server in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog has 47 labs. Three of them, m32, m33 and m34, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -57,7 +57,8 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | --- | --- | --- |
 | m23 | First Deployment, a deleted Pod that comes back, and scaling | Nothing outside the cluster |
 | m32 | A small model on the processor, one answer in one piece and one as a stream | Needs Docker with 6 GB of memory and about 12 GB of free disk space. The server listens on 127.0.0.1 only. The model stays in the volume kv-models until `bash cleanup.sh --all` |
-| m33 | How text is cut into tokens, the chat template, temperature, top_p and three ways to end an answer | The same server, model and volume as m32. Only one of the two labs can run at a time |
+| m33 | How text is cut into tokens, the chat template, temperature, top_p and three ways to end an answer | The same server, model and volume as m32. Only one of the model labs can run at a time |
+| m34 | Training a tiny model, its loss, fine-tuning on questions, forgetting, and mixing in old text | PyTorch from the image of m32, on the processor, without network. Three trainings of about one minute or less on four cores |
 | m01 | Container process, hostname, Pod IP and HTTP port | No internet exposure |
 | m02 | Deployment → ReplicaSet → replacement Pod | No application state replication |
 | m03 | Apply, UID, labels and annotation | No active-context change |

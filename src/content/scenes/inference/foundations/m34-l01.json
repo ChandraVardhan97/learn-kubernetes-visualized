@@ -1,0 +1,489 @@
+[
+  {
+    "id": "m34-l01-step",
+    "title": "One training step",
+    "kind": "flow",
+    "description": "Follow one guess from the text to the changed weights.",
+    "assumption": "The numbers are examples. A real step does this for thousands of letters at once.",
+    "frames": [
+      {
+        "title": "Take a piece of text",
+        "narration": "The model reads the beginning. The next letter is hidden from it, but the computer knows it.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "The lentil soup cos",
+            "type": "object",
+            "state": "active",
+            "detail": "From the training text"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": "812,416 weights"
+          },
+          {
+            "id": "h",
+            "label": "“t”",
+            "type": "token",
+            "state": "idle",
+            "detail": "The right next letter"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "m",
+            "label": "reads",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Guess",
+        "narration": "The model gives every letter a probability. The right one gets only 5%.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“t”",
+            "type": "token",
+            "state": "warning",
+            "detail": "5%"
+          },
+          {
+            "id": "b",
+            "label": "“k”",
+            "type": "token",
+            "state": "warning",
+            "detail": "30%"
+          },
+          {
+            "id": "r",
+            "label": "67 others",
+            "type": "token",
+            "state": "idle",
+            "detail": "65% together"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Measure the loss",
+        "narration": "The loss looks only at the right letter: -ln(0.05) is 3.0. That is a bad guess.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "“t” got 5%",
+            "type": "token",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Loss",
+            "type": "control",
+            "state": "warning",
+            "detail": "3.0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "l",
+            "label": "-ln",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Find the gradients",
+        "narration": "Backpropagation goes from the loss back to the start. Each weight learns its direction.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Loss",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Gradients",
+            "type": "object",
+            "state": "active",
+            "detail": "One for each weight"
+          },
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "idle",
+            "detail": "812,416 numbers"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "g",
+            "label": "backwards",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Correct the weights",
+        "narration": "Every weight moves a little against its gradient. Next time, “t” gets a bit more.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "ready",
+            "detail": "All a little different"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“t”",
+            "type": "token",
+            "state": "ready",
+            "detail": "A bit more than 5%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Steps too big",
+        "description": "The learning rate is much too high, so every correction jumps past the goal.",
+        "frames": [
+          {
+            "title": "A sensible direction",
+            "narration": "The gradient says that this weight should become a little smaller.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Gradient",
+                "type": "object",
+                "state": "active",
+                "detail": "+2.0"
+              },
+              {
+                "id": "w",
+                "label": "One weight",
+                "type": "storage",
+                "state": "active",
+                "detail": "0.300"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A giant step",
+            "narration": "With a learning rate of 1, the weight goes from 0.3 to -1.7. That is far too much.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Learning rate 1",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "w",
+                "label": "One weight",
+                "type": "storage",
+                "state": "warning",
+                "detail": "-1.700"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The loss goes up",
+            "narration": "All weights jumped. The next guess is worse than before, and the next step is just as big.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "storage",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Loss",
+                "type": "control",
+                "state": "failed",
+                "detail": "Higher than before"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "l",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m34-l01-memory",
+    "title": "What must be in memory?",
+    "kind": "flow",
+    "description": "Compare the memory of one weight in training and in inference.",
+    "assumption": "A common setup: 4-byte training with the AdamW optimizer, and 2-byte inference.",
+    "frames": [
+      {
+        "title": "Training: the weight",
+        "narration": "Small corrections need fine numbers. So each weight usually has 4 bytes.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "4 bytes each"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Training: its gradient",
+        "narration": "Each weight also needs a place for its direction.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "idle",
+            "detail": "4 bytes"
+          },
+          {
+            "id": "g",
+            "label": "Gradients",
+            "type": "object",
+            "state": "active",
+            "detail": "4 bytes"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Training: the notes",
+        "narration": "The optimizer keeps two numbers for each weight. Together this makes 16 bytes.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "idle",
+            "detail": "4 bytes"
+          },
+          {
+            "id": "g",
+            "label": "Gradients",
+            "type": "object",
+            "state": "idle",
+            "detail": "4 bytes"
+          },
+          {
+            "id": "o",
+            "label": "Optimizer notes",
+            "type": "object",
+            "state": "warning",
+            "detail": "8 bytes"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Inference: only the weight",
+        "narration": "Nothing changes, so 2 bytes are enough. The free space goes to the KV cache of the guests.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "ready",
+            "detail": "2 bytes"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "Grows with the guests"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Train on the serving machine",
+        "description": "A 7B model runs well on a GPU with 24 GB. Somebody starts a training there.",
+        "frames": [
+          {
+            "title": "Serving works",
+            "narration": "The weights need 14 GB, and 10 GB are left.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "ready",
+                "detail": "24 GB"
+              },
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "storage",
+                "state": "ready",
+                "detail": "14 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The training starts",
+            "narration": "Full training needs 16 bytes for each of the 7 billion weights.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "warning",
+                "detail": "24 GB"
+              },
+              {
+                "id": "t",
+                "label": "Training",
+                "type": "object",
+                "state": "warning",
+                "detail": "112 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Out of memory",
+            "narration": "It does not fit. Train on more GPUs, or train only a small extra file with LoRA.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "Training",
+                "type": "object",
+                "state": "failed",
+                "detail": "Out of memory"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "g",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

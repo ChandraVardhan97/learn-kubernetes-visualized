@@ -1,0 +1,176 @@
+---
+{
+  "lessonId": "m34-l03",
+  "title": "Read a model folder and choose a model",
+  "description": "Know what every file is for, read a model name like a label, and choose with five questions.",
+  "level": "foundations",
+  "module": "m34",
+  "order": 3,
+  "minutes": 21,
+  "prerequisites": ["m34-l02"],
+  "objectives": [
+    "Say what each file in a model folder is for, and which ones can be dangerous.",
+    "Estimate memory and speed from the name of a model, also for MoE models.",
+    "Choose a model by task, size, licence and your own test."
+  ],
+  "concepts": [
+    {"id": "m34-l03-files", "title": "The files of a model", "scene": "m34-l03-folder"},
+    {"id": "m34-l03-safetensors", "title": "Safetensors", "scene": "m34-l03-folder"},
+    {"id": "m34-l03-moe", "title": "Mixture of experts", "scene": "m34-l03-experts"},
+    {"id": "m34-l03-choose", "title": "How to choose a model", "scene": "m34-l03-experts"}
+  ],
+  "sources": [
+    {"title": "Hugging Face: Safetensors", "url": "https://huggingface.co/docs/safetensors/index"},
+    {"title": "Hugging Face: Why pickle files can be dangerous", "url": "https://huggingface.co/docs/hub/security-pickle"},
+    {"title": "Paper: DeepSeek-V3", "url": "https://arxiv.org/abs/2412.19437"},
+    {"title": "vLLM: Supported models", "url": "https://docs.vllm.ai/en/stable/models/supported_models/"},
+    {"title": "Model card: SmolLM2-360M-Instruct", "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct"}
+  ],
+  "lab": "m34",
+  "reviewed": "2026-12-30",
+  "testedWith": "SmolLM2-360M-Instruct, revision a10cc151"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Somebody sends you a link
+
+"Can we run this one?" With these words, a colleague sends you a link to a model that came out yesterday. The page has a long name, a table of test results and a list of files. Your answer should take ten minutes, not two days.
+
+By the end of this lesson, you can do that. You need the name, one small file and five questions.
+
+## What is in the folder
+
+This is the folder of our small model. You downloaded it in the first lab:
+
+| File | Size | What it is for |
+| --- | --- | --- |
+| model.safetensors | 723.7 MB | The weights |
+| config.json | 846 bytes | The shape of the model |
+| tokenizer.json | 2.1 MB | The rules for tokens |
+
+The smaller files matter too. `tokenizer_config.json` holds the chat template. `generation_config.json` holds the stop token and sometimes default values for temperature and top_p. `README.md` is the **model card**: who made the model, from what, for whom, and what it is bad at.
+
+There is no program in this folder. The file `config.json` only gives the *name* of the design, here `LlamaForCausalLM`. The engine must already know that design. So the first question for a new model is always: does my engine support this name? A model that came out yesterday often needs a new version of vLLM.
+
+<Scene id="m34-l03-folder" />
+
+## Look inside the weights
+
+A `.safetensors` file is surprisingly simple. The first 8 bytes say how long the table of contents is. Then comes that table, as plain JSON. After it come the weights, one block after the other. In our file, the table has 32,664 bytes and lists 290 blocks. This is one entry:
+
+```text
+"model.layers.0.self_attn.q_proj.weight":
+  {"dtype": "BF16", "shape": [960, 960], "data_offsets": [111578880, 113422080]}
+```
+
+It says: the query weights of layer 0 are a table of 960 x 960 numbers, 2 bytes each, and they stand at this place. 960 x 960 x 2 is 1,843,200, and that is exactly the distance between the two offsets. An engine can jump straight to the block it needs. This is useful when four GPUs each load one quarter of a model.
+
+Big models are cut into several files, with names such as `model-00001-of-00030.safetensors`. An extra index file says which block is in which file. If one of them is missing, the engine cannot start.
+
+**A warning about older files.** Models also come as `.bin`, `.pt` or `.pth`. Many of these use a Python format called pickle, and loading a pickle file can run code. Somebody can hide a program in it that reads your passwords. Safetensors can only hold numbers and names. So prefer safetensors, and be careful with the option `--trust-remote-code`. It allows Python files from the model folder to run on your server.
+
+<RealLife title="the box from the supplier">
+
+A supplier sends a box of spices. The label says what is inside, how much, and where in the box it is. You check it before you cook. That is safetensors.
+
+Another supplier sends a cook who unpacks the box in your kitchen, while you are out of the room. Perhaps they are honest. But they can also open your drawers. That is a pickle file, and the comparison is not even unfair: the file really does work on your machine with your rights.
+
+</RealLife>
+
+## Read the name like a label
+
+Model names look like noise, but most parts have a meaning. Take an invented one, `Mango-3.1-30B-A3B-Instruct-FP8`:
+
+| Part | Meaning |
+| --- | --- |
+| 30B | 30 billion weights in total |
+| A3B | 3 billion of them active for each token |
+| Instruct | Trained to answer, not only to continue |
+
+The last part, FP8, says that each weight is stored in 8 bits, so in 1 byte. Other endings are AWQ, GPTQ, INT4 or GGUF. The next module is all about them. There is no law for names, so check in `config.json`.
+
+With this label, you can already do the two sums from the first module:
+
+```text
+memory for the weights = weights x bytes            30 billion x 1 byte = 30 GB
+bytes read per token   = active weights x bytes      3 billion x 1 byte =  3 GB
+```
+
+## Mixture of experts
+
+Why are only 3 of 30 billion weights active? In most layers of such a model, the feed-forward part exists many times, for example 64 times. Each copy is called an **expert**. A small part called the router looks at each token and sends it to a few of them. All others do nothing for this token. The design is called **mixture of experts**, or MoE. A model without it is called **dense**.
+
+The name is a little misleading. There is no expert for cooking and no expert for law. The router learns its own way to share the work during training, and people can rarely say what an expert is good at.
+
+DeepSeek-V3 is a well-known example. It has 671 billion weights, and 37 billion are active for each token. Compare it with a dense model that has the same number of weights:
+
+| With 1 byte per weight | MoE | Dense |
+| --- | --- | --- |
+| Memory for the weights | 671 GB | 671 GB |
+| Read per token | 37 GB | 671 GB |
+
+So an MoE model needs the memory of a big model and has nearly the speed of a small one. That is a good deal if you have the memory, and if you have many guests to share it. For one person at a laptop, it is often the wrong choice.
+
+There is a catch with batches. In a dense model, all guests use the same weights, so one reading serves everybody. In an MoE model, the tokens of different guests go to different experts. With few guests, more weights have to be read for fewer tokens each. MoE models need big batches to be cheap.
+
+<Scene id="m34-l03-experts" />
+
+## Five questions before you say yes
+
+**1. What is the task?** Write it down, with twenty real examples. "Sort guest emails into four groups" needs a much smaller model than "answer anything about our contracts". Check the languages, and whether it needs to see images. Our small model understands English and hardly anything else.
+
+**2. Does it fit?** Weights x bytes, plus the KV cache for your guests, plus some space for the engine. And is it fast enough? Memory speed divided by the bytes read per token gives the limit for one guest.
+
+**3. May we use it?** The weights are free to download, but the licence decides what you may do. Apache 2.0 and MIT allow almost everything, including business. Others have their own rules, for example for very large companies, for certain uses or for the name of your product. Some forbid business use completely. Read the file `LICENSE`, and ask a lawyer if money depends on it. "Open weights" also does not mean that the training data is public.
+
+**4. How long may a text be?** Look for `max_position_embeddings` in `config.json`. Ours says 8,192 tokens. This is the limit of the model. The limit of your memory often comes much earlier.
+
+**5. Is it good at *our* task?** Public tests are useful for a first list of three or four models, not for the decision. Test questions may have slipped into the training text, and nobody has tested your emails. Run your twenty examples through each model on your list, without telling the judges which answer came from which model.
+
+Then take the smallest model that passes. Every extra weight is read for every token, for every guest, every day.
+
+## Three traps
+
+**"It is the best on the leaderboard."** Best at what? Our own small model gets 52% in one public test of common sense, and beats a bigger one. In school mathematics it solves 7 of 100 tasks, and the same bigger model solves 27.
+
+**"We pinned the name, so it will not change."** The name points to the newest version of the files. Pin the **revision** as well. The labs do that with a long number, `a10cc151...`. Without it, the same command can load another model tomorrow.
+
+**"MoE, so it runs on a small GPU."** The active weights are few, but all of them have to be somewhere. Nobody knows in advance which experts the next token needs.
+
+<KeyPoints>
+
+- A model folder holds weights, a config, tokenizer files and a model card. The program is in the engine.
+- Safetensors holds only data. Pickle files and remote code can run programs on your machine.
+- Total weights decide the memory. Active weights decide how much is read per token.
+- An MoE model has many experts and uses a few for each token. It needs much memory and big batches.
+- Choose by task, fit, licence, length and your own test. Then pin the revision.
+
+</KeyPoints>
+
+<MayBeAsked ask="How would you choose an open model for a customer service chat?">
+
+Start with the task and a small test set of real questions, not with a leaderboard. Then remove what cannot work: wrong licence, missing languages, too big for the hardware. Show the sum: weights times bytes, plus KV cache for the expected number of guests. Compare the three that are left on the test set, and measure time to first token and cost per answer too. Take the smallest that passes. A strong answer ends with operations: safetensors only, a pinned revision, and the same test set again before every change of the model.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A dense model has 14 billion weights and 2 bytes for each. An MoE model has 30 billion in total, 3 billion active, and 1 byte for each. Which one needs more memory, and which one can be faster for one guest?</summary>
+
+The dense one needs 28 GB and the MoE one 30 GB, so they are close. But the dense one reads 28 GB per token and the MoE one about 3 GB. On the same chip, the limit of the MoE model is about nine times higher.
+
+</details>
+
+<details>
+
+<summary>A model comes only as a .bin file, and its page asks you to start the server with --trust-remote-code. What do you do?</summary>
+
+Do not start it on a machine that matters. Look for a safetensors version from a source you trust, and check if your engine supports the design without extra code. If you must use it, read the Python files first, pin the revision, and run it in a container without secrets and without internet access.
+
+</details>
+
+You now know how a model is made, how it learns to answer, and how to choose one. The [lab of this module](/labs/m34/) puts it together: you train your own.

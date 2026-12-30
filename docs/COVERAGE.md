@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 99 lessons, 310 concepts, 193 scenes.
+Generated from the validated curriculum: 102 lessons, 322 concepts, 199 scenes.
 
 ## m23: Start here
 
@@ -476,3 +476,20 @@ Generated from the validated curriculum: 99 lessons, 310 concepts, 193 scenes.
 | m33-l03: Chat templates, sampling and stopping | Special tokens | m33-l03-template |
 | m33-l03: Chat templates, sampling and stopping | Temperature and top_p | m33-l03-knobs |
 | m33-l03: Chat templates, sampling and stopping | How an answer ends | m33-l03-template |
+
+## m34: How a model is made
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m34-l01: Training: learn by guessing | One training step | m34-l01-step |
+| m34-l01: Training: learn by guessing | Loss | m34-l01-step |
+| m34-l01: Training: learn by guessing | Gradients and the learning rate | m34-l01-step |
+| m34-l01: Training: learn by guessing | What training costs | m34-l01-memory |
+| m34-l02: From a raw model to an assistant | Base models and instruct models | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Learning from example answers | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Learning from preferences and rewards | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Forgetting | m34-l02-forget |
+| m34-l03: Read a model folder and choose a model | The files of a model | m34-l03-folder |
+| m34-l03: Read a model folder and choose a model | Safetensors | m34-l03-folder |
+| m34-l03: Read a model folder and choose a model | Mixture of experts | m34-l03-experts |
+| m34-l03: Read a model folder and choose a model | How to choose a model | m34-l03-experts |

@@ -1,5 +1,5 @@
 import {
-  blocked, cache, diagnose, finish, linked, object, picture, pod, setup, solve, storage, terminal, token, works,
+  blocked, cache, component, diagnose, finish, linked, object, picture, pod, setup, solve, storage, terminal, token, works,
   type LabGuides,
 } from './format';
 
@@ -113,6 +113,65 @@ export const inferenceGuides: LabGuides = {
         id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'stop_reason: 4.',
         picture: picture([terminal('you', 'You', 'You know the knobs'), server()], works('you', 'server', 'one setting at a time')),
         caption: 'When an answer looks odd, you now know where to look: the tokens, the template, the draw or the end.',
+      },
+    ],
+  },
+  m34: {
+    icon: 'token',
+    summary: 'Train a model from nothing in a minute, and teach it to answer.',
+    intro: 'You train a model with 812,416 weights on your own processor. First it learns the menu of the Mango Tree. Then you teach it to answer questions, and check what it forgets.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start an empty workshop', steps: setup, look: 'The workshop is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('box', 'Container', 'PyTorch, no network', 'active'), object('code', 'tiny.py', '200 lines of Python')],
+          works('you', 'box', 'docker run'), works('code', 'box', 'copied')),
+        caption: 'It is the image from the first lab. No model server runs in it, and no model is loaded.',
+      },
+      {
+        id: 'text', name: 'Text', title: 'What will it learn from?', steps: diagnose(), look: 'Questions with answers:',
+        note: 'The prices are invented. No other model can know them, so a right answer must come from your training.',
+        picture: picture([object('plain', 'Sentences', '32 dishes, 32 prices', 'active'), object('questions', 'Questions', 'About 24 dishes'), pod('model', 'Model', 'Not there yet', 'idle')],
+          works('plain', 'model', 'first'), linked('questions', 'model', 'later')),
+        caption: 'The questions leave out 8 dishes on purpose. They are the test.',
+      },
+      {
+        id: 'train', name: 'Train', title: 'From dice to sentences', steps: solve(0), look: 'Saved as "raw": 3.3 MB',
+        note: 'Your numbers can differ a little from ours, because processors round differently.',
+        picture: picture([object('guess', 'Guess', 'The next letter'), component('loss', 'Loss', 'From 4.2 to 0.2', 'active'), storage('weights', 'Weights', 'All change a little')],
+          works('guess', 'loss'), works('loss', 'weights', 'gradients')),
+        caption: 'Each step reads 32 pieces of text, guesses every next letter, and corrects all weights. Then the next step begins, 600 times.',
+      },
+      {
+        id: 'raw', name: 'Raw', title: 'It knows, and cannot answer', steps: solve(1), look: 'Right prices of the model "raw":',
+        picture: picture([object('sentence', 'The lemon soup costs', 'Like its training text', 'ready'), object('question', 'Q: What does it cost?', 'Never seen before', 'warning'), pod('model', 'Raw model')],
+          works('sentence', 'model', 'right'), blocked('question', 'model')),
+        caption: 'A base model continues text. A question is a kind of text that it does not know.',
+      },
+      {
+        id: 'teach', name: 'Teach', title: 'Teach it to answer', steps: solve(2), look: 'Right prices of the model "chat":',
+        note: 'Look at the last line. The dishes that were not in the examples are often wrong, in a perfect sentence.',
+        picture: picture([object('examples', 'Questions with answers', '24 dishes', 'active'), pod('model', 'Chat model'), object('old', 'Old knowledge', 'Fades', 'warning')],
+          works('examples', 'model'), linked('model', 'old')),
+        caption: 'After 20 seconds it has the right manners. It paid for them with some of its knowledge.',
+      },
+      {
+        id: 'mix', name: 'Mix', title: 'Keep the old knowledge', steps: solve(3), look: 'Right prices of the model "mixed":',
+        picture: picture([object('examples', 'Questions', 'Half', 'active'), object('old', 'Old sentences', 'Half', 'active'), pod('model', 'Mixed model', 'Form and facts', 'ready')],
+          works('examples', 'model'), works('old', 'model')),
+        caption: 'Now it can answer questions about dishes that no example ever showed. The facts come from the first training.',
+      },
+      {
+        id: 'pizza', name: 'Pizza', title: 'Ask for something that is not there', steps: solve(4), look: 'Q: What does the mango pizza cost?',
+        picture: picture([terminal('you', 'You', 'Mango pizza?', 'active'), pod('model', 'Mixed model'), object('answer', 'A price', 'For another dish, or invented', 'warning')],
+          works('you', 'model'), works('model', 'answer')),
+        caption: 'Nothing in its training ever said "we do not have that". So it cannot say it.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'of 24',
+        picture: picture([object('menu', 'The menu', '32 prices', 'ready'), pod('model', 'Your model'), object('answers', 'Answers', 'Also for held-back dishes', 'ready')],
+          works('menu', 'model', 'learned'), works('model', 'answers')),
+        caption: 'You have made a model, and you know where its answers come from.',
       },
     ],
   },

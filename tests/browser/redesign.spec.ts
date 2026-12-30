@@ -88,7 +88,7 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
   test.setTimeout(150000);
-  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/', '/inference/', '/inference/foundations/m32-l01/', '/inference/foundations/m32-l02/', '/inference/foundations/m32-l03/', '/inference/foundations/m33-l01/', '/inference/foundations/m33-l02/', '/inference/foundations/m33-l03/', '/labs/m32/', '/labs/m33/'];
+  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/', '/inference/', '/inference/foundations/m32-l01/', '/inference/foundations/m32-l02/', '/inference/foundations/m32-l03/', '/inference/foundations/m33-l01/', '/inference/foundations/m33-l02/', '/inference/foundations/m33-l03/', '/inference/foundations/m34-l01/', '/inference/foundations/m34-l02/', '/inference/foundations/m34-l03/', '/labs/m32/', '/labs/m33/', '/labs/m34/'];
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });

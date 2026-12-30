@@ -65,4 +65,32 @@ export const inferenceLabs: Exercise[] = [
       { title: 'Hugging Face: Chat templates', url: 'https://huggingface.co/docs/transformers/chat_templating' },
     ],
   },
+  {
+    id: 'm34', title: 'Train your own tiny model',
+    objective: 'Train a model from nothing on the menu of the Mango Tree, teach it to answer questions, and find out what it forgets on the way.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'Enough free memory and processor time. Stop other containers and practice clusters first, because training uses the whole processor.', 'All files of this lab in one folder. The scripts use each other.', 'The downloads of the first model lab, or an internet connection. This lab uses only the program from that image. It downloads no model.'],
+    initial: 'No container called kv-model exists.',
+    expected: [
+      'You have seen the loss fall from 4.2 to about 0.2, and random letters turn into sentences.',
+      'You can say why a model that knows a price cannot answer a question about it.',
+      'You have compared two ways of fine-tuning on dishes that no example ever showed.',
+      'You have an example of an answer that sounds right and is wrong.',
+    ],
+    setup: [s('Start an empty container with PyTorch in it. It has no network, so you can be sure that nothing is downloaded or sent.', 'bash start.sh')],
+    diagnose: [s('Look at the text that the model will learn from, and at the questions for later.', 'bash tiny.sh text')],
+    solution: [
+      s('Train a new model. This takes one to three minutes. Watch the loss, and what the model writes.', 'bash tiny.sh train'),
+      s('Ask for the same price twice: once as a sentence to finish, and once as a question.', "bash tiny.sh write 'The lemon soup costs'\nbash tiny.sh ask lemon soup\nbash tiny.sh test"),
+      s('Go on with the training, now with questions and answers only. The examples never ask for the lemon soup.', 'bash tiny.sh teach\nbash tiny.sh ask lemon soup --model chat\nbash tiny.sh test --model chat'),
+      s('Take the raw model again, and train it with half old sentences and half questions.', 'bash tiny.sh teach --mix\nbash tiny.sh ask lemon soup --model mixed\nbash tiny.sh test --model mixed'),
+      s('Ask your best model for something that is not on the menu.', 'bash tiny.sh ask mango pizza --model mixed'),
+    ],
+    verify: [s('Check that the raw model knows the menu, and that the mixed model can also answer questions about it.', "bash tiny.sh test | grep -E 'plain sentence: +(2[6-9]|3[0-2]) of 32'\nbash tiny.sh test --model mixed | grep -E 'dish was in the example questions: +2[0-4] of 24'\nbash tiny.sh test --model mixed | grep -E 'dish was not in them: +[5-8] of 8'")],
+    cleanup: [s('Remove the container and your three models. The image stays on your disk for the next lab. To delete the downloads too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'PyTorch: Optimizing model parameters', url: 'https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html' },
+      { title: 'PyTorch: Cross-entropy loss', url: 'https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html' },
+      { title: 'Paper: SmolLM2, how our small model was made', url: 'https://arxiv.org/abs/2502.02737' },
+    ],
+  },
 ];
