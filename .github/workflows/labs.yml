@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       lab:
-        description: A lab id such as m06, or all
-        default: all
+        description: A lab id such as m06, or a course (kubernetes, inference)
+        default: ''
   pull_request:
     paths: [public/labs/**, scripts/run-lab*, src/data/*labs.ts]
 permissions:
@@ -14,6 +14,11 @@ jobs:
   labs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Each course gets its own machine, because all labs in a row take longer than the limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        labs: ${{ fromJSON(inputs.lab && format('["{0}"]', inputs.lab) || '["kubernetes", "inference"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +26,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: bash scripts/run-labs.sh "${LAB:-all}"
+      - run: bash scripts/run-labs.sh "$LAB"
         env:
-          LAB: ${{ inputs.lab }}
+          LAB: ${{ matrix.labs }}

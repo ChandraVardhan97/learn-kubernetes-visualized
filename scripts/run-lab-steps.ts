@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { checkable, checkCommand, labs } from '../src/data/labs';
 import type { Exercise, Lab, LabStep } from '../src/data/lab-format';
+import { courseOf, getModule } from '../src/data/modules';
 
 const mode = process.argv[2] ?? 'smoke';
 const root = process.env.KV_TEST_BUNDLE;
@@ -12,7 +13,7 @@ assert(root && scratch && resolve(root) === resolve(scratch, 'downloads') &&
 const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20', 'm32', 'm33', 'm34', 'm35', 'm36', 'm37', 'm38', 'm39', 'm40', 'm41', 'm42', 'm43']);
 const catalog = labs.flatMap(lab => lab.exercises.map(exercise => ({ lab, exercise })));
 const exact = catalog.some(({ exercise }) => exercise.id === mode);
-const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || (mode === 'smoke' && smoke.has(lab.id)) ||
+const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || mode === courseOf(getModule(lab.id)) || (mode === 'smoke' && smoke.has(lab.id)) ||
   (exact ? mode === exercise.id : mode === lab.id) || (mode === 'm18-offline-restore' && exercise.id === 'm18'));
 assert(selected.length, 'Unknown exercise: ' + mode);
 const kubectlArgs = ['--context', 'kind-kv-lab'];
@@ -116,7 +117,7 @@ for (const { lab, exercise } of selected) {
   }
 }
 
-if (mode === 'all') {
+if (mode === 'all' || mode === 'kubernetes') {
   output(['create', 'configmap', 'm14', '-n', 'kv-lab', '--from-literal=mode=interrupted']);
   output(['label', 'configmap', 'm14', '-n', 'kv-lab', 'lab=m14']);
   output(['patch', 'configmap', 'm14', '-n', 'kv-lab', '--type', 'merge', '-p', '{"metadata":{"finalizers":["labs.kv.example/hold","labs.kv.example/test-only"]}}']);

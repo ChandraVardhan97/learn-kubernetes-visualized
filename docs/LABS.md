@@ -34,6 +34,7 @@ Contributors can regenerate and test the downloads with:
 npm run build:lab-downloads
 npm run verify:labs
 bash scripts/run-labs.sh m06
+bash scripts/run-labs.sh inference
 bash scripts/run-labs.sh all
 ```
 
