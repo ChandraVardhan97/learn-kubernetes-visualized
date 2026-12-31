@@ -11,6 +11,21 @@ LLAMA_IMAGE=ghcr.io/ggml-org/llama.cpp:full@sha256:ba48ffe5fc87f1d6810a4c918f072
 MODEL=HuggingFaceTB/SmolLM2-360M-Instruct
 REVISION=a10cc1512eabd3dde888204e902eca88bddb4951
 URL=http://127.0.0.1:8000
+# Which number format can this processor calculate with?
+# The model file uses bfloat16. Many ARM chips, such as the Apple M1, cannot use it, and float16 works on them.
+# Many laptops with Intel or AMD chips can use it, but only slowly. float32 reads a prompt about four times faster
+# there. It needs about 1 GB more, so with little memory the server stays with the format of the file.
+pick_format() {
+  DTYPE=auto
+  case "$(docker version -f '{{.Server.Arch}}')" in arm64|aarch64) DTYPE=float16; return ;; esac
+  [ "$(docker run --rm --entrypoint grep "$IMAGE" -c avx512_bf16 /proc/cpuinfo || true)" = 0 ] || return 0
+  if [ "$(docker info -f '{{.MemTotal}}')" -gt 6500000000 ]; then
+    DTYPE=float32
+    echo 'This processor has no special circuits for bfloat16. The server calculates with 32 bits, which is faster here and needs more memory.'
+  else
+    echo 'This processor has no special circuits for bfloat16. The server will be slow. With 7 GB of memory for Docker, it could use a faster format.'
+  fi
+}
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m41 ]; then
   echo "Refusing: a container called $NAME exists, and this lab did not create it." >&2
   echo "If it is from another lab of this course, run cleanup.sh in the folder of that lab first." >&2

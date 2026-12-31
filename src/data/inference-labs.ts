@@ -138,7 +138,7 @@ export const inferenceLabs: Exercise[] = [
       s('Send a long prompt again, with a change at the end and with a change at the start.', 'python3 measure.py reuse'),
       s('Write the same answer with the KV cache and without it.', 'python3 measure.py nocache'),
       s('Let one guest read an answer while another one sends a long prompt.', 'python3 measure.py disturb'),
-      s('Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to five minutes. Then choose the highest number of guests that you would promise.', 'python3 measure.py guests'),
+      s('Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to six minutes. Then choose the highest number of guests that you would promise.', 'python3 measure.py guests'),
     ],
     verify: [s('Check that the formula works and that the server finds its old notes.', "python3 measure.py one | grep -F 'By the formula'\npython3 measure.py reuse | grep -F 'The same again' | grep -F ' 1664 '\npython3 measure.py nocache --tokens 8 | grep -F 'times as long'")],
     cleanup: [s('Remove the server. The model stays on your disk for the next lab. To delete everything, run bash cleanup.sh --all.', 'bash cleanup.sh')],

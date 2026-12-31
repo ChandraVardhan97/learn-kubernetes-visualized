@@ -36,10 +36,7 @@ if [ "$IMAGE" = "$LLAMA_IMAGE" ]; then
     fi
     exec ./llama-server -m "$files/$KIND.gguf" --host 0.0.0.0 --port 8000 --parallel 8 --ctx-size 16384 --no-webui' >/dev/null
 else
-  # The model file uses the number format bfloat16. Many ARM chips, such as the Apple M1,
-  # cannot calculate with it, and the server would crash. float16 works on them.
-  DTYPE=auto
-  case "$(docker version -f '{{.Server.Arch}}')" in arm64|aarch64) DTYPE=float16 ;; esac
+  pick_format
   docker run "${COMMON[@]}" --shm-size 1g -e VLLM_USE_V2_MODEL_RUNNER=0 "$IMAGE" "$MODEL" --revision "$REVISION" \
     --dtype "$DTYPE" --max-model-len 2048 --kv-cache-memory-bytes 512M --enforce-eager >/dev/null
 fi

@@ -8,10 +8,7 @@ if docker image inspect "$IMAGE" >/dev/null 2>&1; then
 else
   echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
 fi
-# The model file uses the number format bfloat16. Many ARM chips, such as the Apple M1,
-# cannot calculate with it, and the server would crash. float16 works on them.
-DTYPE=auto
-case "$(docker version -f '{{.Server.Arch}}')" in arm64|aarch64) DTYPE=float16 ;; esac
+pick_format
 # 127.0.0.1 keeps the door closed to the rest of your network.
 # The volume keeps the model, so it is downloaded only once.
 docker run -d --name "$NAME" --label lab=m37 --shm-size 1g \
@@ -19,7 +16,7 @@ docker run -d --name "$NAME" --label lab=m37 --shm-size 1g \
   -v "$VOLUME:/root/.cache/huggingface" \
   -e VLLM_USE_V2_MODEL_RUNNER=0 -e HF_HUB_OFFLINE \
   "$IMAGE" "$MODEL" --revision "$REVISION" \
-  --dtype "$DTYPE" --max-model-len 512 --kv-cache-memory-bytes "$CACHE" --enforce-eager >/dev/null
+  --dtype "$DTYPE" --max-model-len 512 --kv-cache-memory-bytes "$(notes "$CACHE")" --enforce-eager >/dev/null
 for ((second = 0; second < 900; second += 3)); do
   if curl -sf "$URL/health" >/dev/null; then
     echo 'The server is up. Sending one short question first, because the first answer is always slow ...'

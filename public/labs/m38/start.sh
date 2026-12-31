@@ -14,10 +14,8 @@ if docker image inspect "$IMAGE" >/dev/null 2>&1; then
 else
   echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
 fi
-# The model file uses the number format bfloat16. Many ARM chips, such as the Apple M1,
-# cannot calculate with it, and the server would crash. float16 works on them.
-DTYPE=auto
-case "$(docker version -f '{{.Server.Arch}}')" in arm64|aarch64) DTYPE=float16 ;; esac
+pick_format
+[ "${1:-good}" != b ] || SETTINGS[3]=$(notes 96M)
 # 127.0.0.1 keeps the door closed to the rest of your network.
 # The volume keeps the model, so it is downloaded only once.
 began=$SECONDS
