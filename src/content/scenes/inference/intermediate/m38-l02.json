@@ -1,0 +1,560 @@
+[
+  {
+    "id": "m38-l02-clock",
+    "title": "Three times in the life of a request",
+    "kind": "flow",
+    "description": "See which mark ends each part, and which metric it feeds.",
+    "assumption": "The times are from server A of the lab, on average.",
+    "frames": [
+      {
+        "title": "In the queue",
+        "narration": "The clock of the queue starts when the engine gets the request. It ends when the scheduler takes it.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Request",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "warning",
+            "detail": "7.2 s"
+          },
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "s",
+            "label": "taken",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Reading",
+        "narration": "From the moment when it was taken, until the first token comes out.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "0.5 s"
+          },
+          {
+            "id": "t",
+            "label": "First token",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Writing",
+        "narration": "From the first token to the last one.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "First token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "3.1 s"
+          },
+          {
+            "id": "l",
+            "label": "Last token",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "What to do with it",
+        "narration": "7.2 of 10.8 seconds are waiting. A faster chip would not touch the biggest part.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "failed",
+            "detail": "67%"
+          },
+          {
+            "id": "r",
+            "label": "Reading",
+            "type": "pod",
+            "state": "ready",
+            "detail": "4%"
+          },
+          {
+            "id": "w",
+            "label": "Writing",
+            "type": "pod",
+            "state": "ready",
+            "detail": "29%"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The time that the engine does not see",
+        "description": "Guests wait 2.5 s, and the engine says 0.3 s.",
+        "frames": [
+          {
+            "title": "Two clocks",
+            "narration": "The guest measures from the click. The engine measures from its own queue.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "warning",
+                "detail": "2.5 s"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": "0.3 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Something in between",
+            "narration": "The difference must be between the two clocks.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "Proxy",
+                "type": "control",
+                "state": "active",
+                "detail": "?"
+              },
+              {
+                "id": "a",
+                "label": "API process",
+                "type": "control",
+                "state": "active",
+                "detail": "?"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Found",
+            "narration": "A proxy collected the answer before it passed it on. No setting of the engine could have helped.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Proxy",
+                "type": "control",
+                "state": "failed",
+                "detail": "Collects 2 s of text"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Was always fast"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m38-l02-limits",
+    "title": "Why may nobody start?",
+    "kind": "flow",
+    "description": "Look at three servers with a queue. Each has another reason.",
+    "assumption": "The three servers of the lab. All got the same eight guests.",
+    "frames": [
+      {
+        "title": "Healthy",
+        "narration": "No queue. All eight guests work together.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Batch",
+            "type": "pod",
+            "state": "ready",
+            "detail": "8 of 64 places"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "28%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A: too few places",
+        "narration": "The memory is almost empty, but the batch never has more than 2 guests.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "failed",
+            "detail": "6 guests"
+          },
+          {
+            "id": "b",
+            "label": "Batch",
+            "type": "pod",
+            "state": "warning",
+            "detail": "2 of 2 places"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "18%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "B: no memory for notes",
+        "narration": "There are places, but no free blocks.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "failed",
+            "detail": "6 guests"
+          },
+          {
+            "id": "b",
+            "label": "Batch",
+            "type": "pod",
+            "state": "ready",
+            "detail": "7 of 64 places"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "failed",
+            "detail": "100%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "C: steps that are too small",
+        "narration": "Places and memory are free. One long prompt uses up all 32 tokens of each step.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "failed",
+            "detail": "6 guests"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "warning",
+            "detail": "32 of 32 tokens"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "24%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "s",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "s",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The bottleneck moves",
+        "description": "Server A gets 64 places and not 2.",
+        "frames": [
+          {
+            "title": "The queue is gone",
+            "narration": "All eight guests start at once.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Batch",
+                "type": "pod",
+                "state": "ready",
+                "detail": "8 guests"
+              },
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "control",
+                "state": "ready",
+                "detail": "Empty"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Then more guests come",
+            "narration": "At 40 guests, there are still places, but the memory for notes is full.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Batch",
+                "type": "pod",
+                "state": "active",
+                "detail": "28 of 64 places"
+              },
+              {
+                "id": "k",
+                "label": "Notes",
+                "type": "cache",
+                "state": "failed",
+                "detail": "100%"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The next narrow place",
+            "narration": "This is not a step back. The free setting is used up, and now the expensive part counts.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Places",
+                "type": "control",
+                "state": "ready",
+                "detail": "Enough"
+              },
+              {
+                "id": "k",
+                "label": "Notes",
+                "type": "cache",
+                "state": "warning",
+                "detail": "Limits now"
+              },
+              {
+                "id": "c",
+                "label": "Chip",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Perhaps the next one"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

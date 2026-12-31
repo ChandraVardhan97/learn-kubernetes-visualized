@@ -1,0 +1,199 @@
+---
+{
+  "lessonId": "m39-l01",
+  "title": "Continuous batching",
+  "description": "Follow the loop at the heart of the engine: plan a step, calculate it, hand out the tokens. See what one step costs, and why the next guest costs almost nothing.",
+  "level": "intermediate",
+  "module": "m39",
+  "order": 1,
+  "minutes": 21,
+  "prerequisites": [
+    "m38-l03"
+  ],
+  "objectives": [
+    "Describe the loop of an engine and what may change between two steps.",
+    "Explain how guests with texts of different lengths fit into one calculation.",
+    "Predict the time of a step from a fixed part, the guests who write and the tokens that are read."
+  ],
+  "concepts": [
+    {
+      "id": "m39-l01-loop",
+      "title": "The loop of the engine",
+      "scene": "m39-l01-loop"
+    },
+    {
+      "id": "m39-l01-flat",
+      "title": "One batch without filling",
+      "scene": "m39-l01-flat"
+    },
+    {
+      "id": "m39-l01-step",
+      "title": "What a step costs",
+      "scene": "m39-l01-flat"
+    },
+    {
+      "id": "m39-l01-places",
+      "title": "How many guests at once?",
+      "scene": "m39-l01-loop"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: Orca",
+      "url": "https://www.usenix.org/conference/osdi22/presentation/yu"
+    },
+    {
+      "title": "vLLM blog: Anatomy of vLLM",
+      "url": "https://vllm.ai/blog/2025-09-05-anatomy-of-vllm"
+    },
+    {
+      "title": "vLLM: Optimization and tuning",
+      "url": "https://docs.vllm.ai/en/stable/configuration/optimization/"
+    },
+    {
+      "title": "vLLM: Architecture",
+      "url": "https://docs.vllm.ai/en/stable/design/arch_overview/"
+    }
+  ],
+  "lab": "m39",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Sixteen guests for the price of one
+
+We asked our server for stories: first for one guest, then for 2, 4, 8 and 16 at the same time. This is how long one step of the engine took:
+
+| Guests | One step | Each one | All together |
+| --- | --- | --- | --- |
+| 1 | 58 ms | 17 tokens/s | 17 tokens/s |
+| 2 | 60 ms | 17 tokens/s | 33 tokens/s |
+| 4 | 64 ms | 16 tokens/s | 62 tokens/s |
+| 8 | 64 ms | 16 tokens/s | 125 tokens/s |
+| 16 | 70 ms | 14 tokens/s | 229 tokens/s |
+
+Sixteen guests get 13 times as much text out of the same machine, and each of them writes only a bit slower. Such a bargain is rare in computing. You have used it since the first lab. Now we open the engine and look at how it is done, because all later tricks live in the same few lines of code.
+
+## The loop
+
+An engine such as vLLM looks huge from outside. Its heart is a loop, and the loop has three parts:
+
+```text
+repeat for ever:
+    plan    = scheduler.schedule()        who works on which tokens?
+    result  = model.run(plan)             one trip through all layers
+    scheduler.update(plan, result)        hand out tokens, remove who is done
+```
+
+One round is one **step**. It takes some milliseconds on a big GPU, and 58 on our processor. Three things are worth knowing about it.
+
+**Between two steps, everything may change.** New guests come in, others leave, and somebody can be sent away. **During** a step, nothing can change. The chip works through all layers, and nobody can get on or off.
+
+**The plan is only a list of numbers.** For each request, it says how many tokens the model must work on in this step. For a guest who writes, this is 1. For a guest whose prompt must be read, it can be 1,000. The engine does not have two different modes for reading and writing. Each request has tokens that are done and tokens that are there, and the scheduler lets the first number catch up with the second one.
+
+**Planning costs time as well.** This part runs on the normal processor. On a fast GPU with a small model, a step may take 5 milliseconds, and then even 2 milliseconds for the plan hurt. So vLLM can prepare the next step while the chip is still busy with the current one. This is called **asynchronous scheduling**. It is also why a server with an expensive GPU needs a decent processor.
+
+<Scene id="m39-l01-loop" />
+
+## Where the idea comes from
+
+Early servers planned once for the whole answer. They collected a batch, and the batch stayed together until the longest answer was finished. You know this as static batching.
+
+In 2022, the authors of a system called **Orca** proposed to plan before every single step. They called it *iteration-level scheduling*. Today, everybody says **continuous batching**, and there is no serious engine without it.
+
+But their paper had to solve a second problem, which is easy to overlook. How can guests with completely different texts be in the same calculation?
+
+## No filling needed
+
+A chip loves rectangles. If one text has 5 tokens and the other one 900, the simple way is to fill up the short one with 895 empty tokens. That is called **padding**, and most of the work is wasted.
+
+Look at what a layer of the model does, and you find two sorts of work:
+
+- The big matrix multiplications treat **each token by itself**. They do not care which text a token belongs to. So put all tokens of all guests into one long row, without any gaps. This is most of the calculation.
+- Only **attention** looks at other tokens, and only at those of its own text. Here, the engine gives a list to the chip: token 1 to 5 belong to guest A, and the notes of A are in these blocks.
+
+So a step with three guests who write and one who reads 100 tokens is a row of 103 tokens. There is no padding at all. This is why you can mix reading and writing in one step, and why vLLM limits a step by its **number of tokens**, not by its shape.
+
+<Scene id="m39-l01-flat" />
+
+## What does one step cost?
+
+Let us make a small formula from the table at the top. Draw a line through the five points:
+
+```text
+time of a step = 58 ms + 0.7 ms for each guest who writes
+```
+
+The fixed part is the trip through the weights. All 360 million numbers must come from memory, whether for one guest or for sixteen. The second part is the calculation for one more token, and the notes of this guest, which must be read too.
+
+There is a third part, for reading prompts. From the last level you know that this machine needs about 0.4 ms for each token of a prompt. Together:
+
+```text
+time of a step = fixed part + a x guests who write + b x tokens that are read
+```
+
+With these three numbers you can explain most of what you see on a dashboard. A step with 8 guests takes 58 + 6 = 64 ms. If a prompt of 1,000 tokens joins, it is 464 ms, and all eight stand still for that time.
+
+The straight line does not go on for ever. While the fixed part is the biggest, the memory limits you, and each new guest is almost free. Later, the calculations take longer than the trip through the weights. From there, twice as many guests means twice the time, and throughput stays flat. On our small machine, you saw that in the load test. On a large GPU, it can happen at a hundred guests or more. And long texts bring it closer, because each guest with 30,000 tokens also brings gigabytes of notes that must be read in every step.
+
+Our numbers are for a processor, on a slow day of our test machine. On another day, the fixed part was 35 ms. Measure your own three numbers in the lab.
+
+## How many guests at once?
+
+The option `--max-num-seqs` says how many requests may be in the batch. It looks like a setting for speed. In fact it is a setting for **who waits where**:
+
+- **Too low**, and guests wait in the queue while the chip is bored. You saw this in server A of the last lab.
+- **Too high**, and each step takes longer. Everybody writes slowly, and the memory for notes can overflow.
+
+A good way to choose: decide how slow the writing may be, for example 50 ms per token. Raise the number of guests until a step takes 50 ms. Then check that the notes of that many guests fit into the memory. The smaller of the two numbers wins. And remember that this is only a maximum. If there are fewer guests, the batch is smaller, and nobody waits for it to fill.
+
+<RealLife title="the ski lift">
+A ski lift turns at the same speed, whether its chairs are empty or full. Moving the rope is the expensive part. A person on a chair adds almost nothing. So the operator is glad about everybody who comes, and does not wait until forty people stand there.
+
+People get on at any time, and get off when they are at the top. Nobody has to wait for the slowest skier. The old way would be a bus: it waits until it is full, and it brings nobody back until the last one is ready.
+</RealLife>
+
+## Three wrong pictures
+
+**"A bigger batch needs more memory for weights."** The weights are there once. Only the notes grow with the number of guests.
+
+**"The engine waits to collect a batch."** It does not. If one guest is there, it works for one. The batch grows by itself while steps are running, because new guests arrive in the meantime.
+
+**"Everybody in the batch gets the same share of the time."** Each one gets one token per step. But a guest who is reading a long prompt can use a thousand times as much of the step as a guest who writes.
+
+<KeyPoints>
+- The engine repeats one loop: plan, calculate, update. Guests come and go only between two steps.
+- A plan says how many tokens of each request are worked on. Reading and writing are the same thing for it.
+- All tokens go into one row without filling. Only attention needs to know who owns which token.
+- A step costs a fixed part, a little for each writer, and much for each prompt that is read.
+- While the fixed part is the biggest, more guests are almost free. Then the throughput goes flat.
+</KeyPoints>
+
+<MayBeAsked ask="Why does the throughput of a model server grow with the batch, and what stops it?">
+
+Every step has to bring all the weights from memory, and this costs the same for one request or for fifty. Decoding one token per request needs little calculation, so the chip mostly waits for memory. More requests share the same trip. It stops at one of three limits: the calculation takes longer than the trip, so the step time grows in proportion. Or the KV cache is full. Or the time per token gets longer than what you have promised. Name continuous batching as the reason why the batch stays full with answers of different lengths. Good answers also mention that prefill already uses the chip well, so batching helps it much less.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A step takes 20 ms plus 0.2 ms for each guest who writes. How much text do 10 and 100 guests get together per second, and how fast is it for each one?</summary>
+
+With 10 guests, a step takes 22 ms: 45 tokens per second for each, 455 together. With 100 guests, it takes 40 ms: 25 for each, and 2,500 together. Ten times the guests bring 5.5 times the work, and each guest writes a bit more than half as fast.
+
+</details>
+
+<details>
+
+<summary>Four guests are writing. One of them is finished after step 200. What happens to the free place, and when?</summary>
+
+The scheduler notices it in the update after step 200. It gives the blocks back. In the plan for step 201, a waiting guest can take the place, and its prompt is read together with the next tokens of the other three. Nobody waits for the end of a batch.
+
+</details>
+
+In the [lab of this module](/labs/m39/), you measure the steps of your own server. The formula has one gap: it says nothing about the notes. Where do they lie, how do the blocks find each other, and who may use them again? That is the next lesson.

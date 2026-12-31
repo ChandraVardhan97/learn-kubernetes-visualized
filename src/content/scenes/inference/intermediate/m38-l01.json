@@ -1,0 +1,507 @@
+[
+  {
+    "id": "m38-l01-loops",
+    "title": "Who sends the next question?",
+    "kind": "flow",
+    "description": "Watch what a slow server does to a closed test and to an open one.",
+    "assumption": "The guests send equal questions. Real ones differ, which makes queues longer.",
+    "frames": [
+      {
+        "title": "Closed: a fixed number of guests",
+        "narration": "Two guests ask, wait for the answer, and ask again. Never more than two are inside.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "2 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": "2 inside"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "s",
+            "label": "asks",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "g",
+            "label": "answers",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Closed, and the server gets slow",
+        "narration": "The guests wait longer, so they also ask less often. The test goes easy on a slow server.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "2 guests",
+            "type": "actor",
+            "state": "idle",
+            "detail": "Waiting"
+          },
+          {
+            "id": "s",
+            "label": "Slow server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Still only 2 inside"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "g",
+            "label": "late",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Open: a fixed rate",
+        "narration": "Two new guests come every second. They do not know who is still waiting.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "2 new per second",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "idle",
+            "detail": "Empty"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Open, and the server gets slow",
+        "narration": "The guests keep coming, and the queue grows. This is what happens on a Friday evening.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "2 new per second",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "failed",
+            "detail": "30 guests"
+          },
+          {
+            "id": "s",
+            "label": "Slow server",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The guests that nobody counted",
+        "description": "A tool should send 5 requests per second, but has only 10 connections. Each answer takes 4 seconds.",
+        "frames": [
+          {
+            "title": "All connections are busy",
+            "narration": "After two seconds, all 10 connections wait for an answer.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Test tool",
+                "type": "control",
+                "state": "warning",
+                "detail": "10 of 10 busy"
+              },
+              {
+                "id": "s",
+                "label": "Server",
+                "type": "pod",
+                "state": "warning",
+                "detail": "4 s for each"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The tool stops sending",
+            "narration": "The next guests should ask now. The tool sends nothing, and notes nothing.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guests who should ask",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Never sent"
+              },
+              {
+                "id": "t",
+                "label": "Test tool",
+                "type": "control",
+                "state": "warning",
+                "detail": "Waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "t",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "A report that is too good",
+            "narration": "The server got 2.5 requests per second and not 5. The longest waits are missing in the report.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Test tool",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Report",
+                "type": "object",
+                "state": "failed",
+                "detail": "p95 looks fine"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m38-l01-curve",
+    "title": "More load, step by step",
+    "kind": "flow",
+    "description": "Follow one server from half empty to far too full.",
+    "assumption": "Measured with our small model and 32 requests for each load. A real test uses many more.",
+    "frames": [
+      {
+        "title": "50%: everybody is happy",
+        "narration": "The server has time for each guest. All of them get what was promised.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "0.67 per second",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "ready",
+            "detail": "45 tokens/s"
+          },
+          {
+            "id": "g",
+            "label": "Good requests",
+            "type": "object",
+            "state": "ready",
+            "detail": "0.84 per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "100%: the best point",
+        "narration": "More work done, and more good answers than at any other load. Some guests already wait too long.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "1.34 per second",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": "77 tokens/s"
+          },
+          {
+            "id": "g",
+            "label": "Good requests",
+            "type": "object",
+            "state": "ready",
+            "detail": "1.15 per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "200%: the limit of the machine",
+        "narration": "The server writes 120 tokens per second, and most answers are late.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "2.68 per second",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "120 tokens/s"
+          },
+          {
+            "id": "g",
+            "label": "Good requests",
+            "type": "object",
+            "state": "warning",
+            "detail": "0.63 per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "300%: only the queue grows",
+        "narration": "The work does not grow any more. Now even fewer answers are good.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "4.03 per second",
+            "type": "actor",
+            "state": "failed",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "120 tokens/s"
+          },
+          {
+            "id": "g",
+            "label": "Good requests",
+            "type": "object",
+            "state": "failed",
+            "detail": "0.35 per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Two runs, one wrong conclusion",
+        "description": "A team changes a setting and compares one run before with one run after.",
+        "frames": [
+          {
+            "title": "Before",
+            "narration": "The machine is busy with something else during this run.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Old setting",
+                "type": "control",
+                "state": "active",
+                "detail": "48 tokens/s"
+              },
+              {
+                "id": "m",
+                "label": "Machine",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Also doing a backup"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "After",
+            "narration": "The backup is over. The new setting looks 30% better.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "New setting",
+                "type": "control",
+                "state": "warning",
+                "detail": "62 tokens/s"
+              },
+              {
+                "id": "m",
+                "label": "Machine",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Quiet"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "In turns",
+            "narration": "Old, new, old, new: now both have the same good and bad moments, and the difference is gone.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Old setting",
+                "type": "control",
+                "state": "active",
+                "detail": "61 tokens/s"
+              },
+              {
+                "id": "a",
+                "label": "New setting",
+                "type": "control",
+                "state": "active",
+                "detail": "60 tokens/s"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

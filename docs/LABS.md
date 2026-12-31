@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog has 50 labs. Six of them, m32 to m37, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog has 52 labs. Eight of them, m32 to m39, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -62,6 +62,8 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | m35 | Number formats, rounding to 8, 4, 3, 2 and 1 bits, perplexity, real 8-bit and 4-bit files, training with three values | llama.cpp tools with a pinned digest, and the model of m32 from the same volume. The rounding to low bits is done in PyTorch, because the smallest llama.cpp formats do not fit the rows of this model |
 | m36 | Cold start, reading and writing speed, prefix caching, the cost without a KV cache, a long prompt that stops others, the shared workload with 1 to 8 guests | The server of m32. Without the cache means one request per token, each with its own cache salt |
 | m37 | Memory of three models on three GPUs, blocks and guests, preemption, a start that fails, a prediction that is tested | The sums need Python only. Then the server of m32 with 64, 16 and 128 MiB for its cache |
+| m38 | Closed and open load tests, a load curve with goodput, a saved baseline, three servers with one bad setting each, 60 questions with a long and a short menu | One healthy vLLM server and three slow ones, all with the model of m32. The numbers jump on a busy computer, and the lab says so |
+| m39 | Eight guests on a cache with 11 blocks, a picture of who writes, waits and is pushed out, fewer places, twice the memory, the cost of one step | The server of m32 with 64 and 128 MiB for its cache. A pushed-out guest loses time and no tokens |
 | m01 | Container process, hostname, Pod IP and HTTP port | No internet exposure |
 | m02 | Deployment → ReplicaSet → replacement Pod | No application state replication |
 | m03 | Apply, UID, labels and annotation | No active-context change |

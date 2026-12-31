@@ -1,0 +1,568 @@
+[
+  {
+    "id": "m39-l01-loop",
+    "title": "Three steps of an engine",
+    "kind": "flow",
+    "description": "Follow the loop. Guests come and go only between two steps.",
+    "assumption": "A real engine does this 10 to 200 times per second.",
+    "frames": [
+      {
+        "title": "Plan",
+        "narration": "The scheduler makes a list: who works on how many tokens in this step?",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Plan",
+            "type": "object",
+            "state": "active",
+            "detail": "A 1, B 1, C 300"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Calculate",
+        "narration": "The model goes once through all layers. Nobody can get on or off now.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Plan",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": "302 tokens"
+          },
+          {
+            "id": "w",
+            "label": "New guest D",
+            "type": "actor",
+            "state": "idle",
+            "detail": "Must wait"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Update",
+        "narration": "Everybody who is ready to write gets one token. Guest A is finished and leaves.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "3 new tokens",
+            "type": "token",
+            "state": "ready",
+            "detail": "A, B and C"
+          },
+          {
+            "id": "a",
+            "label": "Guest A",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Finished"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Plan again",
+        "narration": "The place of A is free, so D comes in at once. Nobody waits for B and C to finish.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Plan",
+            "type": "object",
+            "state": "active",
+            "detail": "B 1, C 1, D 40"
+          },
+          {
+            "id": "d",
+            "label": "Guest D",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Now inside"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The batch that stays together",
+        "description": "An old server plans only once for the whole answer.",
+        "frames": [
+          {
+            "title": "Three guests start",
+            "narration": "Their answers will have 20, 50 and 900 tokens.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Guest A",
+                "type": "actor",
+                "state": "active",
+                "detail": "20"
+              },
+              {
+                "id": "b",
+                "label": "Guest B",
+                "type": "actor",
+                "state": "active",
+                "detail": "50"
+              },
+              {
+                "id": "c",
+                "label": "Guest C",
+                "type": "actor",
+                "state": "active",
+                "detail": "900"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Two are finished",
+            "narration": "After 50 tokens, two places are empty. They stay empty for 850 more steps.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Place 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Empty"
+              },
+              {
+                "id": "b",
+                "label": "Place 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Empty"
+              },
+              {
+                "id": "c",
+                "label": "Guest C",
+                "type": "actor",
+                "state": "active",
+                "detail": "50 of 900"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "A new guest",
+            "narration": "D needs only 10 tokens, and has to wait for the end of C.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Guest D",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Waits for minutes"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "warning",
+                "detail": "1 of 3 places used"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "m",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m39-l01-flat",
+    "title": "No filling needed",
+    "kind": "flow",
+    "description": "Put texts of different lengths into one step.",
+    "assumption": "The row is a picture. In the chip, it is a list of numbers with a position and an owner for each token.",
+    "frames": [
+      {
+        "title": "Three guests",
+        "narration": "A and B are writing. C has a prompt that must be read.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Guest A",
+            "type": "actor",
+            "state": "active",
+            "detail": "1 token"
+          },
+          {
+            "id": "b",
+            "label": "Guest B",
+            "type": "actor",
+            "state": "active",
+            "detail": "1 token"
+          },
+          {
+            "id": "c",
+            "label": "Guest C",
+            "type": "actor",
+            "state": "active",
+            "detail": "100 tokens"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "One long row",
+        "narration": "All tokens stand in one row. There are no gaps.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "A",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "B",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "C, 100 tokens",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Big matrices",
+            "type": "pod",
+            "state": "active",
+            "detail": "102 tokens at once"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Attention asks for the owner",
+        "narration": "Each token looks only at the notes of its own text.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "A",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "ka",
+            "label": "Notes of A",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "C",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "kc",
+            "label": "Notes of C",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "ka",
+            "label": "looks at",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "kc",
+            "label": "looks at",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "What it costs",
+        "narration": "The trip through the weights is paid once. Each token adds a little.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "control",
+            "state": "active",
+            "detail": "58 ms"
+          },
+          {
+            "id": "g",
+            "label": "2 who write",
+            "type": "token",
+            "state": "active",
+            "detail": "1 ms"
+          },
+          {
+            "id": "p",
+            "label": "100 to read",
+            "type": "token",
+            "state": "active",
+            "detail": "40 ms"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "ready",
+            "detail": "About 100 ms"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Filled up with nothing",
+        "description": "An engine that needs rectangles puts the same three guests together.",
+        "frames": [
+          {
+            "title": "Make them equal",
+            "narration": "A and B get 99 empty tokens each, so that all rows are as long as the one of C.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "A",
+                "type": "token",
+                "state": "warning",
+                "detail": "1 + 99 empty"
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "type": "token",
+                "state": "warning",
+                "detail": "1 + 99 empty"
+              },
+              {
+                "id": "c",
+                "label": "C",
+                "type": "token",
+                "state": "active",
+                "detail": "100"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Calculate 300 tokens",
+            "narration": "Two thirds of the work are for nothing.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "warning",
+                "detail": "300 tokens"
+              },
+              {
+                "id": "u",
+                "label": "Useful",
+                "type": "object",
+                "state": "failed",
+                "detail": "102 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "u",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It gets worse",
+            "narration": "With one text of 8,000 tokens, everybody is filled up to 8,000.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "failed",
+                "detail": "24,000 tokens"
+              },
+              {
+                "id": "u",
+                "label": "Useful",
+                "type": "object",
+                "state": "failed",
+                "detail": "8,002 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "u",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

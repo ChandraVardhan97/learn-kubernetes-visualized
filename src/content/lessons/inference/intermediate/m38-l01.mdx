@@ -1,0 +1,194 @@
+---
+{
+  "lessonId": "m38-l01",
+  "title": "Load tests that do not lie",
+  "description": "Send requests like real guests do, find the load at which your promise breaks, and notice when a test makes a server look better than it is.",
+  "level": "intermediate",
+  "module": "m38",
+  "order": 1,
+  "minutes": 22,
+  "prerequisites": [
+    "m37-l03"
+  ],
+  "objectives": [
+    "Tell a closed test from an open one, and say when each of them is right.",
+    "Read a load curve and find the highest load that keeps a promise.",
+    "Keep warm-up, caches, chance and noise out of your numbers."
+  ],
+  "concepts": [
+    {
+      "id": "m38-l01-loops",
+      "title": "Closed and open tests",
+      "scene": "m38-l01-loops"
+    },
+    {
+      "id": "m38-l01-littles",
+      "title": "Little’s law",
+      "scene": "m38-l01-loops"
+    },
+    {
+      "id": "m38-l01-curve",
+      "title": "The load curve",
+      "scene": "m38-l01-curve"
+    },
+    {
+      "id": "m38-l01-noise",
+      "title": "Noise and repeated runs",
+      "scene": "m38-l01-curve"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: vllm bench serve",
+      "url": "https://docs.vllm.ai/en/stable/cli/bench/serve/"
+    },
+    {
+      "title": "GuideLLM",
+      "url": "https://github.com/vllm-project/guidellm"
+    },
+    {
+      "title": "Paper: DistServe and goodput",
+      "url": "https://arxiv.org/abs/2401.09670"
+    },
+    {
+      "title": "Google SRE Workbook: Implementing SLOs",
+      "url": "https://sre.google/workbook/implementing-slos/"
+    }
+  ],
+  "lab": "m38",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The test was green, and Friday was a disaster
+
+Maya's team tested the model server with eight guests. The first token came after 0.6 seconds on average. Everybody was happy, and the server went live. On the first busy Friday, guests waited seven seconds, and many closed the page.
+
+Nobody had made a mistake in the arithmetic. The test asked another question than the guests did. We did the same with our small server, three times, one test after the other:
+
+```text
+One short question, an empty server:    first token after 0.10 s
+8 guests who wait for their answers:    average 0.61 s, p95 1.18 s
+64 guests who come when they want:      average 3.72 s, p95 7.50 s
+```
+
+It is the same server, with the same settings, in the same minute. You could print any of these lines on a slide. In this lesson you learn which one to believe, and how to build a test that finds the limit before your guests do.
+
+## Closed or open?
+
+There are two ways to send load.
+
+In a **closed** test, you have a fixed number of guests. Each one asks, waits for the complete answer, and asks again. In an **open** test, you have a fixed rate, such as two requests per second. New guests come at that rate, whether the old ones are finished or not.
+
+The difference looks small. It decides everything when the server gets slow. In a closed test, a slow server gets fewer questions, because its guests are busy waiting. The server slows down its own test. In an open test, the questions keep coming, and the queue grows.
+
+Real guests are open. The ones who come at 19:05 do not know that those from 19:04 are still waiting. But a closed test is right for some jobs: a nightly job with 32 workers, or an agent that asks the next question only after the last answer.
+
+<Scene id="m38-l01-loops" />
+
+There is also a mean trap in between. Many tools promise a fixed rate, but use a limited number of connections. When all of them are waiting, the tool sends nothing, and it also *measures* nothing for the guests that it did not send. This is called **coordinated omission**. The cure has two parts. Allow enough connections, and start the clock of each guest at the moment when they *should* have asked, not when the tool got around to it. In vLLM's own tool, `--max-concurrency` can cause exactly this effect: the documentation says that the real rate can then be lower than the one you asked for.
+
+## Guests do not come in step
+
+With two requests per second, does one arrive every 500 milliseconds? No. Sometimes nobody comes for two seconds, and then four come at once. If guests do not know each other, their arrivals follow a **Poisson process**: the gaps are random, short ones are common, and long ones are rare.
+
+This matters, because queues come from the crowded moments. A test with perfectly even gaps looks better than reality. Tools let you choose. In `vllm bench serve`, `--request-rate 2` gives Poisson arrivals, and `--burstiness` below 1 makes them come in even denser groups. Without `--request-rate`, the tool sends *all* requests at the same moment. That is a test for the maximum of work, not for waiting times.
+
+## How many guests are inside?
+
+One small formula connects the numbers, and it is true for every system with a queue. It is called **Little's law**:
+
+```text
+guests inside = arrivals per second x time that each one stays
+```
+
+Two requests per second, and each takes 5 seconds: about 10 are inside at any time. If they get slower and need 10 seconds, 20 are inside. Use it in two ways. Before a test, it tells you how many connections you need. After a test, it is a lie detector. If a report says 10 requests per second, 4 seconds each and "at most 8 at the same time", something is wrong, because 10 x 4 = 40.
+
+## The curve, not the number
+
+A single load gives you a single point. What you want is a curve. First set the promise. We take a simple one: a guest may wait at most twice as long as on an empty server. For our machine, that was 2.82 s for the first token (some prompts are long), and 0.1 s for each further token.
+
+Then raise the load step by step. Here, 100% is what eight guests without a pause get done: 1.34 requests per second.
+
+| Load | All tokens/s | Promise kept | Good requests/s |
+| --- | --- | --- | --- |
+| 50% | 45 | 100% | 0.84 |
+| 100% | 77 | 81% | 1.15 |
+| 200% | 120 | 28% | 0.63 |
+| 300% | 120 | 16% | 0.35 |
+
+Look at the second column. It goes up to 120 and stays there. That is the limit of the machine, the **saturation**. A report that only shows throughput would recommend 200%.
+
+Now the last column. It rises, reaches its best value at 100%, and then falls, although the server works harder than ever. Beyond that point, almost every answer comes too late. This is the goodput from the last level, and its peak is the number that you are looking for.
+
+For a promise of "95% of all guests", even 100% is too much here. The answer is somewhere between 50% and 100%, and you would now test 60, 70, 80 and 90. And you would not run the server at that edge. If one of three servers fails, the other two get 50% more load.
+
+<Scene id="m38-l01-curve" />
+
+<RealLife title="the elevator on Monday morning">
+Test an elevator with eight people who ride up and down all day. It works fine, because there are never more than eight people in the building.
+
+On Monday at nine, 200 people come within ten minutes. They do not wait at home until the elevator is free. The queue in the hall is what they will remember. An elevator company therefore asks how many people arrive in the worst five minutes, and not how many fit into the cabin.
+</RealLife>
+
+## Five ways to fool yourself
+
+**Measuring the start.** The first requests after a start are slow, because parts of the program are prepared on first use. Send a round that does not count. Then measure long enough to see a stable state. If the queue still grows at the end of the test, your waiting times depend only on how long you tested.
+
+**Measuring the cache.** If all prompts are the same, prefix caching answers for you. Our tool puts a random word at the start of each prompt. If your guests really share a beginning, copy that too: `vllm bench serve` has `--random-prefix-len` for it. The share of repeated text must match reality in both directions.
+
+**Too few requests.** For a p95, only 5 of 100 requests are above the line. With 32 requests, it is one or two, and a single unlucky guest decides. As a rule of thumb, have at least 20 values above the line: 400 requests for a p95, and 2,000 for a p99. The table above has 32 requests for each row, which is enough to learn and not enough to sign a contract.
+
+**A tired client.** The program that sends the load needs a processor too. If it runs on the same machine as the server, they take time from each other. In our labs they do, and we accept it. For a real test, use another machine near the server, and check that its processor is not busy.
+
+**Comparing two single runs.** We ran exactly the same test on the same server several times. In one set of three runs, the fastest was 48% faster than the slowest. Our test machine is shared, and laptops get warm. If you had changed a setting between two of those runs, you would have praised it. So measure before and after several times, best in turns: old, new, old, new. A change that is smaller than the noise does not exist.
+
+## A test that you can repeat
+
+Write down everything that somebody else needs to get the same result:
+
+- the model with its revision, the engine with its version, all options,
+- the chip, the driver and what else runs on the machine,
+- the lengths of prompts and answers, the shared part and the rate,
+- the number of requests, the warm-up, and all percentiles.
+
+Then freeze this workload. In this course it is the shared workload of eight orders. You will save a **baseline** with it in the lab, and each later lab changes one thing and compares.
+
+For real projects, do not write your own tool. `vllm bench serve` comes with vLLM. It knows `--goodput ttft:500 tpot:50`, which counts only requests within those limits, in milliseconds. **GuideLLM** from the vLLM project runs a whole curve by itself. We write a small tool here because you should see each step once.
+
+<KeyPoints>
+- In a closed test, a slow server slows down the test. Real guests are open: they keep coming.
+- Start the clock when the guest wanted to ask. Otherwise the longest waits are missing.
+- Little's law connects arrivals, time and guests inside. Use it to plan a test and to doubt a report.
+- Raise the load step by step. Throughput goes flat, and goodput has a peak. The peak is your limit.
+- Repeat each run, take turns between old and new, and ignore changes that are smaller than the noise.
+</KeyPoints>
+
+<MayBeAsked ask="A vendor shows 12,000 tokens per second for your model on one GPU. What do you ask?">
+
+First, which tokens: only the answers, or prompts too? With long prompts, the total looks huge. Then the shape: length of prompts and answers, and how much of the text was repeated and came from the prefix cache. Then the load: all requests at once, a fixed number of guests, or a rate? Then the waiting times at this load, as p95 or p99 of TTFT and TPOT. Then the versions, the number format and the number of runs. Finish with the only test that counts: your own prompts at your own rate, and the highest rate at which your promise holds.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A tool sends 5 requests per second with at most 10 connections. The server needs 4 seconds for each request. What rate does the server really get, and what does the report hide?</summary>
+
+Little's law: 10 connections / 4 seconds = 2.5 requests per second, half of what was planned. The other guests were never sent, so nobody measured their waiting time. For 5 per second, the tool needs at least 20 connections, and many more when the server slows down.
+
+</details>
+
+<details>
+
+<summary>You change a setting. Before: 57 tokens per second. After: 62. The runs of the same server differ by up to 15%. What do you report?</summary>
+
+That you cannot see a difference yet. 9% is inside the noise. Run both versions several times in turns and longer, or make the machine quieter. If the difference stays in every pair, you may believe it.
+
+</details>
+
+In the [lab of this module](/labs/m38/), you run all three tests, draw the curve of your own server and save your baseline. When you know that a server is too slow, the next question is why. The next lesson asks the server itself.
