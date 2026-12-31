@@ -1,0 +1,481 @@
+[
+  {
+    "id": "m41-l02-gain",
+    "title": "Two ways to be faster",
+    "kind": "flow",
+    "description": "See what small weights do, and what small activations do.",
+    "assumption": "Times are not to scale.",
+    "frames": [
+      {
+        "title": "One token, 16 bits",
+        "narration": "The chip waits for the weights. The sums take almost no time.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "cache",
+            "state": "warning",
+            "detail": "726 MB to read"
+          },
+          {
+            "id": "c",
+            "label": "Sums",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Mostly waiting"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Small weights",
+        "narration": "With 8 bits, half as much must be read. Our server got 2.4 times as fast.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "cache",
+            "state": "ready",
+            "detail": "386 MB to read"
+          },
+          {
+            "id": "c",
+            "label": "Sums",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A full batch",
+        "narration": "200 guests share one trip through the weights. Now the sums take the time.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Shared by 200"
+          },
+          {
+            "id": "c",
+            "label": "Sums",
+            "type": "pod",
+            "state": "warning",
+            "detail": "The limit"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Small activations too",
+        "narration": "If both sides have 8 bits, newer chips calculate about twice as fast.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "cache",
+            "state": "active",
+            "detail": "8 bits"
+          },
+          {
+            "id": "a",
+            "label": "Activations",
+            "type": "object",
+            "state": "active",
+            "detail": "8 bits"
+          },
+          {
+            "id": "c",
+            "label": "Sums",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Faster circuits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Fast, small and wrong",
+        "description": "A team switches to 4 bits because of the speed test.",
+        "frames": [
+          {
+            "title": "The speed test",
+            "narration": "171 tokens per second and not 35. Everybody claps.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "4 bits",
+                "type": "pod",
+                "state": "ready",
+                "detail": "171 tokens/s"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The prices",
+            "narration": "14 answers got worse, and 4 got better. No dashboard shows it.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "60 questions",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "4 bits",
+                "type": "pod",
+                "state": "failed",
+                "detail": "40 right, not 50"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Test first",
+            "narration": "8 bits give the same 60 results, and more than twice the speed.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "60 questions",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "8 bits",
+                "type": "pod",
+                "state": "ready",
+                "detail": "50 right"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m41-l02-choose",
+    "title": "From the original to your server",
+    "kind": "flow",
+    "description": "Follow the steps to a smaller model.",
+    "assumption": "The names of the formats change with each generation of chips.",
+    "frames": [
+      {
+        "title": "Which chip, which limit?",
+        "narration": "A full H100 is limited by calculation. It has circuits for FP8.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "H100",
+            "type": "pod",
+            "state": "active",
+            "detail": "FP8 circuits"
+          },
+          {
+            "id": "l",
+            "label": "Limit",
+            "type": "object",
+            "state": "active",
+            "detail": "Full batch"
+          },
+          {
+            "id": "f",
+            "label": "FP8",
+            "type": "object",
+            "state": "ready",
+            "detail": "Chosen"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Find it",
+        "narration": "Perhaps the maker has already published an FP8 version. Note the recipe and the revision.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Model page",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "FP8 version",
+            "type": "object",
+            "state": "ready",
+            "detail": "Revision noted"
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Or make it",
+        "narration": "A recipe says which layers, which format and which method.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Original",
+            "type": "object",
+            "state": "active",
+            "detail": "16 bits"
+          },
+          {
+            "id": "r",
+            "label": "Recipe",
+            "type": "control",
+            "state": "active",
+            "detail": "All but lm_head"
+          },
+          {
+            "id": "f",
+            "label": "FP8 version",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Accept or reject",
+        "narration": "Speed at your load, room for notes, and quality in pairs.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "FP8 version",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Tests",
+            "type": "control",
+            "state": "ready",
+            "detail": "Rules written before"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A format without circuits",
+        "description": "Somebody loads an NVFP4 file on an older GPU.",
+        "frames": [
+          {
+            "title": "It starts",
+            "narration": "The model needs little memory, and the answers are good.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "H100",
+                "type": "pod",
+                "state": "ready",
+                "detail": "It runs"
+              },
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "ready",
+                "detail": "4 bits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "But not quicker sums",
+            "narration": "This chip has no circuits for 4-bit sums. It unpacks everything to 16 bits.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "active",
+                "detail": "4 bits"
+              },
+              {
+                "id": "u",
+                "label": "Unpack",
+                "type": "control",
+                "state": "warning",
+                "detail": "In every step"
+              },
+              {
+                "id": "g",
+                "label": "H100",
+                "type": "pod",
+                "state": "warning",
+                "detail": "16-bit sums"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "u",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "u",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "For a full batch",
+            "narration": "FP8 uses the circuits that are really there.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "active",
+                "detail": "FP8"
+              },
+              {
+                "id": "g",
+                "label": "H100",
+                "type": "pod",
+                "state": "ready",
+                "detail": "FP8 sums"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

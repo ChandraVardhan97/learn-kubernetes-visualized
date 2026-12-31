@@ -258,4 +258,32 @@ export const inferenceLabs: Exercise[] = [
       { title: 'safetensors: The format', url: 'https://github.com/huggingface/safetensors' },
     ],
   },
+  {
+    id: 'm41', title: 'Three ways to do less work',
+    objective: 'Try prefix caching, smaller weights and speculative decoding on the same model, and find out what each one brings and what it costs.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'About 3 GB of free disk space more than for the other labs, for the image of llama.cpp and the smaller models. If you did the lab about formats, the image is already there.', 'Enough free processor time. Stop other containers and practice clusters first.', 'An internet connection for the first start.'],
+    initial: 'No container called kv-model exists, and port 8000 on your computer is free.',
+    expected: [
+      'One moved line in the prompt makes the wait for the first token much shorter.',
+      'You know the speed and the quality of the same model with 16, 8 and 4 bits.',
+      'You have seen guesses that make one job faster and another one slower.',
+      'You can say which of the three you would use for a chat, and why.',
+    ],
+    setup: [s('Start vLLM as you know it.', 'bash start.sh plain')],
+    diagnose: [s('Run four typical jobs: a conversation, a copy, a change in some code, and a story. In the conversation, each prompt begins with the time.', 'python3 jobs.py run first')],
+    solution: [
+      s('Change 1: put the time at the end of the prompt. Compare the first two lines.', 'python3 jobs.py run last --clock last\npython3 jobs.py compare first last'),
+      s('Change 2: smaller weights. The first start makes the files, which takes a minute or two.', 'for bits in 16bit 8bit 4bit; do\n  bash start.sh "$bits"\n  python3 jobs.py run "$bits" --clock last\n  python3 quality.py test "$bits" --show 1\ndone\npython3 jobs.py compare 16bit 8bit 4bit'),
+      s('Did the answers get worse? Compare in pairs.', 'python3 quality.py compare 16bit 8bit\npython3 quality.py compare 16bit 4bit'),
+      s('Change 3: let vLLM guess. Look at the last three lines.', 'bash start.sh guess\npython3 jobs.py run guess --clock last\npython3 jobs.py compare last guess'),
+      s('And with eight guests at the same time? Measure with guesses, and then without.', 'python3 load.py run guess --guests 8 --rounds 1\nbash start.sh plain\npython3 load.py run plain --guests 8 --rounds 1\npython3 load.py compare plain guess'),
+    ],
+    verify: [s('Check that the moved line has brought back old notes, and that all other results are saved.', "python3 jobs.py compare first last | grep -E 'reused, % +0.00 +[5-9][0-9]'\npython3 jobs.py compare 16bit 8bit 4bit guess | grep -F 'Tell a story'\npython3 quality.py compare 16bit 4bit | grep -F 'got worse'\npython3 load.py compare plain guess | grep -F 'All tokens per second'")],
+    cleanup: [s('Remove the server. The models stay on your disk for the next lab. To delete everything, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'vLLM: Automatic prefix caching', url: 'https://docs.vllm.ai/en/stable/features/automatic_prefix_caching/' },
+      { title: 'vLLM: Speculative decoding', url: 'https://docs.vllm.ai/en/stable/features/speculative_decoding/' },
+      { title: 'llama.cpp: Quantize', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md' },
+    ],
+  },
 ];

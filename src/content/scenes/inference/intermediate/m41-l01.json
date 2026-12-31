@@ -1,0 +1,441 @@
+[
+  {
+    "id": "m41-l01-order",
+    "title": "Where does the time stand?",
+    "kind": "flow",
+    "description": "Follow the prompts of two guests through the cache.",
+    "assumption": "Measured with a prompt of about 800 tokens.",
+    "frames": [
+      {
+        "title": "The time comes first",
+        "narration": "Each prompt begins with other words, so the first fingerprint is different.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Time",
+            "type": "token",
+            "state": "failed",
+            "detail": "New each time"
+          },
+          {
+            "id": "r",
+            "label": "Rules and menu",
+            "type": "object",
+            "state": "failed",
+            "detail": "Not found"
+          },
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everything is read again",
+        "narration": "The model reads 800 tokens for each question. The guest waits 0.73 s.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Reads 800 tokens"
+          },
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "warning",
+            "detail": "0.73 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The time comes last",
+        "narration": "The long part is the same for everybody. It is found in the cache.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Rules and menu",
+            "type": "object",
+            "state": "ready",
+            "detail": "Found"
+          },
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Time",
+            "type": "token",
+            "state": "active",
+            "detail": "New"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only the end is read",
+        "narration": "A few tokens are left. The guest waits 0.10 s.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Old notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Used again"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Reads the end"
+          },
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "ready",
+            "detail": "0.10 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The conversation that gets too long",
+        "description": "A program removes the oldest question when the text is too long.",
+        "frames": [
+          {
+            "title": "Before",
+            "narration": "Rules, question 1, question 2, question 3. All of it is in the cache.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Rules",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found"
+              },
+              {
+                "id": "a",
+                "label": "1, 2, 3",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Question 1 is removed",
+            "narration": "Now question 2 stands behind the rules. From here on, everything is different.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Rules",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found"
+              },
+              {
+                "id": "a",
+                "label": "2, 3, 4",
+                "type": "object",
+                "state": "failed",
+                "detail": "Not found"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Cut rarely, and more",
+            "narration": "Cut the history in half once. After that, it only grows at the end for a long time.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Rules",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found"
+              },
+              {
+                "id": "a",
+                "label": "Newer half",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found from now on"
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m41-l01-life",
+    "title": "How long do old notes live?",
+    "kind": "flow",
+    "description": "A guest thinks for half a minute. Are the notes still there?",
+    "assumption": "An H100 with a model of 32 billion parameters and room for 27,000 tokens.",
+    "frames": [
+      {
+        "title": "The guest is served",
+        "narration": "The conversation has 4,000 tokens. The blocks go to the end of the free list.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": "Thinks"
+          },
+          {
+            "id": "k",
+            "label": "Old notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "End of the list"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A quiet afternoon",
+        "narration": "300 new tokens per second. It takes 90 seconds until the list has moved through.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "300 new tokens/s",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Old notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Live for 90 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The guest comes back",
+        "narration": "After 30 seconds, everything is still there.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Next question"
+          },
+          {
+            "id": "k",
+            "label": "Old notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Found"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Saturday evening",
+        "description": "3,000 new tokens per second need space.",
+        "frames": [
+          {
+            "title": "The list moves quickly",
+            "narration": "All free blocks are used again within 9 seconds.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "3,000 new tokens/s",
+                "type": "token",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "Old notes",
+                "type": "cache",
+                "state": "failed",
+                "detail": "Live for 9 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Too late",
+            "narration": "After 30 seconds, nothing is left. The server reads 4,000 tokens again, when it has the least time.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Next question"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Reads 4,000 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A second shelf",
+            "narration": "Old notes go to the normal memory of the machine before they are thrown away. Copying back is quick.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Memory of the GPU",
+                "type": "cache",
+                "state": "warning",
+                "detail": "Full"
+              },
+              {
+                "id": "r",
+                "label": "Normal memory",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Minutes, not seconds"
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

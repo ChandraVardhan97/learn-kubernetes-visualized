@@ -501,4 +501,56 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m41: {
+    icon: 'token',
+    summary: 'Move one line, shrink the weights, let the server guess. Which change helps, and what does it cost?',
+    intro: 'You change one thing at a time and run the same four jobs. Two of the three changes have a price, and you will find it.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the usual server', steps: setup, look: 'The server is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'vLLM', '16 bits', 'ready')], works('you', 'server', 'docker run')),
+        caption: 'This is the server that you compare all changes with.',
+      },
+      {
+        id: 'before', name: 'Before', title: 'Run the four jobs', steps: diagnose(), look: 'prompt tokens reused',
+        picture: picture([object('time', 'Time', 'New each time', 'failed'), object('rules', 'Rules and menu', 'Read again', 'warning'), pod('server', 'vLLM', 'Reads everything')],
+          linked('time', 'rules'), works('rules', 'server')),
+        caption: 'The time stands at the beginning, so no old notes fit.',
+      },
+      {
+        id: 'order', name: 'Order', title: 'Change 1: move one line', steps: solve(0), look: 'prompt tokens reused',
+        picture: picture([object('rules', 'Rules and menu', 'Found', 'ready'), object('time', 'Time', 'At the end'), pod('server', 'vLLM', 'Reads the end only', 'ready')],
+          linked('rules', 'time'), works('time', 'server')),
+        caption: 'The wait gets much shorter. The speed of writing stays the same.',
+      },
+      {
+        id: 'bits', name: 'Bits', title: 'Change 2: smaller weights', steps: solve(1), look: 'Tell a story, tokens/s',
+        note: 'These three run in llama.cpp, because it can serve small formats on a normal processor. So compare them with each other, and not with vLLM.',
+        picture: picture([object('b16', '16 bits', '726 MB'), object('b8', '8 bits', '386 MB', 'ready'), object('b4', '4 bits', '229 MB', 'warning')]),
+        caption: 'Fewer bytes to read for each token means faster writing.',
+      },
+      {
+        id: 'quality', name: 'Quality', title: 'What did it cost?', steps: solve(2), look: 'got worse',
+        picture: picture([object('b8', '8 bits', 'Same answers', 'ready'), object('b4', '4 bits', 'More wrong prices', 'failed')]),
+        caption: 'On our machine, 8 bits changed no answer, and 4 bits made 14 of 60 worse.',
+      },
+      {
+        id: 'guess', name: 'Guess', title: 'Change 3: let the server guess', steps: solve(3), look: 'Copy a menu',
+        picture: picture([object('copy', 'Menu and code', 'Easy to guess', 'ready'), object('story', 'Story', 'Nothing to copy', 'failed'), pod('server', 'vLLM', 'Checks 8 words at once')],
+          works('copy', 'server'), works('story', 'server')),
+        caption: 'The answers are the same as before. Only the time changes, in both directions.',
+      },
+      {
+        id: 'crowd', name: 'Crowd', title: 'The same with eight guests', steps: solve(4), look: 'All tokens per second',
+        picture: picture([object('guests', 'Eight guests', '', 'active'), pod('server', 'vLLM', 'No time for guesses', 'warning')], works('guests', 'server')),
+        caption: 'A change that helps one guest can hurt eight. Test at your own load.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'got worse',
+        picture: picture([object('order', 'Old notes', 'Free', 'ready'), object('bits', 'Fewer bits', 'Test the answers', 'warning'), object('guess', 'Guesses', 'Test your load', 'warning')]),
+        caption: 'Three tricks, three prices. Now you know how to find them.',
+      },
+    ],
+  },
 };

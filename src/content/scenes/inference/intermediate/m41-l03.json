@@ -1,0 +1,434 @@
+[
+  {
+    "id": "m41-l03-guess",
+    "title": "Guess, check, accept",
+    "kind": "flow",
+    "description": "The server writes a menu again that stands in the question.",
+    "assumption": "Real tokens are often parts of words.",
+    "frames": [
+      {
+        "title": "Look for the same words",
+        "narration": "The answer ends with \"Mango curry\". The engine finds the same words in the question.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Answer so far",
+            "type": "token",
+            "state": "active",
+            "detail": "... Mango curry"
+          },
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "object",
+            "state": "ready",
+            "detail": "Mango curry with rice"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "q",
+            "label": "search",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Guess",
+        "narration": "It proposes the words that came next there.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Question",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Guess",
+            "type": "token",
+            "state": "active",
+            "detail": "with rice and mint"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Check in one step",
+        "narration": "The model reads all four words together, and says for each place what it would write.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guess",
+            "type": "token",
+            "state": "active",
+            "detail": "4 words"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "One step"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Accept",
+        "narration": "All four are right, and the model adds the next one. Five words in one step.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "New text",
+            "type": "token",
+            "state": "ready",
+            "detail": "with rice and mint,"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A wrong guess",
+        "description": "In a story, the same two words are followed by something else.",
+        "frames": [
+          {
+            "title": "Guess",
+            "narration": "After \"the cook\", the engine proposes the words from before.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Story so far",
+                "type": "token",
+                "state": "active",
+                "detail": "... the cook"
+              },
+              {
+                "id": "g",
+                "label": "Guess",
+                "type": "token",
+                "state": "warning",
+                "detail": "had a small dog"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The first word is wrong",
+            "narration": "The model wants \"opened\". All four guesses are thrown away.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guess",
+                "type": "token",
+                "state": "failed",
+                "detail": "Refused"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "active",
+                "detail": "Wants: opened"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Still one word",
+            "narration": "The check has produced the right word. The text stays correct, and the work for the others is lost.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "New text",
+                "type": "token",
+                "state": "ready",
+                "detail": "opened"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m41-l03-sum",
+    "title": "When is it worth it?",
+    "kind": "flow",
+    "description": "Compare the gain with the cost.",
+    "assumption": "Steps of our machine: 58 ms fixed, 0.4 ms for each token that is checked.",
+    "frames": [
+      {
+        "title": "One guest, a copy",
+        "narration": "86% of the guesses are right. One step brings many tokens and costs almost the same.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Right guesses",
+            "type": "object",
+            "state": "ready",
+            "detail": "86%"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "active",
+            "detail": "61 ms, not 58"
+          },
+          {
+            "id": "r",
+            "label": "Writing",
+            "type": "token",
+            "state": "ready",
+            "detail": "4 times as fast"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One guest, a story",
+        "narration": "1 of 51 guesses is right. The extra path of the engine costs more than it brings.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Right guesses",
+            "type": "object",
+            "state": "failed",
+            "detail": "2%"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Longer"
+          },
+          {
+            "id": "r",
+            "label": "Writing",
+            "type": "token",
+            "state": "failed",
+            "detail": "Half as fast"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Eight guests",
+        "narration": "The chip is busy. Checking wrong guesses takes the place of real work.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Batch",
+            "type": "pod",
+            "state": "warning",
+            "detail": "8 guests"
+          },
+          {
+            "id": "r",
+            "label": "All together",
+            "type": "token",
+            "state": "failed",
+            "detail": "45 tokens/s, not 80"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The wrong benchmark",
+        "description": "A team tests with one guest and a code task.",
+        "frames": [
+          {
+            "title": "Great numbers",
+            "narration": "83 tokens per second and not 17. The option goes live.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Test",
+                "type": "object",
+                "state": "ready",
+                "detail": "5 times as fast"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Real guests",
+            "narration": "They chat, and 30 of them at the same time.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "30 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Server",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Slower than before"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Two groups",
+            "narration": "Code goes to a server with guesses, and the chat to one without.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Code",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "With guesses",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "Chat",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Without",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "g",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

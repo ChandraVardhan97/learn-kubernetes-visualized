@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog has 53 labs. Nine of them, m32 to m40, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog has 54 labs. Ten of them, m32 to m41, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -65,6 +65,7 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | m38 | Closed and open load tests, a load curve with goodput, a saved baseline, three servers with one bad setting each, 60 questions with a long and a short menu | One healthy vLLM server and three slow ones, all with the model of m32. The numbers jump on a busy computer, and the lab says so |
 | m39 | Eight guests on a cache with 11 blocks, a picture of who writes, waits and is pushed out, fewer places, twice the memory, the cost of one step | The server of m32 with 64 and 128 MiB for its cache. A pushed-out guest loses time and no tokens |
 | m40 | An engine in Python with three gaps: the KV cache, batching with a budget, a prefix cache. Then an API and a race against vLLM | PyTorch from the image of m32. `engine.py` starts slow and right, and `engine_solution.py` holds our version |
+| m41 | Four jobs with the time first and last in the prompt, weights of 16, 8 and 4 bits with a quality test in pairs, n-gram guesses alone and with eight guests | vLLM and the llama.cpp server with pinned digests. The smaller files are made once and stay in the volume kv-models |
 | m01 | Container process, hostname, Pod IP and HTTP port | No internet exposure |
 | m02 | Deployment → ReplicaSet → replacement Pod | No application state replication |
 | m03 | Apply, UID, labels and annotation | No active-context change |

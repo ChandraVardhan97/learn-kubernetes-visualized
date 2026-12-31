@@ -114,4 +114,10 @@ export const inference = {
   'm40-l02-plan': explain('What must a scheduler do?', 'Fill the places, give the writers their token, and give the rest to long prompts.', 'Fill places', 'Writers', 'The rest', 'Next guest'),
   'm40-l03-book': explain('How does an engine remember?', 'It keeps old notes under their fingerprint, and looks from the beginning.', 'Remember', 'Look up', 'First miss', 'Read the rest'),
   'm40-l03-door': explain('How do guests reach the engine?', 'They put requests into an inbox, and get their tokens from a queue of their own.', 'Knock', 'Take', 'Step', 'Send'),
+  'm41-l01-order': explain('Why does one line cost so much?', 'What changes breaks the cache for everything after it. So it belongs at the end.', 'Time first', 'Read all', 'Time last', 'Read the end'),
+  'm41-l01-life': explain('How long are old notes kept?', 'Until new tokens need the space. The busier the server, the shorter they live.', 'Served', 'Quiet hours', 'Back again'),
+  'm41-l02-gain': explain('Why are small numbers faster?', 'Small weights are read faster. Small activations are calculated faster.', '16 bits', 'Small weights', 'Full batch', 'Both small'),
+  'm41-l02-choose': explain('How do you get a smaller model?', 'Choose a format for your chip, find or make the model, and test it.', 'Chip and limit', 'Find it', 'Make it', 'Accept'),
+  'm41-l03-guess': explain('How can a server write five words at once?', 'Something cheap guesses them, and the model checks all of them in one step.', 'Search', 'Guess', 'Check', 'Accept'),
+  'm41-l03-sum': explain('When do guesses pay off?', 'When many are right and the chip has time left. A full server has none.', 'A copy', 'A story', 'Eight guests'),
 } satisfies VisualStories;
