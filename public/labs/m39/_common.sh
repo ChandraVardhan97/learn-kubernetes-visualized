@@ -27,7 +27,12 @@ pick_format() {
 }
 # With 32 bits, each note needs twice the space. Double the memory, and the same number of guests fits.
 notes() {
-  if [ "$DTYPE" = float32 ] && [[ $1 =~ ^[0-9]+M$ ]]; then echo "$((${1%M} * 2))M"; else echo "$1"; fi
+  if [ "$DTYPE" = float32 ] && [[ $1 =~ ^[0-9]+M$ ]]; then
+    echo "Notes with 32 bits need twice the space. So the server gets $((${1%M} * 2))M, and the same number of guests fits as in $1 with 16 bits." >&2
+    echo "$((${1%M} * 2))M"
+  else
+    echo "$1"
+  fi
 }
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m39 ]; then
   echo "Refusing: a container called $NAME exists, and this lab did not create it." >&2
