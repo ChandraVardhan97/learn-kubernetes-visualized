@@ -1,0 +1,212 @@
+---
+{
+  "lessonId": "m42-l01",
+  "title": "SGLang and structured output",
+  "description": "Force a model to answer in a format that a program can read, understand what this guarantees and what it does not, and meet the second big engine.",
+  "level": "intermediate",
+  "module": "m42",
+  "order": 1,
+  "minutes": 22,
+  "prerequisites": [
+    "m41-l03"
+  ],
+  "objectives": [
+    "Explain how an engine makes sure that every answer fits a schema.",
+    "Design a schema that leaves room for \"I do not know\".",
+    "Say what SGLang does differently, and when it matters."
+  ],
+  "concepts": [
+    {
+      "id": "m42-l01-mask",
+      "title": "Cross out what is not allowed",
+      "scene": "m42-l01-mask"
+    },
+    {
+      "id": "m42-l01-limits",
+      "title": "What a schema cannot do",
+      "scene": "m42-l01-mask"
+    },
+    {
+      "id": "m42-l01-sglang",
+      "title": "SGLang and its tree",
+      "scene": "m42-l01-tree"
+    },
+    {
+      "id": "m42-l01-agents",
+      "title": "Why agents like it",
+      "scene": "m42-l01-tree"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Structured outputs",
+      "url": "https://docs.vllm.ai/en/stable/features/structured_outputs/"
+    },
+    {
+      "title": "SGLang: Documentation",
+      "url": "https://docs.sglang.io/"
+    },
+    {
+      "title": "Paper: SGLang",
+      "url": "https://arxiv.org/abs/2312.07104"
+    },
+    {
+      "title": "JSON Schema: Getting started",
+      "url": "https://json-schema.org/learn/getting-started-step-by-step"
+    }
+  ],
+  "lab": "m42",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Nearly half of the orders were lost
+
+Maya wants the helper to do more than talk. It should send orders to the kitchen, and the kitchen has a program that reads JSON:
+
+```json
+{ "dish": "onion bread", "count": 5, "table": 13 }
+```
+
+We gave the model 24 orders in plain words and asked for this format. A program could read **13 of 24** answers. These are three of the others:
+
+```text
+{ "dish": "ginger rice", "count": 8, "table": 15, }
+{ "dish": "onion bread", "count": 5, "table": "13" }
+{ "dish": "lemon cake", "count": 4, "table": 9, "order": "Hello! 4 times the ..." }
+```
+
+One comma too many, a number in quotes, a field that nobody asked for. A person understands all three at once. A program stops.
+
+Then we changed one thing in the request, and **24 of 24** were readable. The model was the same, the question was the same, and it took no longer. This lesson explains the change.
+
+## Cross out what is not allowed
+
+You know how a token is chosen: the model gives a score to every token in its vocabulary, and the engine picks one. In between is a free place, and that is where the trick happens:
+
+1. The engine turns the schema into a set of rules, a **grammar**. It says for every moment which characters may come next.
+2. Before each token, it looks up which tokens fit. After `"count": ` only digits are allowed, and no quotation mark.
+3. All other tokens get the score minus infinity. Their chance is now zero.
+4. The engine picks among the rest, as always, and moves one step further in the rules.
+
+So the model does not have to know the format. It *cannot* write anything else. This is called **structured output**, or constrained decoding. The program that does it inside the engine is often **xgrammar**, which vLLM and SGLang both can use.
+
+A detail makes it difficult: tokens are not characters. One token can be `": "` or `},`. The rules must know for each state which of 50,000 or 200,000 tokens fit. Good programs prepare most of this once for each schema. That is why the first request with a new schema can take longer, and why a service should not invent a new schema for every guest.
+
+There is even something to win. Where the rules allow exactly one way, for example `"count": ` after the dish, the model does not have to be asked. An engine can write such parts at once. SGLang calls this jump-forward.
+
+<Scene id="m42-l01-mask" />
+
+## How to ask for it
+
+In the common API, it is one more field, and vLLM, SGLang and llama.cpp all understand it:
+
+```json
+"response_format": {
+  "type": "json_schema",
+  "json_schema": {
+    "name": "order",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "dish": { "type": "string", "enum": ["onion bread", "mint tea"] },
+        "count": { "type": "integer" },
+        "table": { "type": "integer" }
+      },
+      "required": ["dish", "count", "table"],
+      "additionalProperties": false
+    }
+  }
+}
+```
+
+Two lines are easy to forget. Without `required`, the model may leave out a field. With `additionalProperties: false`, you say clearly that nothing may be added. `enum` is the strongest tool: the kitchen gets only names that are really on the menu.
+
+vLLM can do more than JSON. In its own field `structured_outputs`, you can give a list of choices, a regular expression or a complete grammar. That is useful for a yes or no, or for a language of your own. But only vLLM understands this field, so prefer `response_format` when it is enough.
+
+## What a schema cannot do
+
+We asked one more guest: "Is the terrace open today?" That is not an order. With the schema, the answer was:
+
+```json
+{ "dish": "lentil soup", "count": 2, "table": 1 }
+```
+
+Perfect JSON, and completely invented. The kitchen would cook it. And how could it be different? We had crossed out every other answer. **A schema guarantees the form, and never the content.** Worse, it makes mistakes harder to see, because they now look tidy.
+
+So give the model a way out, and check the values afterwards:
+
+- Add a field such as `"is_order"`, and let it come **first**. The model writes from left to right. What stands first can still change what comes after it.
+- Allow `null` for things that may be missing. A field that must be filled will be filled.
+- If the task needs thinking, put a field for the reason before the result, or let the model think freely first. A bare number right away leaves it no room to think.
+- Test the content with your own program: does table 13 exist? Is 500 a sensible number of soups?
+
+Also **say in the prompt what you want**. The schema does not explain anything to the model, it only blocks. If the model wants to write a friendly sentence and only a bracket is allowed, it goes on from a place where it never wanted to be. Prompt and schema should ask for the same thing.
+
+And one trap remains, even with a schema. If the answer reaches `max_tokens`, it is cut off in the middle, and half a JSON is no JSON. Look at `finish_reason`: only `stop` means complete.
+
+## SGLang and its tree
+
+**SGLang** is the second big open engine for servers. It comes from researchers in Berkeley and Stanford, and it was built around programs that call a model many times, with branches, tools and fixed formats. Its paper from 2023 brought two ideas that are now normal everywhere: fast structured output, and automatic use of old notes.
+
+In vLLM, you know this second part as blocks with fingerprints. SGLang calls its way **RadixAttention**, and it stores the texts in a tree. A common beginning is one branch. Where two texts differ, the branch splits. When space is needed, the leaves that were not used for the longest time fall off first.
+
+What is the difference in practice? The tree also helps the scheduler. It can prefer waiting requests that share a long branch with what is already in memory, so that they are served before this branch falls off. That is good for the hit rate, and it is less fair, because somebody with an unusual prompt can wait longer. You know this conflict from the lesson about the queue.
+
+<Scene id="m42-l01-tree" />
+
+## Start it
+
+SGLang needs a GPU for real work. We have none in our test machine, so this command follows the documentation and is not one of our measured examples:
+
+```bash
+sglang serve --model-path Qwen/Qwen3-32B-FP8 --host 0.0.0.0 --port 30000 \
+  --mem-fraction-static 0.85 --context-length 16384 --enable-cache-report
+```
+
+You can read it without help. `--mem-fraction-static` is the share of the memory for weights and notes, like `--gpu-memory-utilization` in vLLM. Look out for the small difference: here the working space is not included, in vLLM it is. So never copy the number from one engine to the other.
+
+It speaks the same API, supports chips of NVIDIA, AMD, Intel, Google and others, and it has nearly everything that you know from vLLM: continuous batching, chunked reading, quantization, guesses. Both projects learn from each other so quickly that most lists of differences are out of date after a few months. What stays is where their heart is: SGLang is especially at home with agents, large models with many experts, and training loops that need many answers.
+
+<RealLife title="the paper form">
+Guests used to write their wishes on a piece of paper. The kitchen got poems, drawings and phone numbers. Then Maya printed a form: dish, number, table, each with a small box. From that day on, the kitchen could read every order.
+
+But a child filled in "99 soups" and everything was in the right box. And a guest who only wanted to know about the terrace got the form, too, and ticked something to be polite. The form needs a line "I have only a question", and somebody still has to look at the numbers.
+</RealLife>
+
+<KeyPoints>
+- Structured output forbids, before each token, everything that would break the format. In our test, readable answers went from 13 to 24 of 24.
+- A schema guarantees the form and not the truth. Give the model a way to say no, and check the values.
+- The order of the fields matters, because the model writes from left to right.
+- An answer that was cut off by max_tokens is broken JSON. Look at finish_reason.
+- SGLang keeps notes in a tree and is strong with agents. It speaks the same API as vLLM.
+</KeyPoints>
+
+<MayBeAsked ask="How does constrained decoding work, and can it make answers worse?">
+
+Turn the schema into a grammar, and keep a state while the text is written. In every step, mask all tokens that the state does not allow by setting their logits to minus infinity, then sample as usual. The difficulty is that tokens and grammar symbols do not have the same borders, so good implementations precompute masks per state and cache them per schema. Yes, it can make content worse: if the model wanted to go another way, the mask moves the text to a place with low probability, and a schema that asks for the result first leaves no room to reason. Fix it by describing the same format in the prompt, by putting reasoning fields first, and by allowing null or an "other" value. Then measure content with a paired test, with and without the schema.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A form for complaints has a required field "order_number". Many numbers in the database do not exist. The JSON is always valid. What happened, and what do you change?</summary>
+
+Guests who did not mention a number got an invented one, because the field had to be filled with something that looks like a number. Allow `null`, say in the prompt that it should be used when no number was given, and compare the rest with the database before you store it.
+
+</details>
+
+<details>
+
+<summary>With a schema, 2% of the answers are still broken JSON. All of them are long. What is the reason?</summary>
+
+They were cut off at `max_tokens`. Check whether `finish_reason` is `length`. Give more tokens, or limit the lists in the schema, for example with `maxItems`, so that the answer can come to an end.
+
+</details>
+
+In the [lab of this module](/labs/m42/), you see the 24 orders with and without a schema, on two engines. Next, we meet the others: one that was made for a single brand of GPU, and two that run on your laptop.

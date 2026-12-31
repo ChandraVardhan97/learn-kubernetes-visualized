@@ -553,4 +553,54 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m42: {
+    icon: 'loop',
+    summary: 'Change the engine under the same guests. Which one wins, and when? And can a program read the answers?',
+    intro: 'Two engines, one model, one test. You decide with your own numbers, and you make both engines answer in a fixed format.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the first engine', steps: setup, look: 'The server is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'vLLM', '16 bits', 'ready')], works('you', 'server', 'docker run')),
+        caption: 'The engine that you know best goes first.',
+      },
+      {
+        id: 'first', name: 'First', title: 'Measure one guest, then eight', steps: diagnose(0), look: 'All tokens per second',
+        picture: picture([object('one', 'One guest'), object('eight', 'Eight guests', '', 'active'), pod('server', 'vLLM', '', 'ready')], works('one', 'server'), works('eight', 'server')),
+        caption: 'Two loads, because the answer can be different for each.',
+      },
+      {
+        id: 'format', name: 'Format', title: 'Can a program read the answers?', steps: diagnose(1), look: 'a program can use it',
+        note: 'Look at the last guest too. That guest has ordered nothing, and gets an order in perfect JSON.',
+        picture: picture([object('asked', 'Only asked', 'Often broken', 'failed'), object('schema', 'With a schema', 'Always readable', 'ready'), object('till', 'Program', 'Needs JSON')], works('asked', 'till'), works('schema', 'till')),
+        caption: 'The schema guarantees the form. It does not guarantee the truth.',
+      },
+      {
+        id: 'second', name: 'Second', title: 'Change the engine', steps: solve(0), look: 'All tokens per second',
+        picture: picture([terminal('you', 'The same tests'), pod('server', 'llama.cpp', '16 bits', 'ready')], works('you', 'server', 'same API')),
+        caption: 'No line of the test programs changes. That is worth a lot.',
+      },
+      {
+        id: 'again', name: 'Again', title: 'The same orders again', steps: solve(1), look: 'a program can use it',
+        picture: picture([object('schema', 'The same schema'), pod('server', 'llama.cpp', 'Makes a grammar', 'ready'), object('json', 'JSON', 'Always readable', 'ready')], works('schema', 'server'), works('server', 'json')),
+        caption: 'Inside, another program does the work. The result is the same.',
+      },
+      {
+        id: 'compare', name: 'Compare', title: 'Which one is faster?', steps: solve(2), look: 'All tokens per second',
+        picture: picture([object('one', 'One guest', 'A close race'), object('eight', 'Eight guests', 'vLLM is ahead', 'active')]),
+        caption: 'This is how it was on our machine. Yours has the last word.',
+      },
+      {
+        id: 'small', name: 'Small', title: 'Let the second engine do what it does best', steps: solve(3), look: 'All tokens per second',
+        note: 'Now two things are different, the engine and the weights. That is fine for a decision, and bad for an explanation.',
+        picture: picture([object('weights', 'Weights', '8 bits', 'ready'), pod('server', 'llama.cpp', 'Fast for one guest', 'ready')], works('weights', 'server')),
+        caption: 'For one guest it is clearly ahead now.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: '24 of 24',
+        picture: picture([object('laptop', 'One guest', 'llama.cpp, 8 bits', 'ready'), object('service', 'Many guests', 'vLLM', 'ready')]),
+        caption: 'The best engine depends on the guests.',
+      },
+    ],
+  },
 };

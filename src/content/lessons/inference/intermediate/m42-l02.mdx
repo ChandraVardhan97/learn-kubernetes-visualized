@@ -1,0 +1,183 @@
+---
+{
+  "lessonId": "m42-l02",
+  "title": "TensorRT-LLM, llama.cpp and Ollama",
+  "description": "Meet the engine of NVIDIA, the engine for every machine, and the one that starts with a single command. Learn what each was made for, and where it surprises people.",
+  "level": "intermediate",
+  "module": "m42",
+  "order": 2,
+  "minutes": 18,
+  "prerequisites": [
+    "m42-l01"
+  ],
+  "objectives": [
+    "Say for whom TensorRT-LLM, llama.cpp and Ollama were made.",
+    "Calculate how much memory parallel seats need in Ollama or llama.cpp.",
+    "Recognize an out-of-date guide about engines."
+  ],
+  "concepts": [
+    {
+      "id": "m42-l02-nvidia",
+      "title": "TensorRT-LLM",
+      "scene": "m42-l02-map"
+    },
+    {
+      "id": "m42-l02-cpp",
+      "title": "llama.cpp and GGUF",
+      "scene": "m42-l02-map"
+    },
+    {
+      "id": "m42-l02-ollama",
+      "title": "Ollama",
+      "scene": "m42-l02-seats"
+    },
+    {
+      "id": "m42-l02-old",
+      "title": "Old guides",
+      "scene": "m42-l02-map"
+    }
+  ],
+  "sources": [
+    {
+      "title": "TensorRT-LLM: Overview",
+      "url": "https://nvidia.github.io/TensorRT-LLM/latest/overview.html"
+    },
+    {
+      "title": "TensorRT-LLM: The old backend was removed",
+      "url": "https://nvidia.github.io/TensorRT-LLM/legacy/tensorrt-backend-removal.html"
+    },
+    {
+      "title": "llama.cpp: HTTP server",
+      "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md"
+    },
+    {
+      "title": "Ollama: FAQ",
+      "url": "https://docs.ollama.com/faq"
+    }
+  ],
+  "lab": "m42",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## It worked so well on the laptop
+
+A colleague of Maya has tried a model at home with Ollama. One command, and it answered, quickly and well. So they put the same thing on the server of the restaurant. On the first evening, twelve guests asked at the same time, and the last one waited two minutes.
+
+Nothing was broken. The program did exactly what it was made for: it served **one person**. Each engine was built with a certain guest in mind. If you know who that was, you can predict most of its strong and weak sides, without reading a single benchmark.
+
+## TensorRT-LLM: everything for one brand
+
+**TensorRT-LLM** is made by NVIDIA for NVIDIA GPUs. Its goal is to use each new chip as well as possible, as early as possible: the newest number formats, such as FP4 on Blackwell, and hand-made code for the most important calculations.
+
+If you find an older guide, you will read about a long preparation: convert the model, then *compile* it for exactly your GPU and your batch size, which can take half an hour. This was true, and it is over. The project has removed that part. Today it runs on PyTorch, takes a model from Hugging Face directly, and starts with one command:
+
+```bash
+trtllm-serve Qwen/Qwen3-32B-FP8 --host 0.0.0.0 --port 8000
+```
+
+So from outside it now looks very much like vLLM. What does that mean for you? If you have only NVIDIA GPUs, a model that it supports well, and enough servers that a few percent are real money, test it. If you have different chips or many unusual models, the smaller list of supported models will slow you down.
+
+## llama.cpp: a model on any machine
+
+**llama.cpp** began in 2023 as one person's project to run a model on a laptop. It is written in C and C++, it does not need Python, and it runs almost everywhere: on processors, on the chips of Apple, on GPUs of all brands, even on a small board. You have already used it in two labs.
+
+Its file format is **GGUF**. One file holds everything: weights, tokens and the chat template. That makes a model as easy to copy as a photo. And it is home to small number formats, with 2 to 8 bits. If a model is a little too large for your GPU, a part of its layers can stay in normal memory and be calculated by the processor. That is slow, but it works, where other engines only give you an error.
+
+It also has a server, and we use it in the lab. It batches requests, reuses old beginnings, understands schemas and speaks the common API. But the way it shares its memory is simpler than what you know from vLLM. When you start it, you say how many **slots** there are, and how many tokens fit in all of them together:
+
+```bash
+llama-server -m model.gguf --parallel 8 --ctx-size 16384
+```
+
+These are eight seats and 16,384 tokens for all of them. It was not made for hundreds of guests on a big GPU, and its developers would not say so either.
+
+## Ollama: one command
+
+**Ollama** is not a new way to calculate. It is a friendly cover around an engine. It fetches a model by its name, chooses a format that fits your machine, starts the server when you ask something, and stops the model after five minutes without a question.
+
+```bash
+ollama run llama3.2
+```
+
+For trying out a model, for private notes, or for an application on a developer's laptop, it is hard to beat. The price of this comfort is that it decides things for you. These decisions surprise people later:
+
+| Setting | Normal value | Why it surprises |
+| --- | --- | --- |
+| Requests at the same time | 1 per model | The others wait |
+| Unloading | After 5 minutes | The next guest waits for the start |
+| Text length | Depends on the GPU memory | Long prompts may lose their beginning |
+| Format | Often 4 bits | Not the model from the paper |
+
+The first line is the reason for the two minutes. You can raise it with `OLLAMA_NUM_PARALLEL`, but every extra seat needs its own notes. With 4 seats and 8,192 tokens each, the server reserves room for 32,768 tokens. For Qwen3-32B, with 262,144 bytes per token, that is 8.6 GB more memory for notes than you would think from the size of the file alone.
+
+<Scene id="m42-l02-seats" />
+
+The third line is worse, because you do not see it. If a prompt is longer than the text length that was chosen, something must be left out, and the model answers without having read it. The server gives no wrong answer in its own eyes. So set the length yourself, and compare the number of prompt tokens in the answer with what you have sent.
+
+## Next to each other
+
+| Engine | Made for | Weak point |
+| --- | --- | --- |
+| vLLM | Many guests, all kinds of models and chips | Slow start, many options |
+| SGLang | Agents, shared beginnings, very large models | Fewer guides and helpers than vLLM |
+| TensorRT-LLM | The most from NVIDIA GPUs | One brand, shorter list of models |
+| llama.cpp | Any machine, small formats | Many guests |
+| Ollama | One person, one command | Decides for you |
+
+<Scene id="m42-l02-map" />
+
+You may meet a sixth name in older projects: **TGI**, the engine of Hugging Face. For a long time it was a good choice. Today its own page says that it is in maintenance mode, and recommends others, among them vLLM, SGLang and llama.cpp. If you find it somewhere, plan a move without hurry. For a new project, do not begin with it.
+
+## How to recognize an old guide
+
+This field changes every few months, and search engines love old pages. Before you follow a guide, check three things:
+
+1. **The version** in the guide against the current one. If a guide names no version, look for its date.
+2. **One option from the text** in the current documentation. If `trtllm-build` or `guided_json` is not there any more, the rest is old, too.
+3. **The project itself.** When was the last release? Does its page mention an end?
+
+The same is true for this lesson. We wrote it at the end of 2026. The *reasons* will stay correct for much longer than the table.
+
+<RealLife title="five kinds of kitchens">
+A food truck, a home kitchen, a canteen and a restaurant with one famous oven can all make a good pizza. You would not put 300 guests in front of the home kitchen, and you would not buy the canteen for a dinner for two.
+
+The home kitchen is not worse. It is excellent, for four people. Most anger about engines comes from putting the wrong number of guests in front of a good kitchen.
+</RealLife>
+
+<KeyPoints>
+- Ask for whom an engine was made. This explains most of its strong and weak sides.
+- TensorRT-LLM is for NVIDIA only. It no longer compiles models, so older guides about it are wrong.
+- llama.cpp runs small formats on nearly any machine. You choose the number of slots and the memory for all of them.
+- Ollama serves one request at a time unless you change it, and each extra seat costs memory.
+- TGI is in maintenance mode. Plan to leave it, and do not start with it.
+</KeyPoints>
+
+<MayBeAsked ask="A team wants to run Ollama in production, because it already works for the developers. What do you say?">
+
+Begin with the facts of their case: how many people ask at the same time, and what they expect. For an internal tool with three users, it can be perfectly fine, with fixed settings for parallel requests, text length and unloading, and with the exact model and format written down. For many users, name the limits with numbers: one request at a time by default, memory that grows with each seat, no paged memory for notes, fewer metrics. Show it with a test at their real load, next to vLLM on the same GPU. Then make the move cheap: both speak the OpenAI API, so the developers keep Ollama on their laptops, and production runs another engine. Warn them that the formats differ, so quality has to be tested with the model that is really served.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server with llama.cpp was started with --parallel 16 and --ctx-size 32768. A guest sends a prompt with 3,000 tokens and gets an error. Why?</summary>
+
+The 32,768 tokens are shared. With 16 fixed seats, each has 2,048 tokens, which is too little for this prompt. Take fewer seats or more memory. Some versions can share the space more freely, so look at what the server writes at its start.
+
+</details>
+
+<details>
+
+<summary>A model gives good answers in the paper and in vLLM, and poor ones in Ollama. What do you compare first?</summary>
+
+The format and the text length. In Ollama you often get weights with 4 bits, and the prompt may have been cut. Then compare the chat template and the temperature. If all of these are the same and the answers still differ, ask questions about the engine.
+
+</details>
+
+In the [lab](/labs/m42/), llama.cpp takes the place of vLLM and serves the same guests. How do you turn such a test into a decision? That is the last lesson of this module.

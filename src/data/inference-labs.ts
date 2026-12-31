@@ -286,4 +286,32 @@ export const inferenceLabs: Exercise[] = [
       { title: 'llama.cpp: Quantize', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md' },
     ],
   },
+  {
+    id: 'm42', title: 'The same guests, two engines',
+    objective: 'Serve the same model with vLLM and with llama.cpp, compare them with one guest and with eight, and make both of them answer in a format that a program can read.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'About 3 GB of free disk space for the image of llama.cpp. If you did the lab before this one, everything is already there.', 'Enough free processor time. Stop other containers and practice clusters first.', 'An internet connection for the first start.'],
+    initial: 'No container called kv-model exists, and port 8000 on your computer is free.',
+    expected: [
+      'The same test programs work with both engines, because both speak the same API.',
+      'You know which engine is better for one guest and which one for eight, on your computer.',
+      'With a schema, all 24 answers can be read by a program. Without it, many cannot.',
+      'You have seen an answer in the perfect format that is completely invented.',
+    ],
+    setup: [s('Start vLLM.', 'bash start.sh vllm')],
+    diagnose: [s('Measure with one guest, and then with eight.', 'python3 load.py run vllm-1 --guests 1 --rounds 1\npython3 load.py run vllm-8 --guests 8 --rounds 1'),
+      s('Ask for 24 orders as JSON. First just ask, and then let the engine enforce a schema.', 'python3 form.py\npython3 form.py --schema')],
+    solution: [
+      s('Change the engine. The model, the address and all test programs stay the same.', 'bash start.sh llama\npython3 load.py run llama-1 --guests 1 --rounds 1\npython3 load.py run llama-8 --guests 8 --rounds 1'),
+      s('Does the schema work here too?', 'python3 form.py\npython3 form.py --schema'),
+      s('Compare the engines with the same weights.', 'python3 load.py compare vllm-1 llama-1\npython3 load.py compare vllm-8 llama-8'),
+      s('This engine is made for small formats. Give it the weights with 8 bits.', 'bash start.sh llama-8bit\npython3 load.py run llama-8bit-1 --guests 1 --rounds 1\npython3 load.py run llama-8bit-8 --guests 8 --rounds 1\npython3 load.py compare vllm-1 llama-8bit-1\npython3 load.py compare vllm-8 llama-8bit-8'),
+    ],
+    verify: [s('Check that all comparisons are saved, and that the schema works.', "python3 load.py compare vllm-1 llama-1 | grep -F 'All tokens per second'\npython3 load.py compare vllm-8 llama-8 | grep -F 'All tokens per second'\npython3 load.py compare vllm-8 llama-8bit-8 | grep -F 'All tokens per second'\npython3 form.py --schema | grep -F 'can use it   24 of 24'")],
+    cleanup: [s('Remove the server. The models stay on your disk for the next lab. To delete everything, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'vLLM: Structured outputs', url: 'https://docs.vllm.ai/en/stable/features/structured_outputs/' },
+      { title: 'llama.cpp: HTTP server', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md' },
+      { title: 'JSON Schema', url: 'https://json-schema.org/learn/getting-started-step-by-step' },
+    ],
+  },
 ];

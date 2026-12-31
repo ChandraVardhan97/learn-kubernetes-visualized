@@ -9,7 +9,7 @@ const root = process.env.KV_TEST_BUNDLE;
 const scratch = process.env.KV_TEST_ROOT;
 assert(root && scratch && resolve(root) === resolve(scratch, 'downloads') &&
   resolve(process.env.KUBECONFIG ?? '') === resolve(root, '.kv-lab', 'kubeconfig'), 'Use scripts/run-labs.sh with an isolated cluster');
-const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20', 'm32', 'm33', 'm34', 'm35', 'm36', 'm37', 'm38', 'm39', 'm40', 'm41']);
+const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20', 'm32', 'm33', 'm34', 'm35', 'm36', 'm37', 'm38', 'm39', 'm40', 'm41', 'm42']);
 const catalog = labs.flatMap(lab => lab.exercises.map(exercise => ({ lab, exercise })));
 const exact = catalog.some(({ exercise }) => exercise.id === mode);
 const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || (mode === 'smoke' && smoke.has(lab.id)) ||

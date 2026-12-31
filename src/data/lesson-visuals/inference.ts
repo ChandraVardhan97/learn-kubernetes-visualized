@@ -120,4 +120,10 @@ export const inference = {
   'm41-l02-choose': explain('How do you get a smaller model?', 'Choose a format for your chip, find or make the model, and test it.', 'Chip and limit', 'Find it', 'Make it', 'Accept'),
   'm41-l03-guess': explain('How can a server write five words at once?', 'Something cheap guesses them, and the model checks all of them in one step.', 'Search', 'Guess', 'Check', 'Accept'),
   'm41-l03-sum': explain('When do guesses pay off?', 'When many are right and the chip has time left. A full server has none.', 'A copy', 'A story', 'Eight guests'),
+  'm42-l01-mask': explain('How can an answer be forced into a format?', 'Before each word, the engine crosses out every word that would break the format.', 'All words', 'The rule', 'Choose', 'Next rule'),
+  'm42-l01-tree': explain('How does SGLang find old texts?', 'All texts hang on one tree. What two of them share is stored once.', 'First text', 'It splits', 'It grows', 'It is cut'),
+  'm42-l02-map': explain('Which engine is made for what?', 'Many guests, one brand of GPU, or one person at a laptop.', 'Many guests', 'NVIDIA only', 'Any machine', 'One command'),
+  'm42-l02-seats': explain('Why does Ollama serve only one at a time?', 'It is made for one person. Each extra seat needs its own memory.', 'One seat', 'Queue', 'Four seats'),
+  'm42-l03-choose': explain('How do you choose an engine?', 'First cross out what cannot work. Then test the two that are left.', 'Must have', 'Two left', 'Your test', 'Decide'),
+  'm42-l03-swap': explain('How do you change the engine later?', 'Keep the common API in between, and move the guests in small steps.', 'One API', 'A small share', 'All guests'),
 } satisfies VisualStories;
