@@ -273,7 +273,7 @@ export const inferenceGuides: LabGuides = {
       },
       {
         id: 'guests', name: 'Guests', title: 'Eight guests at the same time', steps: solve(4), look: 'all tokens/s',
-        note: 'Your limit is a first token below one second at p95. In which line is it broken? One line above is the right load for your server.',
+        note: 'Take one second as the limit for the p95 of the first token. The last line that keeps it is the right load. On many laptops, even one guest breaks it, because the long prompts are read slowly. Then use twice the p95 of your first line.',
         picture: picture([terminal('guests', '8 guests', 'Shared workload'), pod('server', 'Model server', '98 tokens per second', 'ready'), object('wait', 'First token', 'p95 1.07 s', 'warning')],
           works('guests', 'server'), works('server', 'wait')),
         caption: 'More guests mean more work done, and a longer wait for each of them.',

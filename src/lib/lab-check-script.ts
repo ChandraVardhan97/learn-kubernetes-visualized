@@ -7,7 +7,7 @@ const site = 'https://learn-k8s.chandubodduluri.com';
 const checksOf = (exercise: Exercise): LabCheck[] => exercise.checks ?? [{
   text: 'Everything this lab asks for is in place',
   command: exercise.verify.flatMap(step => step.command ?? []).join('\n'),
-  hint: 'Go through the steps again and compare what you see with "Look for this in the output".',
+  hint: 'Go through the steps again. The page of this lab on the site shows what to look for in each output.',
 }];
 
 const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;

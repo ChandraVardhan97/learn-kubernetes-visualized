@@ -10,7 +10,7 @@ See how your text is cut, read what the model really gets, and change one settin
 
 **Requirements**
 
-- Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.
+- Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
 - Bash with curl and python3. To open the bundle you also need unzip.
 - Enough free memory. Stop other containers and practice clusters first, because a busy computer can need minutes for one answer.

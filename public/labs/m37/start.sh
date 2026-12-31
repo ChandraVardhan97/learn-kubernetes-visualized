@@ -3,7 +3,11 @@ source "$(dirname "$0")/_common.sh"
 # How much memory the server may use for notes. The first word after the command changes it.
 CACHE=${1:-64M}
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo 'Starting the model server. This takes one to three minutes.'
+else
+  echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
+fi
 # The model file uses the number format bfloat16. Many ARM chips, such as the Apple M1,
 # cannot calculate with it, and the server would crash. float16 works on them.
 DTYPE=auto

@@ -48,7 +48,7 @@ export const labRequirements = [
 ];
 
 export const dockerRequirements = [
-  'Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.',
+  'Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.',
   'Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.',
 ];
 export const requirementsOf = (lab: Pick<Lab, 'dockerOnly'>) => lab.dockerOnly ? dockerRequirements : labRequirements;

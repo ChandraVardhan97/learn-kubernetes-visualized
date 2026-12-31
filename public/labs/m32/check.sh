@@ -14,7 +14,7 @@ check() {
 echo "Checking $lab ..."
 case "$lab" in
   m32)
-    check 'Everything this lab asks for is in place' 'Go through the steps again and compare what you see with "Look for this in the output".' <<'CHECK'
+    check 'Everything this lab asks for is in place' 'Go through the steps again. The page of this lab on the site shows what to look for in each output.' <<'CHECK'
 (
   set -euo pipefail
   curl -sf http://127.0.0.1:8000/v1/models | grep -F '"id":"HuggingFaceTB/SmolLM2-360M-Instruct"'

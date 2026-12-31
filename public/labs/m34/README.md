@@ -10,7 +10,7 @@ Train a model from nothing on the menu of the Mango Tree, teach it to answer que
 
 **Requirements**
 
-- Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.
+- Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
 - Bash with curl and python3. To open the bundle you also need unzip.
 - Enough free memory and processor time. Stop other containers and practice clusters first, because training uses the whole processor.

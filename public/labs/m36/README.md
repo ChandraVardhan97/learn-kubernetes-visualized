@@ -10,7 +10,7 @@ Take single requests apart, use old notes again, switch the KV cache off, and fi
 
 **Requirements**
 
-- Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.
+- Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
 - Bash with curl and python3. To open the bundle you also need unzip.
 - Enough free memory and processor time. Stop other containers and practice clusters first, or your numbers will jump.
@@ -26,7 +26,7 @@ No container called kv-model exists, and port 8000 on your computer is free.
 - You know the reading speed and the writing speed of your own server.
 - You have seen a first token that came much earlier, because the server used old notes.
 - You know how much longer an answer takes without the KV cache.
-- You can say how many guests your server can serve with a first token below one second.
+- You can say how many guests your server can serve within a limit that you have set for the p95 of the first token.
 
 ## Setup
 
@@ -73,7 +73,7 @@ No container called kv-model exists, and port 8000 on your computer is free.
    python3 measure.py disturb
    ```
 
-5. Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to five minutes.
+5. Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to five minutes. Then choose the highest number of guests that you would promise.
 
    ```bash
    python3 measure.py guests

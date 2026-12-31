@@ -10,7 +10,7 @@ Round the weights of a real model to 8, 4, 3, 2 and 1 bits, find the point where
 
 **Requirements**
 
-- Docker with at least 6 GB of memory, and about 12 GB of free disk space. You need no cluster and no graphics card.
+- Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
 - Bash with curl and python3. To open the bundle you also need unzip.
 - Enough free memory and processor time. Stop other containers and practice clusters first.
@@ -67,7 +67,7 @@ No container called kv-model exists.
    bash shrink.sh make 8 4
    ```
 
-4. Train two tiny models on the menu of the Mango Tree. One is rounded to three values at the end, the other one is trained with them. This takes two to five minutes.
+4. Train two tiny models on the menu of the Mango Tree. One is rounded to three values at the end, the other one is trained with them. This takes two to six minutes.
 
    ```bash
    bash shrink.sh tiny

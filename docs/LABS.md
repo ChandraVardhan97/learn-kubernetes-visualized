@@ -56,7 +56,7 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | Module | Exercise | Boundary |
 | --- | --- | --- |
 | m23 | First Deployment, a deleted Pod that comes back, and scaling | Nothing outside the cluster |
-| m32 | A small model on the processor, one answer in one piece and one as a stream | Needs Docker with 6 GB of memory and about 12 GB of free disk space. The server listens on 127.0.0.1 only. The model stays in the volume kv-models until `bash cleanup.sh --all` |
+| m32 | A small model on the processor, one answer in one piece and one as a stream | Needs Docker with 4 GB of memory, better 6 GB, and about 12 GB of free disk space. The server listens on 127.0.0.1 only. The model stays in the volume kv-models until `bash cleanup.sh --all` |
 | m33 | How text is cut into tokens, the chat template, temperature, top_p and three ways to end an answer | The same server, model and volume as m32. Only one of the model labs can run at a time |
 | m34 | Training a tiny model, its loss, fine-tuning on questions, forgetting, and mixing in old text | PyTorch from the image of m32, on the processor, without network. Three trainings of about one minute or less on four cores |
 | m35 | Number formats, rounding to 8, 4, 3, 2 and 1 bits, perplexity, real 8-bit and 4-bit files, training with three values | llama.cpp tools with a pinned digest, and the model of m32 from the same volume. The rounding to low bits is done in PyTorch, because the smallest llama.cpp formats do not fit the rows of this model |
