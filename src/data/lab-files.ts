@@ -315,5 +315,19 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "steps.py",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m40": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "engine.sh",
+    "model.py",
+    "engine.py",
+    "engine_solution.py",
+    "check_engine.py",
+    "server.py",
+    "load.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

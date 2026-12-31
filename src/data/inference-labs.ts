@@ -231,4 +231,31 @@ export const inferenceLabs: Exercise[] = [
       { title: 'vLLM: Engine arguments', url: 'https://docs.vllm.ai/en/stable/configuration/engine_args/' },
     ],
   },
+  {
+    id: 'm40', title: 'Build a tiny engine',
+    objective: 'Turn a terribly slow engine into a good one, in three small steps, and let it race against vLLM.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'A text editor, and a little knowledge of Python. You do not need to install PyTorch, because it runs in the container.', 'All files of this lab in one folder.', 'An internet connection for the first start. The model of the first lab is used again if you kept it.'],
+    initial: 'No container called kv-model exists, and port 8000 on your computer is free. The file engine.py works, but it is slow and has three gaps.',
+    expected: [
+      'Your engine reads each token only once.',
+      'Short answers do not wait for long ones, and no step is bigger than its budget.',
+      'A second question about the same menu does not read the menu again.',
+      'The measuring tool of the first Intermediate lab works with your engine.',
+    ],
+    setup: [s('Start the workshop, a container with Python and PyTorch.', 'bash start.sh')],
+    diagnose: [s('Test the engine as it is. It writes good sentences, and all three parts say "not yet". This takes a minute or two.', 'bash engine.sh 1 2 3 || true')],
+    solution: [
+      s('Open engine.py in your editor, and look for YOUR TURN. Change new_tokens() for part 1, plan() for part 2, and remember() and look_up() for part 3. After each part, run its test, for example: bash engine.sh 1'),
+      s('Compare your code with ours. This prints the lines that differ.', 'diff engine.py engine_solution.py || true'),
+      s('To go on with our version, use these lines. Yours is kept as my_engine.py.', '[ -f my_engine.py ] || cp engine.py my_engine.py\ncp engine_solution.py engine.py\nbash engine.sh 1 2 3'),
+      s('Open the door, and ask your engine a question.', "bash engine.sh serve\ncurl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' \\\n  -d '{\"messages\":[{\"role\":\"user\",\"content\":\"What goes well with lentil soup?\"}],\"max_tokens\":30}'"),
+      s('Measure it with the tool that you used for vLLM. This takes one to four minutes.', 'python3 load.py run tiny --rounds 1'),
+    ],
+    verify: [s('Check that all three parts work.', "bash engine.sh 1 2 3 | grep -F 'All tested parts work.'")],
+    cleanup: [s('Remove the container. Your files stay in this folder. The model stays on your disk for the next lab. To delete the downloads too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'nano-vllm: A small engine to read', url: 'https://github.com/GeeeekExplorer/nano-vllm' },
+      { title: 'safetensors: The format', url: 'https://github.com/huggingface/safetensors' },
+    ],
+  },
 ];

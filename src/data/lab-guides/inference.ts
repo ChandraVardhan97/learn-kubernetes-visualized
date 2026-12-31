@@ -451,4 +451,54 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m40: {
+    icon: 'file',
+    summary: 'Three gaps in a small Python file. Close them, and you have an engine with batching, a cache and an API.',
+    intro: 'This lab is optional. It needs a bit of Python. If you get stuck, our version is in the same folder, and you can go on from there.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the workshop', steps: setup, look: 'The workshop is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([object('files', 'Your files', 'engine.py', 'active'), pod('box', 'Container', 'Python and PyTorch', 'ready')], works('files', 'box', 'copied for each test')),
+        caption: 'You change the file on your computer. Each test copies it into the container.',
+      },
+      {
+        id: 'slow', name: 'Slow', title: 'Test the slow engine', steps: diagnose(), look: 'not yet',
+        picture: picture([object('one', 'Part 1', 'Reads all again', 'failed'), object('two', 'Part 2', 'One guest at a time', 'failed'), object('three', 'Part 3', 'Forgets the menu', 'failed')]),
+        caption: 'The words are right, and the way there is far too long.',
+      },
+      {
+        id: 'write', name: 'Your turn', title: 'Write the three parts', steps: solve(0),
+        picture: picture([object('one', 'new_tokens()', '1 line', 'active'), object('two', 'plan()', 'About 10 lines', 'active'), object('three', 'remember(), look_up()', 'About 12 lines', 'active')]),
+        caption: 'The lessons of this module explain each part. Take one after the other.',
+      },
+      {
+        id: 'compare', name: 'Compare', title: 'Compare with our version', steps: solve(1),
+        picture: picture([object('mine', 'engine.py', 'Yours'), object('ours', 'engine_solution.py', 'Ours')], linked('mine', 'ours')),
+        caption: 'If your tests are green, your version is as good as ours. Different code is fine.',
+      },
+      {
+        id: 'use', name: 'Our version', title: 'Go on with a complete engine', steps: solve(2), look: 'All tested parts work.',
+        note: 'You can skip this step if your own version passes all three tests.',
+        picture: picture([object('one', 'Part 1', 'Done', 'ready'), object('two', 'Part 2', 'Done', 'ready'), object('three', 'Part 3', 'Done', 'ready')]),
+        caption: 'Compare the number of tokens with the first test: 62 and not 1,212 in part 1.',
+      },
+      {
+        id: 'serve', name: 'Open', title: 'Open the door', steps: solve(3), look: '"finish_reason"',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'Your engine', 'Port 8000', 'ready')], works('you', 'server', 'curl')),
+        caption: 'The same address and the same format as vLLM. A program would not notice the difference.',
+      },
+      {
+        id: 'race', name: 'Race', title: 'Measure your engine', steps: solve(4), look: 'All tokens per second',
+        note: 'If you saved a baseline in the lab Measure honestly, compare the two numbers. Our engine reached a third of vLLM.',
+        picture: picture([pod('tiny', 'Your engine', '17 tokens/s', 'warning'), pod('vllm', 'vLLM', '51 tokens/s', 'ready')]),
+        caption: 'These are our numbers. Now you know enough to say where the difference comes from.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'All tested parts work.',
+        picture: picture([pod('engine', 'Your engine', 'Notes, batch, cache', 'ready')]),
+        caption: 'You have built an inference engine.',
+      },
+    ],
+  },
 };

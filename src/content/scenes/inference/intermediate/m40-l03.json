@@ -1,0 +1,495 @@
+[
+  {
+    "id": "m40-l03-book",
+    "title": "The book of old notes",
+    "kind": "flow",
+    "description": "Two guests ask about the same menu.",
+    "assumption": "One block has 16 tokens. The book has room for 256 blocks.",
+    "frames": [
+      {
+        "title": "The first guest is finished",
+        "narration": "The engine cuts the notes into blocks and writes them into the book.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Request 1",
+            "type": "object",
+            "state": "ready",
+            "detail": "375 + 8 tokens"
+          },
+          {
+            "id": "b",
+            "label": "Book",
+            "type": "cache",
+            "state": "active",
+            "detail": "23 blocks"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "b",
+            "label": "remember",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The second guest comes",
+        "narration": "The engine goes through the fingerprints from the beginning.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Request 2",
+            "type": "object",
+            "state": "active",
+            "detail": "375 tokens"
+          },
+          {
+            "id": "f",
+            "label": "Fingerprints",
+            "type": "object",
+            "state": "active",
+            "detail": "Block 1 to 23"
+          },
+          {
+            "id": "b",
+            "label": "Book",
+            "type": "cache",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "f",
+            "to": "b",
+            "label": "look up",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The first miss",
+        "narration": "22 blocks are known. Block 23 is different, so the search stops.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Blocks 1 to 22",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Found"
+          },
+          {
+            "id": "m",
+            "label": "Block 23",
+            "type": "object",
+            "state": "warning",
+            "detail": "Not found"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Read the rest",
+        "narration": "The guest starts with 352 tokens in the notes. Only 23 are left.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "352 tokens"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Reads 23"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Everything is known",
+        "description": "Somebody sends exactly the same prompt, and the look-up takes all tokens.",
+        "frames": [
+          {
+            "title": "Nothing to read",
+            "narration": "All tokens are in the notes. The list of new tokens is empty.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Notes",
+                "type": "cache",
+                "state": "ready",
+                "detail": "All tokens"
+              },
+              {
+                "id": "w",
+                "label": "New tokens",
+                "type": "object",
+                "state": "failed",
+                "detail": "None"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "No scores",
+            "narration": "Without a trip through the model there is no next word. The guest waits for ever.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Has nothing to do"
+              },
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "g",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Leave out the last one",
+            "narration": "The look-up uses all tokens but the last. So there is always something to read.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Notes",
+                "type": "cache",
+                "state": "active",
+                "detail": "Without the last block"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Reads the last block"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m40-l03-door",
+    "title": "Two kinds of threads",
+    "kind": "flow",
+    "description": "Guests come at any time. The engine works in steps.",
+    "assumption": "vLLM uses separate processes in place of threads.",
+    "frames": [
+      {
+        "title": "A guest knocks",
+        "narration": "A thread of its own cuts the text into tokens and puts the request into the inbox.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "h",
+            "label": "Thread of the guest",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "Inbox",
+            "type": "object",
+            "state": "ready",
+            "detail": "1 request"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "h",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "h",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The engine takes it",
+        "narration": "Between two steps, the engine empties the inbox. Only it touches the scheduler.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Inbox",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Engine thread",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A step",
+        "narration": "Every guest in the plan gets one token, each into the right queue.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Engine thread",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Queue of A",
+            "type": "object",
+            "state": "ready",
+            "detail": "1 token"
+          },
+          {
+            "id": "b",
+            "label": "Queue of B",
+            "type": "object",
+            "state": "ready",
+            "detail": "1 token"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Out of the door",
+        "narration": "The thread of the guest turns tokens into text and sends it. The engine is already in the next step.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Queue of A",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "h",
+            "label": "Thread of the guest",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Reads"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "h",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "h",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The slow phone",
+        "description": "The engine sends the text to the guests by itself.",
+        "frames": [
+          {
+            "title": "A slow line",
+            "narration": "One guest sits in a train. Sending takes two seconds.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Sends"
+              },
+              {
+                "id": "g",
+                "label": "Guest in the train",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Slow line"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Everybody waits",
+            "narration": "During this time the engine cannot do a step.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Stands still"
+              },
+              {
+                "id": "o",
+                "label": "7 other guests",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Get nothing"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "o",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Queues between them",
+            "narration": "Now only the thread of this guest is slow. The engine drops the token into the queue and goes on.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "object",
+                "state": "ready",
+                "detail": "Keeps the tokens"
+              },
+              {
+                "id": "g",
+                "label": "Guest in the train",
+                "type": "actor",
+                "state": "active",
+                "detail": "Slow line"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "q",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

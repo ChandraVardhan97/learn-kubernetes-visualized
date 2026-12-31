@@ -1,0 +1,222 @@
+---
+{
+  "lessonId": "m40-l01",
+  "title": "Build a tiny engine",
+  "description": "Read a complete model in 150 lines of Python, let it write its first words, and find out why it gets slower with every word.",
+  "level": "intermediate",
+  "module": "m40",
+  "order": 1,
+  "minutes": 24,
+  "prerequisites": [
+    "m39-l03"
+  ],
+  "objectives": [
+    "Read a file with weights without any special tool.",
+    "Point to the place in the code where a model reads, where it looks back and where it chooses.",
+    "Give your engine a KV cache, and prove that it does less work."
+  ],
+  "concepts": [
+    {
+      "id": "m40-l01-file",
+      "title": "The file with the weights",
+      "scene": "m40-l01-model"
+    },
+    {
+      "id": "m40-l01-forward",
+      "title": "One trip through the model",
+      "scene": "m40-l01-model"
+    },
+    {
+      "id": "m40-l01-loop",
+      "title": "The loop that writes",
+      "scene": "m40-l01-loop"
+    },
+    {
+      "id": "m40-l01-notes",
+      "title": "Keep the notes",
+      "scene": "m40-l01-loop"
+    }
+  ],
+  "sources": [
+    {
+      "title": "safetensors: The format",
+      "url": "https://github.com/huggingface/safetensors"
+    },
+    {
+      "title": "PyTorch: scaled_dot_product_attention",
+      "url": "https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html"
+    },
+    {
+      "title": "Paper: Llama",
+      "url": "https://arxiv.org/abs/2302.13971"
+    },
+    {
+      "title": "nano-vllm: A small engine to read",
+      "url": "https://github.com/GeeeekExplorer/nano-vllm"
+    }
+  ],
+  "lab": "m40",
+  "reviewed": "2026-12-31",
+  "testedWith": "PyTorch 2.13 from the vLLM 0.30.0 image, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## This module is optional
+
+You can serve models for years without ever writing an engine. But some people only believe a thing when they have built it. If you are one of them, take two hours for this module. If not, go on with [Do less work](/inference/intermediate/m41-l01/), and nothing will be missing.
+
+You need some Python: lists, classes and loops. You do not need to be an expert in PyTorch. We build an engine that really works: with batching, a prefix cache and an API like the one of vLLM. All of it has less than 500 lines. At the end you let it race against vLLM.
+
+The code is in the [lab of this module](/labs/m40/). It has two parts:
+
+- `model.py` is complete. It holds the model. In this lesson we read it.
+- `engine.py` works, but it is terribly slow. It has three gaps. Each lesson closes one of them.
+
+## The file with the weights
+
+Where do the 360 million numbers come from? From a file called `model.safetensors`. The format is so simple that you do not need a tool for it:
+
+```text
+8 bytes           how long is the table?
+the table, JSON   {"model.norm.weight": {"dtype": "BF16", "shape": [960], "data_offsets": [0, 1920]}, ...}
+all numbers       one after the other
+```
+
+So the loader is a loop over the table. It takes the bytes from `begin` to `end`, says that they are numbers with 16 bits, and gives them their shape:
+
+```python
+numbers = torch.frombuffer(data, dtype=torch.bfloat16, offset=8 + size + begin, count=(end - begin) // 2)
+weights[name] = numbers.view(entry["shape"]).float()
+```
+
+The format is also a safety feature. Older model files were Python pickles, and a pickle can run any program when you open it. A safetensors file contains only a table and numbers. Never load a pickle from somebody you do not know.
+
+At the end, `.float()` makes 32 bits out of 16. That doubles the memory to 1.4 GB. But every processor is good at it, and our engine should run everywhere.
+
+## One trip through the model
+
+Now the heart. `Model.step` takes tokens and returns a score for every word in the dictionary. In short form, this is the whole model:
+
+```python
+x = embedding[tokens]                       # each token becomes 960 numbers
+for layer in range(32):
+    x = x + attention(norm(x))              # look at earlier tokens
+    x = x + feed_forward(norm(x))           # think about each token alone
+scores = embedding.T @ norm(x[last])        # compare with all 49,152 words
+```
+
+You have seen each part in the first level. In the code you can see three details that no picture shows:
+
+**The plus signs.** A layer does not replace the numbers, it adds something to them. So information from the first layer can reach the last one without being changed 32 times.
+
+**Position is an angle.** Attention by itself does not know the order of the words. The function `turn` rotates pairs of numbers in the keys and queries, and the angle depends on the position in the text. This is called **RoPE**. For an engine it has an important consequence: a token's notes depend on its position. You cannot take the notes of a paragraph and use them at another place in another text.
+
+**Fewer notes than questions.** This model asks with 15 heads and has keys and values for only 5. `repeat_interleave(3)` lets three heads share the same notes. That is the **grouped-query attention** from the config file, and it is why the notes of this model need 40,960 bytes per token and not 122,880.
+
+<Scene id="m40-l01-model" />
+
+## The loop that writes
+
+Around the model, the engine has the loop that you know: plan, calculate, update. The update is short:
+
+```python
+token = int(torch.argmax(row))      # the highest score wins
+request.tokens.append(token)
+if token == request.end:            request.reason = "stop"
+elif len(request.answer) >= request.max_tokens:   request.reason = "length"
+```
+
+`argmax` always takes the best word. This is temperature 0. If you want to throw dice, this is the line to change.
+
+In the lab, `bash engine.sh 1` lets it write 24 tokens. And it does:
+
+```text
+Once upon a time, in a land far, far away, there was a cook named Ember. Ember was
+Part 1:   5.2 s, 24 steps, 1212 tokens read by the model
+  not yet. The model reads the same tokens again and again.
+```
+
+It is the same story that vLLM tells for this question, word for word. The calculation is right. But look at the number of tokens. The prompt has 39, the answer 24, and the model has read 1,212.
+
+## Your turn: keep the notes
+
+This is the gap in the starter file:
+
+```python
+def new_tokens(self, request):
+    # This forgets all notes before each step and reads the complete text again.
+    request.notes = Notes(self.model.layers)
+    return request.tokens
+```
+
+The class `Notes` in `model.py` can already collect the keys and values: `attention` calls `notes.add`, and gets back the old ones together with the new ones. You only have to stop throwing them away. Then return the tokens that are not in the notes yet. `len(request.notes)` tells you how many are.
+
+Try it before you open our version. It is one line.
+
+What can go wrong? If you return one token too few, `F.linear` gets an empty list and complains. If you return one too many, you get no error at all. The model reads a word twice, its positions shift, and the text becomes strange. This is typical for engines: the worst mistakes do not crash. So the test compares the words, too.
+
+When it is right, you see this:
+
+```text
+Part 1:   1.6 s, 24 steps, 62 tokens read by the model
+```
+
+62 = 39 + 23. The last token is chosen and never read. You have built the most important trick of all engines, and it was one line.
+
+<Scene id="m40-l01-loop" />
+
+## What a real engine does better here
+
+Our `Notes` uses `torch.cat`. For every token, it creates a new, longer tensor and copies everything into it. For a text of 1,000 tokens, that is a copy of 40 MB per step. This is slower and slower, and for a moment you need the space twice. vLLM writes into blocks that were prepared at the start, and copies nothing.
+
+There is a second difference. For reading a prompt, our engine needs about ten times as long as vLLM on the same processor. vLLM uses 16-bit numbers and special instructions of the chip for big matrices. For writing one token for one guest, both are about equally fast, because there the memory is the limit, and good code does not help much. That fits what you know about prefill and decode.
+
+<RealLife title="the engine in the workshop">
+Apprentices who learn to repair cars take a small engine with one cylinder apart and put it together again. Nobody drives to work with it. But afterwards, when a big engine makes a noise, they know what is moving in there.
+
+And they have learned where to be careful: a part that is put in the wrong way round often makes no noise at first.
+</RealLife>
+
+## Mistakes that are easy to make
+
+**Comparing whole texts to test an engine.** Tiny differences in the sums can change a word after 50 tokens, although nothing is wrong. Compare the first few tokens, or the scores themselves with a small tolerance.
+
+**Forgetting `inference_mode`.** PyTorch normally remembers all steps so that it can train. This costs memory for every token, and it is never freed. The line `@torch.inference_mode()` switches it off.
+
+**Measuring on a busy machine.** While we tested, another container was calculating as well. One prompt then took 38 seconds and not 3. Two programs that both want all cores are far slower than one after the other.
+
+<KeyPoints>
+- A safetensors file is a table and a long row of numbers. It cannot run a program.
+- A layer adds two things: what attention finds in earlier tokens, and what the token works out alone.
+- Positions are part of the notes, so notes fit only at the same place after the same text.
+- The KV cache is one line in the engine: return only the tokens that were not read yet.
+- Most mistakes in an engine give strange words and no error. Test the words.
+</KeyPoints>
+
+<MayBeAsked ask="Write down, in pseudo code, how a language model generates text with a KV cache.">
+
+Start with the tokens of the prompt and empty notes. Run the model on all of them, which fills the notes, and take the scores of the last token. Then repeat: choose a token, add it to the text, stop if it is the end token or the limit is reached, and otherwise run the model on this one token with the notes. Point out what most people forget: the first token comes out of the prefill, the last chosen token is never read, and the position of the new token is the length of the notes. Then say what is missing for a server: batching, limits for memory, and what happens when the guest leaves.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A prompt has 200 tokens, and the answer 100. How many tokens does the model read with notes, and how many without?</summary>
+
+With notes: 200 + 99 = 299. Without: 200 + 201 + ... + 299 = 24,950. That is 83 times as many.
+
+</details>
+
+<details>
+
+<summary>Could an engine calculate the notes of every paragraph in a library in advance, and then put together any prompt from them?</summary>
+
+Not without tricks. The notes contain the position, and they contain what the tokens have seen before them. In another prompt, the paragraph stands at another place after other text. That is why only equal beginnings can be shared. There is research on repairing notes after they were moved, and it always costs some quality or some work.
+
+</details>
+
+Your engine now serves one guest properly. All others are standing at the door. In the next lesson they come in.

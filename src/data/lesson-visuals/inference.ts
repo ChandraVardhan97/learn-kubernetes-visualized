@@ -108,4 +108,10 @@ export const inference = {
   'm39-l02-hash': explain('How are old notes found again?', 'Every full block has a fingerprint, and it contains the one before.', 'First block', 'The chain', 'Look up', 'Read the rest'),
   'm39-l03-plan': explain('Who gets into the next step?', 'Writers first, then readers, then the queue, until the budget is used up.', 'Writers', 'Readers', 'Queue', 'Two steps later'),
   'm39-l03-push': explain('What if no block is free?', 'The guest who came last gives up all blocks, waits, and is read again.', 'Full', 'Pushed out', 'Waiting', 'Back again'),
+  'm40-l01-model': explain('What does the code of a model do?', 'It turns a token into numbers, changes them 32 times, and compares the result with all words.', 'Numbers', 'Look back', 'Think', 'Compare'),
+  'm40-l01-loop': explain('Why does the engine read so much?', 'Without notes it reads the complete text for each word. With notes it reads one token.', 'The prompt', 'Without notes', 'With notes'),
+  'm40-l02-row': explain('How do three guests share a step?', 'Their tokens stand in one tensor. Only attention treats them one by one.', 'The list', 'One tensor', 'Matrices', 'Attention'),
+  'm40-l02-plan': explain('What must a scheduler do?', 'Fill the places, give the writers their token, and give the rest to long prompts.', 'Fill places', 'Writers', 'The rest', 'Next guest'),
+  'm40-l03-book': explain('How does an engine remember?', 'It keeps old notes under their fingerprint, and looks from the beginning.', 'Remember', 'Look up', 'First miss', 'Read the rest'),
+  'm40-l03-door': explain('How do guests reach the engine?', 'They put requests into an inbox, and get their tokens from a queue of their own.', 'Knock', 'Take', 'Step', 'Send'),
 } satisfies VisualStories;
