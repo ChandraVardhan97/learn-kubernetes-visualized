@@ -1,6 +1,6 @@
 # Local labs
 
-The catalog has 44 labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
+The catalog has 50 labs. Six of them, m32 to m37, belong to the Inference course: they run a model in Docker and do not touch the practice cluster. The other 44 are the Kubernetes labs: at least one for each of the 30 modules, with three capstones in m20 and two labs each in m18, m22, m28 and m29, then six optional practice challenges and two labs in Going further (m21). The lab data under src/data supplies both the website and the generated README for each download. Manifests and helpers live under public/labs. Use the complete ZIP to keep each exercise’s files together.
 
 ## Create the disposable environment
 
@@ -47,7 +47,7 @@ Before deploying a changed lab bundle, use an Apple Silicon Mac and a fresh Wind
 
 1. Follow the public setup instructions with no preinstalled lab binaries. Check that all three nodes are Ready, run the m23 commands on the page, then clean up its resources and cluster.
 2. From the candidate's source checkout with its locked Node dependencies installed, run `bash scripts/run-labs.sh all /absolute/path/to/downloaded/kv-labs.zip`. Use Bash inside Ubuntu on Windows and keep the ZIP on the Ubuntu filesystem.
-3. Require all 44 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
+3. Require all 46 procedures and per-exercise cleanups to pass, including the offline restore and the final disposable cluster cleanup. Record the results in the PR before releasing. Keep the publish step pending if either supported release environment fails or has not been verified.
 
 Use smoke for a representative subset, all for the complete catalog, or pass an exercise ID such as m20-stateful or p02. Running m18 selects snapshot capture. Selecting m18-offline-restore also captures its prerequisite snapshot. The static validator checks the instructions, ZIP parity, namespaces, and Bash, Python and YAML syntax. With kubeconform on PATH, it checks compatible standard manifests against Kubernetes 1.37 schemas.
 
@@ -56,6 +56,12 @@ Use smoke for a representative subset, all for the complete catalog, or pass an 
 | Module | Exercise | Boundary |
 | --- | --- | --- |
 | m23 | First Deployment, a deleted Pod that comes back, and scaling | Nothing outside the cluster |
+| m32 | A small model on the processor, one answer in one piece and one as a stream | Needs Docker with 4 GB of memory, better 6 GB, and about 12 GB of free disk space. The server listens on 127.0.0.1 only. The model stays in the volume kv-models until `bash cleanup.sh --all` |
+| m33 | How text is cut into tokens, the chat template, temperature, top_p and three ways to end an answer | The same server, model and volume as m32. Only one of the model labs can run at a time |
+| m34 | Training a tiny model, its loss, fine-tuning on questions, forgetting, and mixing in old text | PyTorch from the image of m32, on the processor, without network. Three trainings of about one minute or less on four cores |
+| m35 | Number formats, rounding to 8, 4, 3, 2 and 1 bits, perplexity, real 8-bit and 4-bit files, training with three values | llama.cpp tools with a pinned digest, and the model of m32 from the same volume. The rounding to low bits is done in PyTorch, because the smallest llama.cpp formats do not fit the rows of this model |
+| m36 | Cold start, reading and writing speed, prefix caching, the cost without a KV cache, a long prompt that stops others, the shared workload with 1 to 8 guests | The server of m32. Without the cache means one request per token, each with its own cache salt |
+| m37 | Memory of three models on three GPUs, blocks and guests, preemption, a start that fails, a prediction that is tested | The sums need Python only. Then the server of m32 with 64, 16 and 128 MiB for its cache |
 | m01 | Container process, hostname, Pod IP and HTTP port | No internet exposure |
 | m02 | Deployment → ReplicaSet → replacement Pod | No application state replication |
 | m03 | Apply, UID, labels and annotation | No active-context change |

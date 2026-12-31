@@ -4,9 +4,10 @@ import ClusterPicture from '../../components/ClusterPicture';
 import CodeBlock from '../../components/CodeBlock.astro';
 import Icon from '../../components/Icon.astro';
 import { checkable, checkCommand } from '../../data/labs';
-import { labRequirements } from '../../data/lab-format';
+import { requirementsOf } from '../../data/lab-format';
 import { labPages, readableCommand } from '../../data/lab-guides';
 import { setup } from '../../data/lab-guides/format';
+import { courseOf, courses } from '../../data/modules';
 import '../../styles/cluster-picture.css';
 import '../../styles/lab-page.css';
 
@@ -24,7 +25,9 @@ const solved = (index: number) => guide.steps.slice(0, index).some(step => step.
    <h1>{exercise.title}</h1>
    <div>
     <p>{guide.intro}</p>
-    <p class="lab-before">First time here? <a href="/labs/#setup">Set up your practice cluster</a>, then open the <code>{lab.id}</code> folder in your terminal.</p>
+    {lab.dockerOnly
+     ? <p class="lab-before">This is a real model on the processor of your computer. You need Docker with 4 GB of memory, better 6 GB, and about 12 GB of free disk space, but no cluster. <a href="/labs/kv-labs.zip" download>Download the labs</a>, unzip them, and open the <code>{lab.id}</code> folder in your terminal.</p>
+     : <p class="lab-before">First time here? <a href="/labs/#setup">Set up your practice cluster</a>, then open the <code>{lab.id}</code> folder in your terminal.</p>}
    </div>
   </header>
 
@@ -91,7 +94,7 @@ const solved = (index: number) => guide.steps.slice(0, index).some(step => step.
     <h2>What counts as done</h2>
     <ul>{exercise.expected.map(item => <li>{item}</li>)}</ul>
     <details><summary>What you need, and how the lab starts</summary>
-     <ul>{[...labRequirements, ...exercise.requirements].map(item => <li>{item}</li>)}</ul>
+     <ul>{[...requirementsOf(lab), ...exercise.requirements].map(item => <li>{item}</li>)}</ul>
      <p>{exercise.initial}</p>
     </details>
    </section>
@@ -105,7 +108,7 @@ const solved = (index: number) => guide.steps.slice(0, index).some(step => step.
    <section>
     <h2>Read more</h2>
     <ul>
-     <li><a href={`/curriculum/#${module.id}`}>Lessons: {module.title}</a></li>
+     <li><a href={`${courses[courseOf(module)].home}#${module.id}`}>Lessons: {module.title}</a></li>
      {exercise.sources.map(source => <li><a href={source.url}>{source.url.startsWith('https://kubernetes.io/') && 'Kubernetes docs: '}{source.title}</a></li>)}
     </ul>
    </section>

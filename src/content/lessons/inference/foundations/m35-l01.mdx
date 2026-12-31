@@ -1,0 +1,210 @@
+---
+{
+  "lessonId": "m35-l01",
+  "title": "How a number is stored",
+  "description": "A model is a long list of numbers. See what 32, 16 and 8 bits can hold, and why a wrong format can crash a server.",
+  "level": "foundations",
+  "module": "m35",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": [
+    "m34-l03"
+  ],
+  "objectives": [
+    "Explain range and precision with sign, exponent and fraction.",
+    "Tell FP32, FP16, BF16, FP8 and INT8 apart.",
+    "Work out memory for weights and cache in each format, and pick a format that your chip supports."
+  ],
+  "concepts": [
+    {
+      "id": "m35-l01-bits",
+      "title": "Bits, range and precision",
+      "scene": "m35-l01-parts"
+    },
+    {
+      "id": "m35-l01-formats",
+      "title": "FP32, FP16 and BF16",
+      "scene": "m35-l01-parts"
+    },
+    {
+      "id": "m35-l01-eight",
+      "title": "Two kinds of 8 bits",
+      "scene": "m35-l01-parts"
+    },
+    {
+      "id": "m35-l01-hardware",
+      "title": "What the chip can calculate",
+      "scene": "m35-l01-chip"
+    }
+  ],
+  "sources": [
+    {
+      "title": "NVIDIA: What is mixed precision training?",
+      "url": "https://docs.nvidia.com/deeplearning/performance/mixed-precision-training/index.html"
+    },
+    {
+      "title": "PyTorch: Tensor data types",
+      "url": "https://docs.pytorch.org/docs/stable/tensor_attributes.html"
+    },
+    {
+      "title": "Paper: FP8 Formats for Deep Learning",
+      "url": "https://arxiv.org/abs/2209.05433"
+    },
+    {
+      "title": "vLLM: Engine arguments, dtype",
+      "url": "https://docs.vllm.ai/en/stable/configuration/engine_args/"
+    }
+  ],
+  "lab": "m35",
+  "reviewed": "2026-12-30",
+  "testedWith": "SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The server that died on its first question
+
+When we built the first lab of this course, it worked on our test machine. On a MacBook, the same server started, said that it was ready, and crashed on its first question. The model was the same, the program was the same, and there was enough memory.
+
+The difference was how the numbers were written. The file uses a format called BF16, and that chip has no instructions for it. The cure was one option in the start command: `--dtype float16`.
+
+In this module you learn what stands behind such names. It is worth it, because the number format decides four things at once: memory, speed, quality, and on which chips your model runs.
+
+## Bits are places on a form
+
+A bit is a place that holds 0 or 1. With 8 bits you can write 256 different patterns, with 16 bits you can write 65,536. That is all. The question is which numbers these patterns stand for.
+
+Weights are numbers such as 0.161, -0.067 or 0.003. Most are small, and a few are much bigger. A format for them works like the notation that you may know from school:
+
+```text
+0.00067  =  6.7 x 10^-4
+```
+
+There are two parts. The digits "6.7" say how *exact* the number is. The "-4" says how big or small it is. Computers do the same with powers of two, and give each part a fixed number of bits:
+
+- the **sign** takes 1 bit,
+- the **exponent** gives the range, from tiny to huge,
+- the **fraction** gives the precision, so how many digits you keep.
+
+This is called a floating-point number, or FP for short. If you have 16 bits, you must decide: more range, or more precision?
+
+## The three formats that you will meet every day
+
+| Format | Bits for range, precision | Biggest number |
+| --- | --- | --- |
+| FP32 | 8 and 23 | 3 x 10^38 |
+| FP16 | 5 and 10 | 65,504 |
+| BF16 | 8 and 7 | 3 x 10^38 |
+
+FP32 is the careful one. Training often keeps its weights in it. FP16 and BF16 both cut the size in half, and they cut in different places. FP16 keeps more digits. BF16, made by Google for its AI chips, keeps the full range of FP32 and gives up digits instead.
+
+Look at what is left of two numbers:
+
+| | 0.1 | 3.14159 |
+| --- | --- | --- |
+| FP32 | 0.1000000015 | 3.1415901 |
+| FP16 | 0.0999756 | 3.140625 |
+| BF16 | 0.1000977 | 3.140625 |
+
+None of them can store 0.1 exactly, not even FP32. BF16 is a little rougher. For weights this hardly matters. Every score is the sum of thousands of products, and small errors in different directions mostly cancel out.
+
+Range is a different story. During a calculation, some numbers get big. If a result goes above 65,504 in FP16, it becomes "infinity". One infinity spreads through all layers after it, and the answer turns into "!!!!!!!!" or nothing at all. This is called an **overflow**. With BF16 it practically never happens, and this is why most models today are published in BF16.
+
+<Scene id="m35-l01-parts" />
+
+<RealLife title="the price list on the wall">
+
+Maya paints prices on small tiles, with room for three characters. She can write "4.5" or "450". For a dish that costs 1,200, she has no tile. Or she decides that all prices are in tens: then "120" means 1,200, but 4.50 cannot be written any more.
+
+More room for big prices, or more exact small ones: with a fixed number of characters, you must choose. Here the comparison stops: Maya chooses once for the wall, and the exponent of a floating-point number is chosen again for every number.
+
+</RealLife>
+
+## Two kinds of 8 bits
+
+With 8 bits, there are only 256 patterns, and two families of formats:
+
+**FP8** is still a floating-point number, with a tiny exponent and a tiny fraction. The common version has 4 bits for the range and 3 for the precision. Its steps are small near zero and big far away from it.
+
+**INT8** is an integer from -128 to 127. All steps have the same size. An integer cannot say 0.161, so there is one more number for each group of weights: the **step size**. The real weight is the integer times the step.
+
+```text
+integer 127 x step 0.00127 = 0.161
+```
+
+So INT8 needs a little extra space for the steps, and somebody must choose them well. This choice is what quantization is about, and it fills the next lesson.
+
+## What it means for memory
+
+The sum is always the same: weights times bits, divided by 8.
+
+| 7 billion weights | Bits | Memory |
+| --- | --- | --- |
+| FP32 | 32 | 28 GB |
+| FP16 or BF16 | 16 | 14 GB |
+| FP8 or INT8 | 8 | 7 GB |
+
+You already know the second effect. In decode, all weights are read once for every token. Half the bytes means that the memory can deliver them twice as often. A smaller format makes answers faster, even if the chip calculates no faster at all.
+
+But the weights are not the only numbers. There are three groups, and each can have its own format:
+
+1. **Weights** are fixed. They can be prepared slowly and carefully before the start.
+2. **Activations** are the numbers that travel through the layers. They are new for every token, so they must be converted on the fly.
+3. **The KV cache** is kept for each guest, and it is often the biggest part on a busy server.
+
+When somebody says "it is an 8-bit model", ask which of the three they mean. Mostly it is only the weights. For our small model in BF16, one token takes 40,960 bytes of cache. If you shrink the weights to 8 bits, it is still 40,960 bytes.
+
+## The chip has the last word
+
+A format is only useful if the chip has instructions for it. If not, there are three possible results. The engine converts the numbers to another format first, which costs time or memory. Or it uses a slow path. Or it crashes, as on our MacBook.
+
+The first question is therefore: which formats does my chip calculate with? For NVIDIA GPUs, BF16 has been there since the Ampere generation of 2020, and FP8 since Hopper and Ada in 2022. Many ordinary processors got BF16 only recently, and older laptops do not have it.
+
+In vLLM, the option `--dtype` sets the format for models that are not quantized. The value `auto` takes what the config file says. If you must use FP16 for a BF16 model, the conversion is easy. It keeps every digit, but very small numbers become zero and very big ones overflow. Test the answers after such a change.
+
+<Scene id="m35-l01-chip" />
+
+## Three wrong pictures
+
+**"16 bits instead of 32 makes the model half as good."** For inference, you will hardly be able to measure a difference. The last digits of a weight carry almost no knowledge.
+
+**"FP16 and BF16 are the same, both have 16 bits."** They have the same size and a different range. A model that works in BF16 can overflow in FP16.
+
+**"FP32 is the safe choice for the server."** It doubles the memory and halves the speed limit, and the extra digits are zeros if the file is in BF16. You cannot get back digits that were never saved.
+
+<KeyPoints>
+
+- A floating-point number has a sign, an exponent for the range and a fraction for the precision.
+- FP16 has more digits, BF16 has more range. Most models are published in BF16.
+- INT8 has equal steps and needs a step size for each group of weights. FP8 has small steps near zero.
+- Fewer bytes for the weights mean less memory and a higher speed limit in decode.
+- Weights, activations and KV cache can each have their own format. The chip must support it.
+
+</KeyPoints>
+
+<MayBeAsked ask="A model gives good answers in BF16. In FP16 on an older GPU, some answers are only exclamation marks. What happened?">
+
+Name it: overflow. FP16 ends at 65,504, and some activations of this model get bigger, so they become infinity and then "not a number". Every score after that is worthless, and the engine always picks the same token. Then say how you would prove it: the same prompt in both formats at temperature 0, and a look for infinite values. The cure is a chip with BF16, FP32 for the layers that overflow, or a version of the model that was prepared for FP16.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model with 13 billion weights comes in BF16. Your GPU has 24 GB. Does it fit, and what about FP8?</summary>
+
+In BF16 the weights need 26 GB, so they do not fit. In FP8 they need 13 GB, and about 11 GB are left for the KV cache and the engine. The GPU must support FP8, or the engine has to convert.
+
+</details>
+
+<details>
+
+<summary>A file is in BF16. Somebody loads it with --dtype float32 "for better quality". What do they get?</summary>
+
+The same answers, or nearly the same, with twice the memory. The file has 7 bits for the fraction. The other 16 bits are filled with zeros. Only the calculation in between is a bit more exact.
+
+</details>
+
+You can now read the format in a file name. In the next lesson we take real weights, press them into 8 and 4 bits, and measure what gets lost. The [lab of this module](/labs/m35/) uses the same model.

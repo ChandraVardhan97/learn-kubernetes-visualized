@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reconcile, schedule, endpoints, authorize, bindVolume, operatorPlan } from '../src/lib/simulations';
+import { reconcile, schedule, endpoints, authorize, bindVolume, operatorPlan, batching, fit } from '../src/lib/simulations';
 import { importProgress, emptyProgress, nextLesson } from '../src/lib/progress';
 import { parseHistory } from '../src/lib/history-file';
 
@@ -66,5 +66,18 @@ describe('progress imports protect existing learning history', () => {
    expect(parseHistory(JSON.stringify({version:2,lessons,labs:['m06']})).labs).toEqual(['m06']);
    expect(parseHistory(JSON.stringify(lessons))).toEqual({version:2,lessons,labs:[],puzzles:[],quiz:{}});
    for (const bad of ['null','{"version":2}','{"version":2,"lessons":{"version":1,"completed":[],"bookmarks":[]},"labs":"m06"}','{"version":3}']) expect(() => parseHistory(bad)).toThrow();
+ });
+ it('fills a free place at once with continuous batching only', () => {
+   const fixed=batching([2,7,3],2,false), moving=batching([2,7,3],2,true);
+   expect(fixed.guests[2]).toEqual({start:7,end:10});
+   expect(moving.guests[2]).toEqual({start:2,end:5});
+   expect([fixed.steps,moving.steps]).toEqual([10,7]);
+   expect(batching([2,7,3],1,true)).toEqual(batching([2,7,3],1,false));
+ });
+ it('works out how many guests fit next to the weights', () => {
+   const model={weights:16.4,cachePerToken:147_456};
+   expect(fit(model,16,24,4000)).toMatchObject({fits:true,guests:7});
+   expect(fit(model,8,24,4000)).toMatchObject({weights:8.2,guests:21});
+   expect(fit({weights:65.5,cachePerToken:262_144},16,24,4000)).toMatchObject({fits:false,cache:0,guests:0});
  });
 });

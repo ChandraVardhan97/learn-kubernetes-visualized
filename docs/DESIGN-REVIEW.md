@@ -15,6 +15,9 @@ A lesson visual should look like the thing it explains. Each kind of Kubernetes 
 | Object, such as a Deployment | Document with a folded corner | White |
 | Storage | Cylinder | Light blue |
 | Terminal or client | Window with three dots | Ink |
+| Token | Ticket with a bite out of each side | White |
+| GPU | Chip with pins and a row of lights | Ink and yellow |
+| KV cache | Tray with a row of cells, some of them filled | Light blue |
 
 The cluster itself is the blue field behind the shapes.
 

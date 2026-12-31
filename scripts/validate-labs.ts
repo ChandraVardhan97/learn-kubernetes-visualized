@@ -35,7 +35,8 @@ for (const lab of labs) {
   if (lab.files.includes('check.sh')) assert.equal(readFileSync(join(root, lab.id, 'check.sh'), 'utf8'), labCheckScript(lab), lab.id + ': generated check.sh is stale');
   assert(lab.files.includes('_common.sh') && lab.files.includes('cleanup.sh'), lab.id + ': missing scoped helpers');
   const guard = readFileSync(join(root, lab.id, '_common.sh'), 'utf8');
-  assert(guard.includes('CONTEXT=kind-kv-lab') && guard.includes('NAMESPACE=kv-lab') && guard.includes('kind get nodes --name kv-lab'));
+  if (lab.dockerOnly) assert(guard.includes('NAME=kv-model') && guard.includes(`!= ${lab.id} ]`) && !guard.includes('kubectl'), lab.id + ': must only touch its own container');
+  else assert(guard.includes('CONTEXT=kind-kv-lab') && guard.includes('NAMESPACE=kv-lab') && guard.includes('kind get nodes --name kv-lab'));
   for (const exercise of lab.exercises) {
     assert(!exerciseIds.has(exercise.id), 'Duplicate exercise ' + exercise.id);
     assert(exercise.id === lab.id || exercise.id.startsWith(lab.id + '-'), 'Exercise IDs must belong to their lab');

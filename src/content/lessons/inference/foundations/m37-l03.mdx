@@ -1,0 +1,242 @@
+---
+{
+  "lessonId": "m37-l03",
+  "title": "Drivers, CUDA and other chips",
+  "description": "See the layers between a chip and your model, know which part comes from where, and find out what changes with AMD, TPU or Trainium.",
+  "level": "foundations",
+  "module": "m37",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": [
+    "m37-l02"
+  ],
+  "objectives": [
+    "Name the layers from the chip to the engine, and say who installs each one.",
+    "Check if a driver and a container image fit together.",
+    "Compare NVIDIA with AMD, Google TPU and AWS Trainium by the right questions."
+  ],
+  "concepts": [
+    {
+      "id": "m37-l03-layers",
+      "title": "The layers",
+      "scene": "m37-l03-layers"
+    },
+    {
+      "id": "m37-l03-compat",
+      "title": "Which driver for which image?",
+      "scene": "m37-l03-mismatch"
+    },
+    {
+      "id": "m37-l03-kubernetes",
+      "title": "From the node to the Pod",
+      "scene": "m37-l03-layers"
+    },
+    {
+      "id": "m37-l03-others",
+      "title": "Other chips",
+      "scene": "m37-l03-mismatch"
+    }
+  ],
+  "sources": [
+    {
+      "title": "NVIDIA: CUDA compatibility",
+      "url": "https://docs.nvidia.com/deploy/cuda-compatibility/"
+    },
+    {
+      "title": "NVIDIA Container Toolkit",
+      "url": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/index.html"
+    },
+    {
+      "title": "Kubernetes: Device plugins",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/"
+    },
+    {
+      "title": "AMD ROCm documentation",
+      "url": "https://rocm.docs.amd.com/en/latest/"
+    },
+    {
+      "title": "Google Cloud: TPU v6e",
+      "url": "https://docs.cloud.google.com/tpu/docs/v6e"
+    },
+    {
+      "title": "AWS Trainium",
+      "url": "https://aws.amazon.com/ai/machine-learning/trainium/"
+    }
+  ],
+  "lab": "m37",
+  "reviewed": "2026-12-31",
+  "testedWith": "Documentation of December 2026"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## "It worked on the other machine"
+
+Maya's team has a container image with a model server. It works on the first GPU machine. They start the same image on a second machine, with the same GPU, and get an error about a driver. They thought that a container brings everything along. For GPUs, this is not true: one important part always stays outside.
+
+In this lesson you learn which part that is. Most "the GPU does not work" evenings end with one of the few facts on this page.
+
+## The layers
+
+From the top to the bottom:
+
+| Layer | Example | Where it lives |
+| --- | --- | --- |
+| Engine | vLLM | In the image |
+| Framework | PyTorch | In the image |
+| Libraries | CUDA, cuBLAS, NCCL | In the image |
+| Driver | NVIDIA 580 | On the machine |
+| Chip | H100 | In the machine |
+
+**CUDA** is NVIDIA's platform for calculating on GPUs. It has a language, a compiler and libraries, for example for multiplying matrices or for moving data between GPUs. PyTorch uses these libraries, and vLLM uses PyTorch. You will hardly ever write CUDA yourself. But every layer above is built for a certain version of it.
+
+The **driver** is the program that talks to the chip. It belongs to the operating system, it needs the rights of the kernel, and all containers of the machine use the same one. This is the part that no image can bring.
+
+So how does a container get to the GPU? Docker does not know anything about GPUs. The **NVIDIA Container Toolkit** changes the start of the container: it brings in the device files and those parts of the driver that programs call. If it is missing, you see something like this. We asked for a GPU on a machine that has none:
+
+```text
+$ docker run --rm --gpus all my-image
+docker: Error response from daemon: failed to discover GPU vendor from CDI:
+no known GPU vendor found
+```
+
+Read such an error by its layer. This one comes from Docker, so your image has not even been started. It makes no sense to look for the fault in vLLM.
+
+<Scene id="m37-l03-layers" />
+
+## Which driver for which image?
+
+There is one rule to remember: **the driver must be new enough for the CUDA libraries in the image.** A new driver runs old images. An old driver may not run new ones.
+
+NVIDIA makes this easier within one major version. Programs that were built with any CUDA 12 run on every driver that is new enough for CUDA 12:
+
+| CUDA in the image | Driver at least |
+| --- | --- |
+| 13.x | 580 |
+| 12.x | 525 |
+| 11.x | 450 |
+
+There are exceptions. Some new functions need a newer driver, and for data center GPUs there is an extra package that lets a newer CUDA run on an older driver. Look into the documentation before you rely on either of them.
+
+Now the most common misunderstanding. `nvidia-smi` prints a line with "CUDA Version". This is *not* the version that is installed. It is the newest version that this *driver* can work with. What your program uses is in the image. Ask both sides:
+
+```text
+nvidia-smi                                               the driver, and what it can do
+python3 -c "import torch; print(torch.version.cuda)"     what the image brings
+```
+
+The first number must not be smaller than the second, at least in the major version. This is a check of ten seconds, and it can save an evening.
+
+<Scene id="m37-l03-mismatch" />
+
+## From the node to the Pod
+
+In Kubernetes, the same layers exist, plus one more. The kubelet does not know what a GPU is. A **device plugin** runs on every GPU node, counts the chips and reports them. After that, the node has a new kind of resource, and a Pod can ask for it:
+
+```yaml
+resources:
+  limits:
+    nvidia.com/gpu: 1
+```
+
+The scheduler treats it like a number: this node has four, two are taken. It does not know if the model fits into the memory. That is your sum from the last lesson.
+
+So a GPU node needs a driver, the Container Toolkit, a device plugin, and usually a program that reports temperatures and errors. NVIDIA's **GPU Operator** installs all of them. In the intermediate level, we set this up step by step.
+
+Two habits help you from the first day:
+
+- **Write down a tested combination.** The chip, the driver, the image with its digest, and the model with its revision. Change one of them at a time.
+- **Update the driver like a kernel.** All Pods on this node lose the GPU meanwhile. Empty the node first.
+
+## Other chips
+
+NVIDIA has the longest history and the most software. But the same models run on other chips too, and they can be cheaper, or easier to get:
+
+| Chip | Memory | Reads |
+| --- | --- | --- |
+| AMD MI300X | 192 GB | 5,300 GB/s |
+| AWS Trainium2 | 96 GB | 2,900 GB/s |
+| Google TPU v6e | 32 GB | 1,638 GB/s |
+| For comparison: H100 | 80 GB | 3,350 GB/s |
+
+**AMD** builds GPUs that are used in the same way. Instead of CUDA, there is **ROCm**, which is open source. PyTorch and vLLM support it with images of their own. The driver, a container toolkit and a device plugin (`amd.com/gpu`) exist here too. The large memory is a real advantage: Qwen3-32B in 16 bits has room for 105 guests with 4,000 tokens, and on an H100 only for 6.
+
+**Google TPU** is not a GPU. It is made for multiplying large matrices, and it is offered in the Google cloud. One chip has little memory, so you nearly always use several, which are connected directly. A compiler called XLA translates the model before it runs. The first start can take long, and new lengths of texts can mean compiling again.
+
+**AWS Trainium** is made by Amazon for its own cloud. The software is called **Neuron**, and it also compiles the model. In spite of the name, it is used for inference as well.
+
+There are more: Intel, Apple's chips for work on your desk, and companies that build chips only for inference. The names will change. The questions stay the same:
+
+1. Does my engine support this chip, and exactly this model on it?
+2. Which formats can it calculate with: BF16, FP8, INT8?
+3. How much memory, and how fast? You can do both sums now.
+4. How do several chips talk to each other?
+5. Where can I get it, for how long, and what does a million tokens cost with *my* workload?
+6. If I want to leave, what do I have to change?
+
+The last question is about portability. An HTTP API like the one of vLLM stays the same on all chips. Your program does not notice what is behind it. So keep the special parts at the bottom, in the image and in the node, and you can change the chip later.
+
+<RealLife title="adapters and sockets">
+
+You bring your own hair dryer to a hotel in another country. The hair dryer is your image: everything is in it, except the electricity. The socket in the wall is the driver. You cannot bring it along, and it must deliver what your device needs. A new house has sockets for old and new devices. In an old house, your new device may stay dark.
+
+The label on the socket says how much it *can* deliver. It does not say which device is plugged in. That is the line in `nvidia-smi`.
+
+</RealLife>
+
+## Which layer is it?
+
+| You see | Look at |
+| --- | --- |
+| Docker finds no GPU | Container Toolkit |
+| `nvidia-smi` fails on the machine | Driver |
+| "Driver too old" in Python | Driver and CUDA in the image |
+| Pod is Pending, no `nvidia.com/gpu` | Device plugin |
+| Out of memory | Your sum |
+
+Always start at the bottom. If `nvidia-smi` does not work on the machine itself, nothing above it can work.
+
+## Three wrong pictures
+
+**"I have to install CUDA on the machine."** For containers, you do not. The machine needs the driver and the toolkit. The CUDA libraries are in the image. A second CUDA on the machine only causes confusion.
+
+**"The newest image is the best one."** It may need a newer driver than your nodes have. Pin the version, test it on one node, and then change the others.
+
+**"vLLM supports this chip, so my model runs on it."** Support is a table with many rows. A model, a format or an option can be missing on one chip. Test your exact combination before you sign a contract for a year.
+
+<KeyPoints>
+
+- The image brings the engine, PyTorch and the CUDA libraries. The machine brings the driver.
+- The driver must be new enough for the CUDA version in the image. New drivers run old images.
+- `nvidia-smi` shows which CUDA version the driver can handle, not which one is installed.
+- In Kubernetes, a device plugin makes the GPU countable. It does not check the memory.
+- Compare other chips by memory, bandwidth, formats, software support and cost per token.
+
+</KeyPoints>
+
+<MayBeAsked ask="A Pod with a GPU works on one node and fails on another one. How do you find the reason?">
+
+Compare the two nodes layer by layer, from the bottom. Does `nvidia-smi` work on both, and is the driver version the same? Is the chip really the same, with the same memory? Then start a small test container with a GPU on the bad node. If this fails, look at the Container Toolkit. If it works, compare the CUDA version of the image with the driver. If the Pod does not even start, look at the device plugin and at the resources of the node. If it starts and ends with "out of memory", check if somebody else uses the same GPU. Then say how you prevent it: nodes from one image, one tested combination, and an automatic test before a node may take real guests.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>`nvidia-smi` shows driver 535 and "CUDA Version: 12.2". Your new image was built with CUDA 13. Will it run? What about an image with CUDA 12.6?</summary>
+
+CUDA 13 needs at least driver 580, so this image will not run without an update or the special package. For CUDA 12.6, the driver has to be 525 or newer, and 535 is. So it should run, as long as the program does not use functions that need a newer driver.
+
+</details>
+
+<details>
+
+<summary>A colleague wants to move from H100 to MI300X because of the 192 GB. Name three things to check before the first machine is ordered.</summary>
+
+First, the software: does your version of the engine support your model on ROCm, with your format and your options? Second, the operation: images, drivers, the device plugin and your monitoring must be changed. Third, the real numbers: run your own workload on a rented machine for a few days, and compare goodput and cost per million tokens. The larger memory only helps if memory was your limit.
+
+</details>
+
+This is the end of Foundations. You know what a model is and how it is made. You can make it smaller, follow a request through it, measure what guests feel, and say which chip it needs. In the last [lab of this level](/labs/m37/), you do the sum for three models, and then you check it with a real server.

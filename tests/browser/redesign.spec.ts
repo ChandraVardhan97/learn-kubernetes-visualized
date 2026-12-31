@@ -88,7 +88,7 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
 
 test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
   test.setTimeout(150000);
-  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/'];
+  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/', '/inference/', '/inference/foundations/m32-l01/', '/inference/foundations/m32-l02/', '/inference/foundations/m32-l03/', '/inference/foundations/m33-l01/', '/inference/foundations/m33-l02/', '/inference/foundations/m33-l03/', '/inference/foundations/m34-l01/', '/inference/foundations/m34-l02/', '/inference/foundations/m34-l03/', '/inference/foundations/m35-l01/', '/inference/foundations/m35-l02/', '/inference/foundations/m35-l03/', '/inference/foundations/m36-l01/', '/inference/foundations/m36-l02/', '/inference/foundations/m36-l03/', '/inference/foundations/m37-l01/', '/inference/foundations/m37-l02/', '/inference/foundations/m37-l03/', '/labs/m32/', '/labs/m33/', '/labs/m34/', '/labs/m35/', '/labs/m36/', '/labs/m37/'];
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
@@ -99,7 +99,11 @@ test('the new pages fit every width and pass accessibility checks in both themes
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
       if (width === 768) continue;
       // A visual's buttons are dimmed until it loads, so wait for the one in view.
-      if (await page.locator('.scene-next').count()) await expect(page.locator('.scene-next').first()).toBeEnabled();
+      const next = page.locator('.scene-next').first();
+      if (await next.count()) {
+        await next.scrollIntoViewIfNeeded();
+        await expect(next).toBeEnabled();
+      }
       const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
       expect(violations.map(item => ({ path, width, colorScheme, id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
     }

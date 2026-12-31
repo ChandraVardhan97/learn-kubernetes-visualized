@@ -1,0 +1,565 @@
+[
+  {
+    "id": "m34-l03-folder",
+    "title": "From a folder to a running model",
+    "kind": "flow",
+    "description": "See how the engine uses each file at the start.",
+    "assumption": "The sizes are those of our small model.",
+    "frames": [
+      {
+        "title": "Read the config",
+        "narration": "The engine reads the name of the design and the shape: 32 layers, 960 numbers each.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "config.json",
+            "type": "object",
+            "state": "active",
+            "detail": "LlamaForCausalLM"
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Build the empty model",
+        "narration": "The engine has the program for this design. Now it knows which weights it needs.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Empty model",
+            "type": "object",
+            "state": "idle",
+            "detail": "290 blocks to fill"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Read the table of contents",
+        "narration": "The header says where each block starts, what shape it has and how many bytes per number.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Header",
+            "type": "object",
+            "state": "active",
+            "detail": "32,664 bytes"
+          },
+          {
+            "id": "w",
+            "label": "model.safetensors",
+            "type": "storage",
+            "state": "active",
+            "detail": "723.7 MB"
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "h",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "h",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Load the blocks",
+        "narration": "Each block goes straight to its place in memory. Nothing in the file is run.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "model.safetensors",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "object",
+            "state": "ready",
+            "detail": "290 of 290 blocks"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "copies",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Load the words",
+        "narration": "The tokenizer turns text into numbers, and the chat template puts the frame around a message.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "tokenizer.json",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Chat template",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Ready for guests"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A file that runs code",
+        "description": "The weights come as a pickle file from an unknown source.",
+        "frames": [
+          {
+            "title": "It looks the same",
+            "narration": "The name ends in .bin, and the size is right.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "pytorch_model.bin",
+                "type": "storage",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Loading runs a program",
+            "narration": "A pickle file can carry instructions. They run while the file is being opened.",
+            "nodes": [
+              {
+                "id": "f",
+                "label": "pytorch_model.bin",
+                "type": "storage",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "Hidden program",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "f",
+                "to": "x",
+                "label": "starts",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It has your rights",
+            "narration": "It can read every file and password that the engine can read. Use safetensors instead.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Hidden program",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Your passwords",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "s",
+                "label": "reads",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m34-l03-experts",
+    "title": "Many experts, few at work",
+    "kind": "flow",
+    "description": "Follow one token through a layer of an MoE model.",
+    "assumption": "A simple picture with 4 experts. Real models have many more, and use several for each token.",
+    "frames": [
+      {
+        "title": "The token arrives",
+        "narration": "Attention works as always. Then comes the feed-forward part, and here it exists four times.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "“ soup”",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Router",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Expert 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Expert 2",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Expert 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Expert 4",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The router chooses",
+        "narration": "It gives each expert a score, and takes the best two.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Router",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Expert 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Expert 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Chosen"
+          },
+          {
+            "id": "c",
+            "label": "Expert 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Expert 4",
+            "type": "pod",
+            "state": "active",
+            "detail": "Chosen"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only these weights are read",
+        "narration": "The other experts stay in memory, and nobody reads them for this token.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Expert 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Expert 4",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Expert 1 and 3",
+            "type": "storage",
+            "state": "idle",
+            "detail": "In memory, not read"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The next token",
+        "narration": "It may go to other experts. So all of them must be in memory, all the time.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "“ of”",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Router",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Expert 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Chosen"
+          },
+          {
+            "id": "d",
+            "label": "Expert 4",
+            "type": "pod",
+            "state": "active",
+            "detail": "Chosen"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Too little memory",
+        "description": "The GPU has room for the active experts only.",
+        "frames": [
+          {
+            "title": "A tempting sum",
+            "narration": "3 billion weights are active, so 3 GB should be enough.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "warning",
+                "detail": "24 GB"
+              },
+              {
+                "id": "a",
+                "label": "Active weights",
+                "type": "storage",
+                "state": "active",
+                "detail": "3 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "All experts want to come in",
+            "narration": "Nobody knows which experts the next token needs. All 30 billion weights must be there.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "warning",
+                "detail": "24 GB"
+              },
+              {
+                "id": "t",
+                "label": "All weights",
+                "type": "storage",
+                "state": "warning",
+                "detail": "30 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It does not fit",
+            "narration": "Take fewer bits for each weight, more memory, or a smaller model.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "All weights",
+                "type": "storage",
+                "state": "failed",
+                "detail": "6 GB too much"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "g",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

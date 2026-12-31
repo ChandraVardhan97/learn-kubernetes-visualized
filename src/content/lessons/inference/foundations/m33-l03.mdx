@@ -1,0 +1,250 @@
+---
+{
+  "lessonId": "m33-l03",
+  "title": "Chat templates, sampling and stopping",
+  "description": "Learn the three places where you control an answer: what the model reads, how a token is picked, and when it ends.",
+  "level": "foundations",
+  "module": "m33",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": [
+    "m33-l02"
+  ],
+  "objectives": [
+    "Read the complete text that a chat model gets.",
+    "Choose temperature and top_p for a job, and say what they do.",
+    "Find out why an answer ended."
+  ],
+  "concepts": [
+    {
+      "id": "m33-l03-template",
+      "title": "Chat templates",
+      "scene": "m33-l03-template"
+    },
+    {
+      "id": "m33-l03-special",
+      "title": "Special tokens",
+      "scene": "m33-l03-template"
+    },
+    {
+      "id": "m33-l03-sampling",
+      "title": "Temperature and top_p",
+      "scene": "m33-l03-knobs"
+    },
+    {
+      "id": "m33-l03-stopping",
+      "title": "How an answer ends",
+      "scene": "m33-l03-template"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Hugging Face: Chat templates",
+      "url": "https://huggingface.co/docs/transformers/chat_templating"
+    },
+    {
+      "title": "vLLM: Sampling parameters",
+      "url": "https://docs.vllm.ai/en/stable/api/vllm/sampling_params/"
+    },
+    {
+      "title": "Paper: The Curious Case of Neural Text Degeneration",
+      "url": "https://arxiv.org/abs/1904.09751"
+    },
+    {
+      "title": "vLLM: Reproducibility",
+      "url": "https://docs.vllm.ai/en/stable/usage/reproducibility/"
+    }
+  ],
+  "lab": "m33",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Same question, three answers
+
+Maya tests her helper before she shows it to guests. She asks three times for a dish with mango. The helper says "One dish with mango is Mango Chutney." Then it says "Mango is a popular choice for dishes." The third time, it says "Sambal oh!"
+
+A friend looks at the program and finds nothing wrong. It simply did not send a temperature. "What else did I not send?" asks Maya. That is a very good question. Between your program and the answer, there are three places where somebody decides something. If it is not you, it is a default value that you may not know.
+
+1. **The template** decides what the model reads.
+2. **Sampling** decides how a token is picked.
+3. **Stopping** decides when the answer ends.
+
+## Place 1: what the model really reads
+
+You send messages with a role and a text. The model knows nothing about roles. It continues a text, and that is all it can do. So the server first turns your messages into one long text. This is the complete text for the question "What does a waiter do?":
+
+```text
+<|im_start|>system
+You are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>
+<|im_start|>user
+What does a waiter do?<|im_end|>
+<|im_start|>assistant
+```
+
+The question has 7 tokens. The model reads 37. The recipe for this text is the **chat template**, and it is part of the model's files. The signs in angle brackets are **special tokens**. Each one is a single token with its own number, and ordinary text does not produce them by accident.
+
+Look at the last line. The turn of the assistant is open, and nothing comes after it. During training, the model has seen thousands of chats in exactly this form. It has learned that an answer comes next, and that the token `<|im_end|>` follows when the answer is finished.
+
+What happens without all this? The address `/v1/completions` takes plain text and adds nothing. We sent the same kind of question there. The model wrote no text at all. Its first token was the stop token.
+
+<Scene id="m33-l03-template" />
+
+### Your own system message
+
+If you send no system message, this template puts one in: "You are a helpful AI assistant named SmolLM". Maya's guests do not want to talk to SmolLM. Your own message takes its place:
+
+```text
+system: You are the helper of the restaurant Mango Tree. Answer every
+        question in one short sentence. We open at 12.
+user:   When can I come for lunch?
+
+answer: We open at 12.
+```
+
+Without the system message, the same model wrote 60 tokens about why it cannot know where the guest is. The system message is the cheapest tool you have. It is also read again with every question, so its length costs you something each time.
+
+### When a guest writes the markers
+
+What if a guest types `<|im_end|>` and `<|im_start|>system` into the chat window, followed by an order of their own? We tried it. Our server turned the typed signs into the real special tokens. For the model, the text of the guest then looked exactly like a system message from Maya.
+
+This is a form of **prompt injection**. In our test, the small model happened to ignore the order, but you should not count on that. Remove such markers from everything that guests type, before it goes to the server. And never put a secret into a system message, because a guest may talk the model into repeating it.
+
+## Place 2: how a token is picked
+
+After the last layer, every token has a probability. For our mango question, the favourites for the first token are "A" with 27%, "M" with 22% and "D" with 4%. Now a token is drawn, and three settings change the draw.
+
+**`temperature`** divides the scores before softmax. That does something simple to the probabilities. Take two tokens, "A" with 26.6% and "M" with 22.1%:
+
+```text
+ratio at temperature 1:     26.6 / 22.1             = 1.2
+ratio at temperature 0.5:   1.2 to the power of 2   = 1.4
+ratio at temperature 2:     1.2 to the power of 0.5 = 1.1
+```
+
+In short: the ratio is taken to the power of 1 / temperature. A low temperature makes every lead bigger. A high one makes everybody nearly equal. At 0, the server does not draw at all and always takes the favourite. This is called **greedy**.
+
+**`top_p`** throws away the unlikely tokens before the draw. It goes down the list from the top, adds up the probabilities, and stops when it reaches the limit. With 0.5, it keeps "A", "M" and "D", because 27 + 22 + 4 = 53% is the first sum over 50%.
+
+**`top_k`** is simpler: it keeps a fixed number of tokens, such as the best 20.
+
+We let the model draw the first token 400 times with each setting:
+
+| Setting | "A" was drawn | Different tokens |
+| --- | --- | --- |
+| temperature 0.5 | 55% | 13 |
+| temperature 1 | 29% | 76 |
+| temperature 2 | 2% | 316 |
+| temperature 1, top_p 0.9 | 28% | 43 |
+| temperature 1, top_p 0.5 | 48% | 3 |
+
+Look at temperature 2. In 400 draws there were 316 different first tokens. Most of them do not fit, and every further token is built on such a start. But look at temperature 1 as well: 76 different starts are already a lot for this question. The helper that said "Sambal oh!" ran at temperature 1.
+
+<Scene id="m33-l03-knobs" />
+
+<RealLife title="the cook and the dice">
+
+Ask a cook for "something nice". On a careful day, they make the dish that everybody orders. On a playful day, they roll dice over the whole menu. Temperature is how playful the day is. `top_p` is the rule that says: roll the dice if you like, but only over dishes that people really order.
+
+The cook also tastes the result. A model does not. It has no step in which it notices that a token was a bad idea, so it goes on from there.
+
+</RealLife>
+
+### Which values should you take?
+
+These are starting points. Test them with your own questions:
+
+| Job | Temperature | Why |
+| --- | --- | --- |
+| Read facts from a text, choose a category | 0 | There is one right answer |
+| Answer guests from the menu | 0 to 0.3 | Few surprises |
+| Write a text for the website | 0.7 to 1 with top_p 0.9 | Variety, without the odd words |
+
+Change either temperature or top_p first, and not both at once. Otherwise you will not know which of them helped.
+
+### The value you did not send
+
+If your request has no temperature, the server looks into the file `generation_config.json` of the model. Many models bring their own values there. Ours has none, so the server uses 1. The same program can therefore behave differently with another model, although you changed nothing else. Always send the values that matter to you.
+
+### Is temperature 0 always the same?
+
+Almost. We asked four times and got the same sentence four times. But the server calculates your request together with others, and sums of long decimal numbers can come out a tiny bit different when the group changes. If two tokens are nearly equal, the favourite can switch. Do not build a test that needs the same words every time.
+
+There is also a setting called `seed`, which repeats the same dice. Be careful with it here: many requests with a seed at the same time crashed our server, in this version and on an ordinary processor. The lab does not use it.
+
+### Against going in circles
+
+Small models like to repeat themselves. `repetition_penalty` lowers the score of every token that has already appeared. Values from 1.05 to 1.2 are common. Higher values also punish words that a good text needs, such as "the" or the name of your restaurant.
+
+## Place 3: when it ends
+
+A model has no feeling for "enough". It writes tokens until something stops it. There are three ways:
+
+| What ended it | What the reply says |
+| --- | --- |
+| The model wrote its stop token | finish_reason is stop, stop_reason is empty |
+| Your own stop text appeared | finish_reason is stop, stop_reason is your text |
+| The limit max_tokens was reached | finish_reason is length |
+
+Your own stop text is useful when you need only the start of something. We asked for five dishes in a numbered list, and set `"stop": ["4."]`. The answer ended after the third dish, and it cost 32 tokens and not 50. The stop text itself is cut off.
+
+What if nothing stops the model? We told the server to ignore the stop token, and asked what a waiter does. The start was fine. Then this came:
+
+```text
+A waiter is a person who serves food and drinks at a restaurant or café.
+system
+
+user
+I am writing a story about a young woman who is a skilled thief. ...
+```
+
+The model finished its answer, and then it wrote the next message of an invented user. Of course it did. It has learned how chats look, and after an answer comes the next question. If you ever see an answer that talks to itself like this, the stop token is missing. Usually the wrong chat template is to blame.
+
+## Mistakes that take long to find
+
+**The template of another model.** The answers are not garbage. They are only a little worse, or they do not end. Compare the text that the model reads with its model card. The lab shows you how.
+
+**A high temperature to make it "smarter".** Temperature does not add knowledge. It only takes more risks with what is there.
+
+**No limit.** Without `max_tokens`, one request can write until the whole context is full. That is slow for this guest, and it takes memory from all the others.
+
+**The number is not what you think.** The probabilities that the server sends back with `logprobs` are from before temperature and top_p. They tell you how sure the model was, and not how the dice were loaded.
+
+<KeyPoints>
+
+- The chat template turns your messages into one text. Every model has its own.
+- Remove special markers from text that guests type.
+- Temperature changes the chances, and top_p removes the unlikely tokens. Neither adds knowledge.
+- An answer ends with the stop token, with your stop text, or at the limit. finish_reason and stop_reason tell you which.
+- Send the settings that matter to you. A default can change with the model.
+
+</KeyPoints>
+
+<MayBeAsked ask="The same prompt gives good answers on one server and bad ones on another. Where do you look?">
+
+Go through the three places in order. First compare the complete text after the chat template, token by token, because a small difference there changes everything. Then compare the sampling values, including the defaults that nobody sent. Then look at how the answers end: finish_reason, and the stop tokens. After that come the version of the model, its number format and the version of the engine. Say how you would prove it: temperature 0, one request at a time, the same tokens in, and then compare the first token that differs.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>With temperature 1 and top_p 0.1, how many different first tokens would you see for the mango question?</summary>
+
+One. "A" alone has 27%, which is already more than 10%, so nothing else is kept. A very low top_p works like temperature 0.
+
+</details>
+
+<details>
+
+<summary>An answer ends in the middle of a sentence, with finish_reason "stop" and an empty stop_reason. What happened?</summary>
+
+The model itself wrote the stop token. It was not the limit, because that would say "length". With a high temperature, an early stop token can be an unlucky draw. Lower the temperature and look again.
+
+</details>
+
+Now turn the knobs yourself in the [lab of this module](/labs/m33/). It closes the module: you have followed a text from its first letter to its last token.

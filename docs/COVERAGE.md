@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 93 lessons, 286 concepts, 180 scenes.
+Generated from the validated curriculum: 105 lessons, 334 concepts, 205 scenes.
 
 ## m23: Start here
 
@@ -442,3 +442,71 @@ Generated from the validated curriculum: 93 lessons, 286 concepts, 180 scenes.
 | m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
 | m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
 | m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
+
+## m32: Meet the model
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m32-l01: What inference is | Training and inference | m32-l01-training |
+| m32-l01: What inference is | Weights | m32-l01-training |
+| m32-l01: What inference is | Tokens | m32-l01-loop |
+| m32-l01: What inference is | Prefill and decode | m32-l01-loop |
+| m32-l02: Run your first model server | What a model server does | m32-l02-start |
+| m32-l02: Run your first model server | Pinning a model to one version | m32-l02-start |
+| m32-l02: Run your first model server | The size of the KV cache | m32-l02-start |
+| m32-l02: Run your first model server | Who can reach the server | m32-l02-door |
+| m32-l03: Just enough Python and HTTP | A request, a status and a reply | m32-l03-request |
+| m32-l03: Just enough Python and HTTP | JSON and Python dictionaries | m32-l03-request |
+| m32-l03: Just enough Python and HTTP | Streaming, TTFT and ITL | m32-l03-stream |
+| m32-l03: Just enough Python and HTTP | Batching | m32-l03-batch |
+
+## m33: Inside a model
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m33-l01: Text becomes tokens | How a tokenizer cuts text | m33-l01-cut |
+| m33-l01: Text becomes tokens | The vocabulary | m33-l01-cut |
+| m33-l01: Text becomes tokens | Letters, bytes and tokens | m33-l01-cost |
+| m33-l01: Text becomes tokens | What a token costs | m33-l01-cost |
+| m33-l02: How a model picks the next token | From a number to a list of numbers | m33-l02-layers |
+| m33-l02: How a model picks the next token | Layers | m33-l02-layers |
+| m33-l02: How a model picks the next token | Queries, keys and values | m33-l02-attention |
+| m33-l02: How a model picks the next token | Scores and softmax | m33-l02-layers |
+| m33-l03: Chat templates, sampling and stopping | Chat templates | m33-l03-template |
+| m33-l03: Chat templates, sampling and stopping | Special tokens | m33-l03-template |
+| m33-l03: Chat templates, sampling and stopping | Temperature and top_p | m33-l03-knobs |
+| m33-l03: Chat templates, sampling and stopping | How an answer ends | m33-l03-template |
+
+## m34: How a model is made
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m34-l01: Training: learn by guessing | One training step | m34-l01-step |
+| m34-l01: Training: learn by guessing | Loss | m34-l01-step |
+| m34-l01: Training: learn by guessing | Gradients and the learning rate | m34-l01-step |
+| m34-l01: Training: learn by guessing | What training costs | m34-l01-memory |
+| m34-l02: From a raw model to an assistant | Base models and instruct models | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Learning from example answers | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Learning from preferences and rewards | m34-l02-stages |
+| m34-l02: From a raw model to an assistant | Forgetting | m34-l02-forget |
+| m34-l03: Read a model folder and choose a model | The files of a model | m34-l03-folder |
+| m34-l03: Read a model folder and choose a model | Safetensors | m34-l03-folder |
+| m34-l03: Read a model folder and choose a model | Mixture of experts | m34-l03-experts |
+| m34-l03: Read a model folder and choose a model | How to choose a model | m34-l03-experts |
+
+## m35: Smaller numbers: quantization
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m35-l01: How a number is stored | Bits, range and precision | m35-l01-parts |
+| m35-l01: How a number is stored | FP32, FP16 and BF16 | m35-l01-parts |
+| m35-l01: How a number is stored | Two kinds of 8 bits | m35-l01-parts |
+| m35-l01: How a number is stored | What the chip can calculate | m35-l01-chip |
+| m35-l02: What quantization does: 8 and 4 bits | Levels and step size | m35-l02-round |
+| m35-l02: What quantization does: 8 and 4 bits | Outliers and groups | m35-l02-groups |
+| m35-l02: What quantization does: 8 and 4 bits | GPTQ, AWQ and calibration | m35-l02-groups |
+| m35-l02: What quantization does: 8 and 4 bits | W8A8, W4A16 and speed | m35-l02-round |
+| m35-l03: 2-bit and 1-bit models | The cliff below 4 bits | m35-l03-cliff |
+| m35-l03: 2-bit and 1-bit models | 1.58 bits | m35-l03-born |
+| m35-l03: 2-bit and 1-bit models | Training with small weights | m35-l03-born |
+| m35-l03: 2-bit and 1-bit models | What a 1-bit model needs from an engine | m35-l03-cliff |

@@ -1,0 +1,930 @@
+[
+  {
+    "id": "m32-l03-request",
+    "title": "From Python to the model and back",
+    "kind": "flow",
+    "description": "Follow one order from your program to the server.",
+    "assumption": "The connection itself and the headers of the reply are left out.",
+    "frames": [
+      {
+        "title": "Python holds a dictionary",
+        "narration": "Your program keeps the order as names and values.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "ask.py",
+            "type": "actor",
+            "state": "active",
+            "detail": "Your program"
+          },
+          {
+            "id": "d",
+            "label": "order",
+            "type": "object",
+            "state": "active",
+            "detail": "A Python dictionary"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The dictionary becomes text",
+        "narration": "json.dumps turns it into JSON. Every language can read JSON.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "order",
+            "type": "object",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "j",
+            "label": "JSON",
+            "type": "object",
+            "state": "active",
+            "detail": "Plain text"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "j",
+            "label": "json.dumps",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "POST carries it to the server",
+        "narration": "The request has an address, a method, a header that says \"this is JSON\", and the text itself.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "ask.py",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "j",
+            "label": "JSON",
+            "type": "object",
+            "state": "active",
+            "detail": "In the body"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": "/v1/chat/completions"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "j",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "j",
+            "to": "s",
+            "label": "POST",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The server answers with a number first",
+        "narration": "200 means that the order was accepted. The answer comes after it, also as JSON.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "200 OK",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "ask.py",
+            "type": "actor",
+            "state": "active",
+            "detail": "Reads the answer"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When you order from the wrong menu",
+        "description": "The name of the model has to match exactly.",
+        "frames": [
+          {
+            "title": "The name is wrong",
+            "narration": "Your program asks for a model called wrong-name.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "ask.py",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "j",
+                "label": "JSON",
+                "type": "object",
+                "state": "warning",
+                "detail": "model: wrong-name"
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "j",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "j",
+                "to": "s",
+                "label": "POST",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The server says no",
+            "narration": "It answers with 404, and says why in the body.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "404 Not Found",
+                "type": "object",
+                "state": "failed",
+                "detail": "No such model"
+              },
+              {
+                "id": "p",
+                "label": "ask.py",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Ask for the menu first",
+            "narration": "GET /v1/models lists the names that this server knows.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "ask.py",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": "/v1/models"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "s",
+                "label": "GET",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m32-l03-stream",
+    "title": "Plate by plate",
+    "kind": "flow",
+    "description": "Compare one long wait with many small pieces.",
+    "assumption": "The times come from a small model on a laptop-sized processor. Yours will differ.",
+    "frames": [
+      {
+        "title": "Without streaming, you wait",
+        "narration": "The server keeps the pieces until the last one is written. Your screen stays empty for 1.2 seconds.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": "Collects 17 pieces"
+          },
+          {
+            "id": "y",
+            "label": "Your screen",
+            "type": "actor",
+            "state": "warning",
+            "detail": "Empty"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "y",
+            "label": "nothing yet",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "With streaming, the first piece leaves at once",
+        "narration": "You read the first piece after 0.1 seconds.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "ready",
+            "detail": "After 0.1 s"
+          },
+          {
+            "id": "y",
+            "label": "Your screen",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The others follow",
+        "narration": "Each piece travels in a line of its own that starts with \"data:\".",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "“A”",
+            "type": "token",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "“ wait”",
+            "type": "token",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "“er”",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "y",
+            "label": "Your screen",
+            "type": "actor",
+            "state": "active",
+            "detail": "A waiter"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "",
+            "state": "idle"
+          },
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "idle"
+          },
+          {
+            "from": "c",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One last line ends it",
+        "narration": "\"data: [DONE]\" says that nothing more will come. The whole answer took as long as before.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "data: [DONE]",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "y",
+            "label": "Your screen",
+            "type": "actor",
+            "state": "ready",
+            "detail": "The whole answer"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When the line breaks in the middle",
+        "description": "A stream can end before the answer does.",
+        "frames": [
+          {
+            "title": "Half an answer has arrived",
+            "narration": "The status was 200, and the first pieces are on the screen.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "“A waiter is”",
+                "type": "token",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "Your screen",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "y",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Then the connection ends",
+            "narration": "The server stopped, or the network did. No [DONE] arrives.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "Your screen",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Half a sentence"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "y",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Check the ending, not the start",
+            "narration": "A good program looks for the end of the stream. If it is missing, it says so.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Your program",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "data: [DONE]",
+                "type": "object",
+                "state": "warning",
+                "detail": "Missing"
+              },
+              {
+                "id": "m2",
+                "label": "Message",
+                "type": "object",
+                "state": "ready",
+                "detail": "Answer is not complete"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "d",
+                "label": "looks for",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "m2",
+                "label": "shows",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m32-l03-batch",
+    "title": "One reading, many tokens",
+    "kind": "queue",
+    "description": "See why eight guests cost little more than one.",
+    "assumption": "Four guests stand for eight. The speeds were measured with the small model on four processor cores.",
+    "frames": [
+      {
+        "title": "One guest",
+        "narration": "For one new token, the chip reads all 724 MB of weights. Then it calculates for a moment, and starts again.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "724 MB for each step"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "1 guest in the batch"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": "16 tokens per second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "read once",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "More guests join the batch",
+        "narration": "The next guests have been read in prefill. Each one has notes of their own.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "One copy"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "4 guests in the batch"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "Notes for 4 guests"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One reading, a token for everybody",
+        "narration": "The chip still reads the weights once. Now this one reading gives a token to every guest in the batch.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "Still 724 MB"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "One step"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Guest 2",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "read once",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One leaves, another comes",
+        "narration": "Guest 2 is finished after this token. A waiting guest takes the place before the next step.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest 5",
+            "type": "token",
+            "state": "active",
+            "detail": "Was waiting"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "control",
+            "state": "active",
+            "detail": "Next step"
+          },
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "m",
+            "label": "joins",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When there is no room for more notes",
+        "description": "The batch can only grow while the KV cache has free blocks.",
+        "frames": [
+          {
+            "title": "Every guest needs blocks",
+            "narration": "The notes of each guest grow by one line with every token.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "active",
+                "detail": "8 guests"
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "warning",
+                "detail": "90% full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The next guest has to wait",
+            "narration": "There is no block left. The guest stays in the queue, and TTFT grows with every second.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 9",
+                "type": "token",
+                "state": "warning",
+                "detail": "In the queue"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "failed",
+                "detail": "100% full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "no room",
+                "state": "blocked"
+              },
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A guest leaves and frees blocks",
+            "narration": "As soon as an answer is finished, its blocks are free again.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 9",
+                "type": "token",
+                "state": "ready",
+                "detail": "Starts now"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Has free blocks"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "joins",
+                "state": "active"
+              },
+              {
+                "from": "m",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -10,7 +10,9 @@ const lessons = defineCollection({
    minutes:z.number().int().positive(),prerequisites:z.array(z.string()),objectives:z.array(z.string()).min(2),
    concepts:z.array(z.object({id:z.string(),title:z.string(),scene:z.string()})).min(1),
    sources:z.array(z.object({title:z.string(),url:z.url().startsWith('https://')})).min(1),
-   lab:z.string(),reviewed:z.string(),kubernetesVersion:z.string(),
+   lab:z.string(),reviewed:z.string(),
+   // What the commands were run with, such as "Kubernetes 1.38" or "vLLM 0.36.0". One of the two is required.
+   kubernetesVersion:z.string().optional(),testedWith:z.string().optional(),
  })
 });
 export const collections = { lessons };

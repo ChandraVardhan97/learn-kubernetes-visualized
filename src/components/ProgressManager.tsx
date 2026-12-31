@@ -3,10 +3,20 @@ import { exportHistory, importHistory } from '../lib/history-file';
 import { finishedLabs, solvedPuzzles } from '../lib/saved-set';
 import { dueQuestions, readAnswers } from '../lib/quiz-progress';
 import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
+import type { Course } from '../data/modules';
 
-interface Lesson { id: string; title: string; href: string; core: boolean }
+interface Lesson { id: string; title: string; href: string; core: boolean; course: Course }
+interface LabEntry { id: string; course: Course }
 
-export default function ProgressManager({ lessons, labs, puzzles }: { lessons: Lesson[]; labs: string[]; puzzles: string[] }) {
+export default function ProgressManager({ course, lessons: allLessons, labs: allLabs, puzzles }: {
+  course: Course;
+  /** Both courses. Only the lessons and labs of `course` are shown. */
+  lessons: Lesson[];
+  labs: LabEntry[];
+  puzzles: string[];
+}) {
+  const lessons = allLessons.filter(lesson => lesson.course === course);
+  const labs = allLabs.filter(lab => lab.course === course);
   const [progress, setProgress] = useState<Progress>(emptyProgress());
   const [labsDone, setLabsDone] = useState(0);
   const [puzzlesDone, setPuzzlesDone] = useState(0);
@@ -17,7 +27,7 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
     setProgress(readProgress());
     setDue(dueQuestions(readAnswers(), Date.now()).length);
     const finished = finishedLabs.read();
-    setLabsDone(labs.filter(id => finished.has(id)).length);
+    setLabsDone(labs.filter(lab => finished.has(lab.id)).length);
     const solved = solvedPuzzles.read();
     setPuzzlesDone(puzzles.filter(id => solved.has(id)).length);
   }
@@ -28,7 +38,7 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
     return () => events.forEach(event => window.removeEventListener(event, refresh));
   }, []);
 
-  const next = nextLesson(progress, lessons);
+  const next = nextLesson(progress, lessons, course);
   const core = lessons.filter(lesson => lesson.core);
   const completed = core.filter(lesson => progress.completed.includes(lesson.id)).length;
   const bookmarks = lessons.filter(lesson => progress.bookmarks.includes(lesson.id));
@@ -47,7 +57,7 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
     if (!file) return;
     if (file.size > 1_000_000) return setMessage('Choose a progress file smaller than 1 MB.');
     try {
-      const saved = importHistory(await file.text(), { lessons: lessons.map(lesson => lesson.id), labs, puzzles });
+      const saved = importHistory(await file.text(), { lessons: allLessons.map(lesson => lesson.id), labs: allLabs.map(lab => lab.id), puzzles });
       refresh();
       setMessage(saved ? 'Progress imported and merged with your existing history.' : 'Your browser could not save this.');
     } catch (error) {
@@ -59,7 +69,7 @@ export default function ProgressManager({ lessons, labs, puzzles }: { lessons: L
     <section className="progress-panel" aria-labelledby="progress-title">
       <div>
         <h2 id="progress-title">Your progress</h2>
-        <p><strong>{completed}</strong> of {core.length} lessons, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles and <strong>{labsDone}</strong> of {labs.length} labs done. Saved in this browser.</p>
+        <p><strong>{completed}</strong> of {core.length} lessons{course === 'kubernetes' && <>, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles</>} and <strong>{labsDone}</strong> of {labs.length} {labs.length === 1 ? 'lab' : 'labs'} done. Saved in this browser.</p>
         <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={core.length} aria-valuenow={completed}>
           <span style={{ width: `${completed / core.length * 100}%` }} />
         </div>

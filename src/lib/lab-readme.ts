@@ -1,4 +1,4 @@
-import { labRequirements, type Lab, type LabStep } from '../data/lab-format';
+import { requirementsOf, type Lab, type LabStep } from '../data/lab-format';
 import { checkable, checkCommand } from '../data/labs';
 
 function steps(items: LabStep[]): string {
@@ -22,7 +22,7 @@ export function labReadme(lab: Lab): string {
       exercise.kind === 'challenge' ? 'Troubleshooting challenge' : 'Guided exercise',
       headingFor('Objective') + exercise.objective,
       headingFor('Requirements & expected results') +
-        '**Requirements**\n\n' + bullets([...labRequirements, ...exercise.requirements]) +
+        '**Requirements**\n\n' + bullets([...requirementsOf(lab), ...exercise.requirements]) +
         '\n\n**Initial state**\n\n' + exercise.initial +
         '\n\n**Expected results**\n\n' + bullets(exercise.expected),
       headingFor('Setup') + steps(exercise.setup),

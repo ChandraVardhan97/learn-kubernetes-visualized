@@ -1,0 +1,184 @@
+---
+{
+  "lessonId": "m34-l02",
+  "title": "From a raw model to an assistant",
+  "description": "A trained model knows a lot and cannot answer a question. See what a second, short training changes.",
+  "level": "foundations",
+  "module": "m34",
+  "order": 2,
+  "minutes": 20,
+  "prerequisites": ["m34-l01"],
+  "objectives": [
+    "Tell a base model from an instruct model.",
+    "Explain what fine-tuning on examples, on preferences and on rewards does.",
+    "Say when to fine-tune a model, and when to send the facts with the question."
+  ],
+  "concepts": [
+    {"id": "m34-l02-base", "title": "Base models and instruct models", "scene": "m34-l02-stages"},
+    {"id": "m34-l02-sft", "title": "Learning from example answers", "scene": "m34-l02-stages"},
+    {"id": "m34-l02-preference", "title": "Learning from preferences and rewards", "scene": "m34-l02-stages"},
+    {"id": "m34-l02-forgetting", "title": "Forgetting", "scene": "m34-l02-forget"}
+  ],
+  "sources": [
+    {"title": "Paper: InstructGPT, training models to follow instructions", "url": "https://arxiv.org/abs/2203.02155"},
+    {"title": "Paper: Direct Preference Optimization", "url": "https://arxiv.org/abs/2305.18290"},
+    {"title": "Paper: LoRA", "url": "https://arxiv.org/abs/2106.09685"},
+    {"title": "Paper: DeepSeek-R1, learning to reason with rewards", "url": "https://arxiv.org/abs/2501.12948"},
+    {"title": "Model card: SmolLM2-360M-Instruct", "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct"}
+  ],
+  "lab": "m34",
+  "reviewed": "2026-12-30",
+  "testedWith": "PyTorch in the vLLM 0.30.0 image"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## It knows the price, and cannot tell you
+
+Our tiny model has learned the menu of the Mango Tree. Let it finish a sentence, and it knows the price of 31 of 32 dishes:
+
+```text
+The lemon soup costs 5 dollars.
+```
+
+Now ask it the way a guest would:
+
+```text
+Q: What does the lemon soup cost?
+A:er guest day. The lemon soup costs 5 dollars.
+```
+
+First it stumbles, and then it falls back into the only kind of text it knows. With other dishes, not even the price is right. In our test, only 10 of 32 questions got the right one.
+
+It is not stupid. It has never seen a question. It was trained to continue text about a restaurant, and that is all it does. A model in this state is called a **base model**, and the training so far is called **pretraining**.
+
+A big base model has seen many questions on web pages. But on a web page, a question is often followed by the next question. So if you write "What is the capital of France?", it may well continue with "What is the capital of Italy?".
+
+## The second school: examples
+
+To get an assistant, the training goes on for a little while, with different text. Each example shows a question and a good answer, in the form that the model will see later:
+
+```text
+Q: What does the ginger curry cost?
+A: The ginger curry costs 3 dollars.#
+```
+
+The # is our stop token. This training is called **supervised fine-tuning**, or SFT. The step is the same as before: guess, measure, correct. Only the text is new, and the learning rate is lower, because we want to adjust the model and not start again. Real projects often measure the loss only on the answers, since nobody needs a model that writes questions.
+
+We gave the tiny model 120 steps of this, about 20 seconds. We also did something sneaky. We held back 8 of the 32 dishes, so no example ever asked for them. Then we asked for all prices:
+
+| Right prices | Before | After |
+| --- | --- | --- |
+| Asked, dish was in the examples | 7 of 24 | 24 of 24 |
+| Asked, dish was held back | 3 of 8 | 3 of 8 |
+| In a plain sentence | 31 of 32 | 28 of 32 |
+
+The first line is the success. After 20 seconds, it answers in full sentences and stops at the right place.
+
+The other two lines are the interesting ones. For the dishes that we held back, the form of the answer is perfect, but the price is often wrong:
+
+```text
+Q: What does the lemon soup cost?
+A: The lemon soup costs 2 dollars.
+```
+
+It is 5 dollars, and the raw model knew it. Now it is wrong, in a calm and polite sentence. The model has learned to *sound* like somebody who knows.
+
+## Forgetting
+
+Why did it lose the price? During those 120 steps, nothing asked for the old knowledge. Every correction pushed the weights towards the 24 dishes in the examples, and the notes about the other 8 were in the way. This is called **catastrophic forgetting**.
+
+There is a simple medicine. Mix some of the old text into the new training. We trained the raw model again, with one half old sentences and one half questions:
+
+| Right prices | Only questions | Mixed |
+| --- | --- | --- |
+| Dish was in the examples | 24 of 24 | 24 of 24 |
+| Dish was held back | 3 of 8 | 8 of 8 |
+| In a plain sentence | 28 of 32 | 31 of 32 |
+
+Now it answers questions about dishes that no example ever showed. This is the real goal: the *facts* come from pretraining, and the examples teach the *form*. We repeated the experiment with two other random starts. The mixed training got 7 and 8 of 8, and the one with questions only got 6 and 4.
+
+<Scene id="m34-l02-forget" />
+
+<RealLife title="the cook who learns to serve">
+
+A cook knows every dish in the house, but has never spoken to a guest. So Maya sends them to the dining room for a week. They learn to greet, to answer in full sentences and to stop talking at the right time. They do not learn any new dish there.
+
+If they stay too long, they get smooth at the table and forget how the curry was made. So Maya lets them cook half of each day. The comparison stops here: a cook would say "let me ask in the kitchen". The model fills the gap with a likely number.
+
+</RealLife>
+
+## The third school: which answer is better?
+
+Examples show one good answer. But for many questions there are several, and people find it easier to compare two answers than to write a perfect one. So the next training uses pairs: one question, a preferred answer and a rejected one. The model learns to make the first kind more likely and the second kind less likely.
+
+There are several methods. **RLHF** first trains a second model to predict what people prefer, and then uses its score as a reward. **DPO** works on the pairs directly, which is simpler. In a famous result from 2022, people preferred the answers of a model with 1.3 billion weights that was trained like this over those of the raw GPT-3, which had 175 billion.
+
+A fourth step makes **reasoning models**. The model gets tasks whose result can be checked by a program, such as mathematics or code. It may write a long text of thoughts first, and it gets a reward when the final result is right. Longer thinking often pays off, so these models learn to write a lot. Remember this when you serve them. One question can cost thousands of tokens before the first word of the answer appears.
+
+<Scene id="m34-l02-stages" />
+
+The small model of this course went the same way. Its model card and the files next to it tell the story:
+
+| Stage | Data | Effort |
+| --- | --- | --- |
+| Pretraining | 4 trillion tokens | 64 GPUs |
+| Examples (SFT) | Questions with answers | Not stated |
+| Preferences (DPO) | 61,134 pairs | 1 hour 39 minutes |
+
+Almost all of the effort goes into the first stage. That is why hardly anybody pretrains a model, and many people fine-tune one.
+
+## What this means when you serve models
+
+**Read the last part of the name.** "Instruct", "it" and "chat" mean that the model went through the later stages. "Base" means that it did not. If a model on your server ignores questions and writes more questions, check the name first.
+
+**The chat template belongs to the model.** The markers around your message are the ones from its example training. This is why the wrong template gives bad answers, as you saw in the last module.
+
+**Many versions, one model.** With a method called **LoRA**, fine-tuning leaves the big weights alone and trains a small extra file next to them. It often has less than 1% of the size. One server can hold one big model and many such files, one for each customer. An Advanced lesson shows how.
+
+**Fine-tune the form, send the facts.** This is the question that you will hear most often: "Can we train it on our documents?" Use your experiment to answer. Fine-tuning is good at teaching a style, a format or a task. It is a poor way to add facts. They end up in the weights without a source, you cannot delete one, and tomorrow's prices need a new training. If the facts change, send them with the question. Finding the right ones first and then sending them is called **RAG**, retrieval-augmented generation.
+
+## Three expensive misunderstandings
+
+**"We fine-tuned it, so now it knows our menu."** Test it with questions that were not in your examples. In our experiment, a perfect score on the examples hid that 5 of the 8 other answers were wrong.
+
+**"More training can only help."** The plain sentences got worse while the answers got better. Always measure the old skills too.
+
+**"It is polite, so it is right."** Politeness and facts come from different stages. We asked the tiny model for a mango pizza, which is not on the menu. Even the mixed one, our best, answered: "The mango cake costs 4 dollars." That is another dish, and its price is wrong too.
+
+<KeyPoints>
+
+- Pretraining gives a base model. It knows a lot, but it only continues text.
+- Example answers teach the form, preferences teach what people like, and rewards teach to reach a checked result.
+- Fine-tuning can destroy old knowledge. Mixing in old text helps.
+- "Instruct", "it" and "chat" in a name mean that the model can hold a conversation.
+- Fine-tune for form and tasks. Send facts that change with the question.
+
+</KeyPoints>
+
+<MayBeAsked ask="A customer wants the model to know their product catalogue. Do you fine-tune it?">
+
+Usually not as a first step. A catalogue changes, and a fact in the weights has no source and cannot be deleted. Search the catalogue for each question and put the matching entries into the prompt. Name the price of that: longer prompts, so more prefill and more KV cache, which prefix caching can partly win back. Fine-tuning is the tool if the form is wrong, for example the tone, a strict output format or a special task. End with the test: questions that were not in the training data, and a check that the old skills are still there.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Your server runs a new model. Ask it "How do I boil rice?", and it writes: "How do I boil eggs? How do I boil pasta?" What is the most likely reason?</summary>
+
+It is a base model. It continues your text with text that often stands next to it. Look for the version with "Instruct" or "it" in the name. If you already have that one, check that the chat template is used.
+
+</details>
+
+<details>
+
+<summary>A team reports 100% right answers after fine-tuning. What do you ask first?</summary>
+
+Which questions did they use? If the test questions were also in the training examples, the number only shows that the model remembers them. Ask for a test with held-back questions, and for the results on the old tasks before and after.
+
+</details>
+
+In the [lab of this module](/labs/m34/) you do this experiment yourself, and you can ask for any dish. In the next lesson you open the folder of a finished model, and learn how to choose one.

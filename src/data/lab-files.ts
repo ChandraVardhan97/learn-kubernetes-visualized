@@ -242,5 +242,59 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "platform-conflict.yaml",
     "webapp-reconciler.py",
     "backup-path.py"
+  ],
+  "m32": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "ask.py",
+    "question.json",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m33": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "look.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m34": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "tiny.sh",
+    "tiny.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m35": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "shrink.sh",
+    "shrink.py",
+    "tiny.py",
+    "text.txt",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m36": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "measure.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m37": [
+    "README.md",
+    "_common.sh",
+    "fit.py",
+    "start.sh",
+    "fill.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

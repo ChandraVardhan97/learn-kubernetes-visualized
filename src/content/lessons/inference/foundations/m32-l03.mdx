@@ -1,0 +1,324 @@
+---
+{
+  "lessonId": "m32-l03",
+  "title": "Just enough Python and HTTP",
+  "description": "Learn the little Python and HTTP that this course needs, and write a program that shows an answer while the model is still writing it.",
+  "level": "foundations",
+  "module": "m32",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": [
+    "m32-l02"
+  ],
+  "objectives": [
+    "Send a question to a model server and find the important parts of the reply.",
+    "Read a short Python program that sends JSON and reads a stream.",
+    "Measure TTFT and ITL, and explain why a batch of guests costs so little extra."
+  ],
+  "concepts": [
+    {
+      "id": "m32-l03-http",
+      "title": "A request, a status and a reply",
+      "scene": "m32-l03-request"
+    },
+    {
+      "id": "m32-l03-json",
+      "title": "JSON and Python dictionaries",
+      "scene": "m32-l03-request"
+    },
+    {
+      "id": "m32-l03-streaming",
+      "title": "Streaming, TTFT and ITL",
+      "scene": "m32-l03-stream"
+    },
+    {
+      "id": "m32-l03-batch",
+      "title": "Batching",
+      "scene": "m32-l03-batch"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Online serving",
+      "url": "https://docs.vllm.ai/en/stable/serving/online_serving/"
+    },
+    {
+      "title": "MDN: Overview of HTTP",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview"
+    },
+    {
+      "title": "MDN: Using server-sent events",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+    },
+    {
+      "title": "Python: urllib.request",
+      "url": "https://docs.python.org/3/library/urllib.request.html"
+    }
+  ],
+  "lab": "m32",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The order slip
+
+In a small restaurant you can shout your order into the kitchen. In a busy one you cannot. So the waiters at the Mango Tree use order slips. Every slip looks the same: the table, the dishes, the special wishes. The kitchen can read every slip, no matter which waiter wrote it.
+
+A model server works like that too. Your website, your phone and your little test program all send the same kind of slip. The slip is a piece of text in a fixed form, and it travels over HTTP, like every web page you open.
+
+You do not have to be a programmer for this course. In this lesson you get the small part of HTTP and Python that we use again and again.
+
+## A request in four parts
+
+Start the server from the last lesson, or run `bash start.sh` in the lab folder. Then send this:
+
+```bash
+curl -s http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "HuggingFaceTB/SmolLM2-360M-Instruct",
+    "messages": [
+      { "role": "user", "content": "What does a waiter do? Answer in one sentence." }
+    ],
+    "max_tokens": 60,
+    "temperature": 0
+  }' | python3 -m json.tool
+```
+
+Every HTTP request has the same four parts:
+
+| Part | In this request | On the order slip |
+| --- | --- | --- |
+| Address | `http://127.0.0.1:8000/v1/chat/completions` | Which kitchen, and which window |
+| Method | `POST`, because you send something | "I would like to order" |
+| Headers | `Content-Type: application/json` | "This slip is written in JSON" |
+| Body | The text between the quotes | The order itself |
+
+curl uses `POST` by itself when you add `-d`. If you only want to look at something, such as the list of models, the method is `GET`.
+
+The body is **JSON**. It has names and values, groups in `{ }`, and lists in `[ ]`. If you know YAML from the Kubernetes lessons, you know the idea already. Only the signs are different.
+
+These are the fields you will use most:
+
+- `model` is the name from `/v1/models`. It has to match exactly.
+- `messages` is the conversation so far. The model remembers nothing, so a chat program sends all of it every time.
+- `max_tokens` is the longest answer you allow.
+- `temperature` says how freely the model may choose. With 0 it always takes the token that fits best, so you get the same answer again. That is what we want for tests.
+
+## The reply
+
+The reply is JSON as well. It has many fields, and three of them matter now:
+
+```json
+{
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": "A waiter is a person who serves food and drinks at a restaurant or café."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "prompt_tokens": 42, "completion_tokens": 18, "total_tokens": 60 }
+}
+```
+
+`content` is the answer. `finish_reason` says why it ended: `stop` means that the model was done, and `length` means that it reached your limit. `usage` counts the tokens.
+
+Look at `prompt_tokens`. Your question has only 12 tokens, but the server read 42. Before the model sees your question, the server wraps it in a fixed text. It marks who is speaking, and for this model it adds "You are a helpful AI assistant named SmolLM, trained by Hugging Face". This wrapping is called a **chat template**. You pay for it with every question.
+
+## Did it work?
+
+Before the reply, the server sends a number, the **status**. You do not need to learn all of them. The first digit tells you whose turn it is:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| 200 | The order was accepted | Read the reply |
+| 400 | The slip cannot be read | Look for a missing quote or bracket |
+| 404 | "We do not have that" | Check the address and the name of the model |
+| 500 or 503 | The kitchen has a problem | Read the log of the server |
+
+With 4 in front, change your order. With 5 in front, look at the server. curl hides the status unless you add `-i`.
+
+<Scene id="m32-l03-request" />
+
+## The same order in Python
+
+Typing long curl commands is no fun. Here is a Python program that sends the question and prints the answer. It is the file `ask.py` from the lab, and it needs nothing but Python itself:
+
+```python
+"""Ask the model on your computer, and print the answer while it is being written."""
+import json
+import sys
+import time
+import urllib.request
+
+URL = "http://127.0.0.1:8000/v1/chat/completions"
+question = sys.argv[1]
+
+order = {
+    "model": "HuggingFaceTB/SmolLM2-360M-Instruct",
+    "messages": [{"role": "user", "content": question}],
+    "max_tokens": 60,
+    "temperature": 0,
+    "stream": True,
+}
+request = urllib.request.Request(
+    URL,
+    data=json.dumps(order).encode(),
+    headers={"Content-Type": "application/json"},
+)
+
+start = time.time()
+first = None
+pieces = 0
+with urllib.request.urlopen(request, timeout=300) as response:
+    for line in response:
+        text = line.decode().strip()
+        if not text.startswith("data: ") or text == "data: [DONE]":
+            continue
+        piece = json.loads(text[6:])["choices"][0]["delta"].get("content")
+        if not piece:
+            continue
+        if first is None:
+            first = time.time() - start
+        pieces += 1
+        print(piece, end="", flush=True)
+
+total = time.time() - start
+print(f"\n\nFirst piece after {first:.2f} s. {pieces} pieces in {total:.2f} s.")
+```
+
+Read it in three steps.
+
+**It writes the slip.** `order = { ... }` is a dictionary, the Python word for names with values. `json.dumps(order)` turns it into JSON text. Note that Python writes `True`, and JSON writes `true`. `json.dumps` takes care of that.
+
+**It sends the slip.** `Request` puts the address, the text and the header together. Because there is data, Python uses `POST`. `urlopen` sends it. If the status is 400 or higher, the program stops there with an error.
+
+**It reads the reply line by line.** This is the part that is different, because of `"stream": True`.
+
+## Plate by plate
+
+Without streaming, the server waits until the whole answer is written, and then sends it. For a long answer, your guest looks at an empty screen for many seconds. With `"stream": true`, the server sends every piece as soon as it exists. Each one arrives in a line of its own:
+
+```text
+data: {"choices":[{"delta":{"content":"A"}}]}
+data: {"choices":[{"delta":{"content":" wait"}}]}
+data: {"choices":[{"delta":{"content":"er"}}]}
+...
+data: [DONE]
+```
+
+The real lines have more fields. The program cuts off `data: `, reads the JSON, and prints what it finds in `delta`. `flush=True` tells Python to show it at once and not to collect it first.
+
+<RealLife title="tapas or one big tray">
+
+You can wait until all your dishes are ready and get them on one big tray. Or the kitchen brings each small plate when it is done. The kitchen does not cook faster. The last plate arrives at the same time as before. But you start eating much earlier, and the wait feels shorter.
+
+</RealLife>
+
+<Scene id="m32-l03-stream" />
+
+Run it:
+
+```bash
+python3 ask.py 'What does a waiter do? Answer in one sentence.'
+```
+
+On our test machine with four processor cores, it ended like this:
+
+```text
+A waiter is a person who serves food and drinks at a restaurant or café.
+
+First piece after 0.10 s. 17 pieces in 1.18 s.
+```
+
+The very first question after a start took between 2 and 14 seconds, because parts of the server are still getting ready. So measure again before you judge.
+
+## Three numbers for speed
+
+Those times have names, and you will find them in every report about model servers:
+
+- **TTFT**, time to first token: 0.10 s here. It holds the time in the queue and the whole prefill.
+- **ITL**, inter-token latency: the time between two tokens. Here it is (1.18 - 0.10) / 16 = 0.068 s, because 17 pieces have 16 gaps.
+- **E2E**, end to end: the time for everything.
+
+They belong together:
+
+```text
+E2E = TTFT + (tokens in the answer - 1) x ITL
+1.18 = 0.10 + 16 x 0.068
+```
+
+So you can predict the time for an answer you have not asked for. 300 tokens would take about 0.10 + 299 x 0.068 = 20 seconds. When people say that a model is slow, ask which of the numbers they mean. A bad TTFT and a bad ITL have different causes and different cures.
+
+A person reads about 5 words per second, which is 6 to 7 tokens. An ITL of 0.068 s gives 15 tokens per second, so even this small computer writes faster than you read.
+
+## Eight guests at once
+
+What happens when more people ask at the same time? You might expect that two guests wait twice as long. We measured it on the same machine, with answers of 60 tokens each:
+
+| Guests at once | TTFT | ITL | Tokens per second, all guests together |
+| --- | --- | --- | --- |
+| 1 | 0.08 s | 0.061 s | 16 |
+| 2 | 0.12 s | 0.060 s | 33 |
+| 4 | 0.19 s | 0.064 s | 60 |
+| 8 | 0.31 s | 0.061 s | 123 |
+
+Eight guests get their answers almost as fast as one. The server does more than seven times the work in the same time. How can that be?
+
+Remember what limits decode: for every token, the weights have to be read from memory. With eight guests in one **batch**, the server reads the weights once and uses them for eight tokens. The expensive part is shared. TTFT does grow, because eight questions have to be read first.
+
+This works as long as memory is the limit. A processor with fewer fast instructions reaches the limit of its calculation earlier, and then the gain is smaller. Measure your own machine before you promise anything.
+
+<Scene id="m32-l03-batch" />
+
+This is the most important fact about the cost of serving a model. A server with one guest wastes almost everything you pay for. It does not go on forever, though. At some point the calculation becomes the limit, or the memory for the notes is full, and then everybody waits. Finding that point is the job of a later module.
+
+## Mistakes that cost an evening
+
+**The answer looks complete, but it is not.** The status 200 comes at the start of a stream. If the connection breaks later, you have half an answer and a friendly 200. Check that `data: [DONE]` arrived.
+
+**Everything arrives at once, although you asked for a stream.** Something between you and the server collects the pieces. With curl, add `-N`. In a company, it is often a proxy.
+
+**Your question appears in a log.** Many tools between your program and the model write down what they see. Our server writes only the time, the address and the status. With other settings, it can also write the whole question. Before guests type private things, find out who keeps them.
+
+<KeyPoints>
+
+- A request has an address, a method, headers and a body. The body is JSON.
+- `usage` counts the tokens, and `finish_reason` says why the answer ended.
+- A status that starts with 4 is about your order. One that starts with 5 is about the server.
+- Streaming shows the first words earlier. It does not make the model faster.
+- E2E = TTFT + (tokens - 1) x ITL. A batch shares the reading of the weights, so more guests cost little extra.
+
+</KeyPoints>
+
+<MayBeAsked ask="What does streaming improve, and what does it not improve?">
+
+It improves the time until a person sees something: TTFT and not E2E. It does not change ITL, E2E, or how much work the server has. Then name the price: the status is already sent when something breaks, so your program has to check that the stream ended properly.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A chat about Maya's menu has ten messages. A guest writes the next one, which is only three words long. Does the server read only three words?</summary>
+
+No. The program sends the whole conversation again, because the model remembers nothing. The server reads all eleven messages and the chat template. That is why long chats cost more, and why it is worth keeping the notes from last time. A later module is about exactly that.
+
+</details>
+
+<details>
+
+<summary>A server has a TTFT of 0.4 s and an ITL of 0.02 s. You turn on a longer system text, and TTFT rises to 1.2 s. What happens to an answer with 100 tokens?</summary>
+
+Before: 0.4 + 99 x 0.02 = 2.4 s. After: 1.2 + 99 x 0.02 = 3.2 s. The longer text adds prefill, so only TTFT grows. Each further token costs almost the same as before.
+
+</details>
+
+Now do it yourself in the [first lab](/labs/m32/): start the server, ask, stream, and look into its log. It closes this module, and you have met the model, its server and its order slip.

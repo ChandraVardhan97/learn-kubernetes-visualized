@@ -14,7 +14,7 @@ check() {
 echo "Checking $lab ..."
 case "$lab" in
   m13)
-    check 'Everything this lab asks for is in place' 'Go through the steps again and compare what you see with "Look for this in the output".' <<'CHECK'
+    check 'Everything this lab asks for is in place' 'Go through the steps again. The page of this lab on the site shows what to look for in each output.' <<'CHECK'
 (
   set -euo pipefail
   kubectl --context kind-kv-lab -n kv-lab wait --for='jsonpath={.status.conditions[?(@.type=="ScalingActive")].reason}=FailedGetResourceMetric' hpa/m13 --timeout=90s

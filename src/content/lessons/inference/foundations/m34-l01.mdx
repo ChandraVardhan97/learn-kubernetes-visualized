@@ -1,0 +1,198 @@
+---
+{
+  "lessonId": "m34-l01",
+  "title": "Training: learn by guessing",
+  "description": "Watch 812,416 random numbers learn a menu in one minute, and see what makes a big model expensive.",
+  "level": "foundations",
+  "module": "m34",
+  "order": 1,
+  "minutes": 22,
+  "prerequisites": ["m33-l02"],
+  "objectives": [
+    "Explain one training step: guess, loss, gradient, update.",
+    "Read a loss curve and say what a value means.",
+    "Explain why training needs far more memory and time than inference."
+  ],
+  "concepts": [
+    {"id": "m34-l01-step", "title": "One training step", "scene": "m34-l01-step"},
+    {"id": "m34-l01-loss", "title": "Loss", "scene": "m34-l01-step"},
+    {"id": "m34-l01-gradient", "title": "Gradients and the learning rate", "scene": "m34-l01-step"},
+    {"id": "m34-l01-cost", "title": "What training costs", "scene": "m34-l01-memory"}
+  ],
+  "sources": [
+    {"title": "Paper: SmolLM2, how our small model was made", "url": "https://arxiv.org/abs/2502.02737"},
+    {"title": "Paper: Training Compute-Optimal Large Language Models", "url": "https://arxiv.org/abs/2203.15556"},
+    {"title": "Model card: Llama 3.1", "url": "https://github.com/meta-llama/llama-models/blob/main/models/llama3_1/MODEL_CARD.md"},
+    {"title": "PyTorch: Optimizing model parameters", "url": "https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html"}
+  ],
+  "lab": "m34",
+  "reviewed": "2026-12-30",
+  "testedWith": "PyTorch in the vLLM 0.30.0 image"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A model that knows nothing
+
+You have seen how 362 million weights turn a sentence into the word " Paris". But where do such weights come from? Nobody typed them in. Nobody could say what a single one of them means.
+
+So let us make a model ourselves. It has the same parts as the big ones: a token table, attention, layers and scores at the end. It is only much smaller: 4 layers, 812,416 weights, and a vocabulary of 69 single letters and signs. In the lab you train it on your own laptop, without a GPU.
+
+Our text is about the Mango Tree. It has 32 dishes, each with a price that we made up:
+
+```text
+The waiter orders the lentil soup today. The lentil soup costs 3 dollars.
+Maya likes the ginger rice at noon. The ginger rice costs 6 dollars.
+```
+
+Before training, all weights are random. We let the model write 46 letters:
+
+```text
+The xmjcSI0RNOFW5:edjLmaTdB4ts. 9jm
+```
+
+That is what a model without training is: dice.
+
+## One step: guess, compare, correct
+
+Training repeats one small step. It has four parts.
+
+**1. Guess.** The model reads a piece of text and gives a probability to every possible next token. It does this for every position at once. After "The lentil soup cos", the right next letter is "t".
+
+**2. Measure.** How wrong was the guess? Look at the probability that the model gave to the right token, and take the negative logarithm. This number is called the **loss**:
+
+```text
+loss = -ln( probability of the right token )
+```
+
+| The right token got | Loss |
+| --- | --- |
+| 100% | 0 |
+| 50% | 0.69 |
+| 1.4%, or 1 of 69 | 4.23 |
+
+A model that only rolls dice between 69 letters must start near 4.23. Ours started at 4.21. This is a good test for any training: if the first loss is far from this value, something is broken.
+
+**3. Find the direction.** Now the clever part. For every single weight, the computer works out one more number: if this weight were a tiny bit bigger, would the loss go up or down, and how steeply? This number is the **gradient** of that weight. The method that finds all gradients in one pass from the end of the model back to its start is called **backpropagation**.
+
+**4. Correct.** Every weight moves a small step against its gradient. How big the step is depends on the **learning rate**. In its simplest form:
+
+```text
+new weight = old weight - learning rate x gradient
+     0.294 = 0.300      - 0.003         x 2.0
+```
+
+Real training uses a smarter version of this rule, often one called AdamW. It also remembers how each gradient behaved before. Then comes the next piece of text, and everything starts again.
+
+<Scene id="m34-l01-step" />
+
+There is no teacher in this loop, and nobody labels anything. The text is its own solution, because the next letter is always there to compare with. That is why a model can learn from trillions of tokens.
+
+<RealLife title="tasting with the eyes closed">
+
+A new cook tastes a sauce with closed eyes and says how much salt is in it. "A lot." Then they look at the recipe. They were a bit off, so next time they judge a bit differently. Nobody explains salt to them. After ten thousand sauces they are almost always right.
+
+The guess, the look at the recipe and the small correction are the training step. Here the comparison stops: the cook knows what salt is. The model only gets better at the guess.
+
+</RealLife>
+
+## One minute of learning
+
+This is a real run on a computer with four processor cores. Each step used 32 pieces of text with 80 letters each:
+
+| Step | Loss | The model writes |
+| --- | --- | --- |
+| 50 | 2.06 | "aigerp genniiu sss theiu" |
+| 100 | 1.00 | "congon cake sthein" |
+| 200 | 0.26 | "onion soup costs 4 dollars." |
+
+It learned the easy things first. Spaces and common letters come early, then words, then whole sentences. The right price for each dish comes last. At step 200, the sentence about the onion soup is perfect, but the price is wrong: it is 2 dollars. After 600 steps and 52 seconds, the loss was 0.16. We then asked for all prices, and 31 of 32 were right.
+
+Why did the loss not go to zero? Because the text itself has surprises. Is it Maya or the waiter? Today or at noon? No model can know that in advance. There is a floor below which nobody gets, and a loss that falls much further is a warning. Then the model may simply repeat its training text by heart, which is called **overfitting**. To notice it, you keep some text aside and measure the loss on that too.
+
+Now look at what happened to the menu. There is no table with prices in the file, only 812,416 numbers that are a little better than random. The knowledge is spread over all of them. You cannot open the file and change one price. This is why a model cannot simply be updated when the menu changes, and why it is easier to send the menu with the question.
+
+## The same thing, much bigger
+
+The small model of this course was made with the same four parts. Only the numbers are different:
+
+| | Our tiny model | SmolLM2-360M |
+| --- | --- | --- |
+| Weights | 812,416 | 362 million |
+| Text read | 1.5 million tokens | 4 trillion tokens |
+| Effort | 4 cores, 1 minute | 64 H100 GPUs |
+
+Four trillion tokens are about 3 trillion words. If you read 250 words a minute, day and night, you need about 23,000 years.
+
+You can estimate the work. In inference, each weight is used for about one multiplication and one addition per token. Training also has to go backwards, which costs about twice as much again. That makes six calculations for each weight and token:
+
+```text
+6 x 362 million weights x 4 trillion tokens = 8.7 x 10^21 calculations
+```
+
+The bigger Llama 3.1 with 405 billion weights read about 15 trillion tokens. Meta reports 30.84 million GPU hours for it. On one GPU, that would be about 3,500 years.
+
+Is a bigger model always better? For a fixed amount of work, no. A well-known study trained more than 400 models and found that size and text should grow together: twice the weights, twice the tokens. A smaller model that has read much more can beat a bigger one. For you, this is good news, because the smaller one is cheaper to run every single day.
+
+## Why training needs other machines than inference
+
+People often ask if the training machines can also do the serving. They can, but the two jobs stress a machine differently. Take one weight and count the bytes that a common training setup keeps for it:
+
+| For each weight | Training | Inference |
+| --- | --- | --- |
+| The weight itself | 4 bytes | 2 bytes |
+| Its gradient | 4 bytes | none |
+| Notes of the optimizer | 8 bytes | none |
+
+That makes 16 bytes against 2. A model with 7 billion weights fits in 14 GB for inference. For training it needs 112 GB, and that is before the intermediate results that backpropagation has to keep.
+
+<Scene id="m34-l01-memory" />
+
+There are more differences. Training knows all its text in advance, always runs with full batches, and nobody waits for a single token. If a machine fails, the job loads the last saved copy, called a **checkpoint**, and goes on. Serving gets its questions at random times, one guest writes ten words and the next one ten pages, and all of them are waiting. That is why it is its own profession.
+
+One thing is the same in both: a trained model *is* a checkpoint. When you download a model, you get the weights as they were at the end of the last step. The gradients and the notes stay behind.
+
+## Three wrong pictures
+
+**"The model stores the text it has read."** Four trillion tokens do not fit into 724 MB. Most of the text leaves only a small push on many weights. But text that appears often can be remembered word for word, so private data does not belong in training text.
+
+**"A low loss means a truthful model."** The loss measures how well it guesses the text. If the text is wrong, a perfect guess is wrong too.
+
+**"A higher learning rate gets there faster."** Up to a point. With steps that are too big, each correction jumps past the goal, and the loss goes up instead of down.
+
+<KeyPoints>
+
+- One training step has four parts: guess, measure the loss, find the gradients, correct the weights.
+- The loss is the negative logarithm of the probability of the right token. A random model starts at ln(vocabulary size).
+- The text is its own solution, so no person has to label it.
+- Knowledge is spread over all weights. You cannot change one fact in the file.
+- Training keeps about 16 bytes for each weight, inference about 2.
+
+</KeyPoints>
+
+<MayBeAsked ask="What is the difference between training and inference, from the view of the infrastructure?">
+
+Go through the resources. Training runs forwards and backwards, and keeps gradients and optimizer notes, so it needs about eight times the memory per weight. It is one long job with full batches, and it survives failures with checkpoints. Inference only runs forwards. Its extra memory is the KV cache, which grows with the guests. It has to answer unpredictable requests within a promised time. A strong answer adds the network: training exchanges gradients between all GPUs in every step, while a small model can be served by one GPU alone.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>You train a model with a vocabulary of 49,152 tokens. The first loss is 10.8. Is that a good sign?</summary>
+
+Yes. ln(49,152) is 10.80, which is exactly what random guessing gives. A first loss of 25 would mean that the model is very sure of wrong tokens, so something in the setup is broken.
+
+</details>
+
+<details>
+
+<summary>A model has 13 billion weights. How much memory do the weights need for inference with 2 bytes each, and how much does training need with 16 bytes each?</summary>
+
+26 GB for inference, and 208 GB for training. The first fits on one GPU with 32 GB, with little room left for the KV cache. The second needs several big ones.
+
+</details>
+
+You can watch the loss fall in the [lab of this module](/labs/m34/). Our tiny model now knows every price, but ask it a question and it answers with nonsense. The next lesson shows why, and how a model learns to answer.

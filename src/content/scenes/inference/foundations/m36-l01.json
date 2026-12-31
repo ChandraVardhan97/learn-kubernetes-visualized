@@ -1,0 +1,567 @@
+[
+  {
+    "id": "m36-l01-stations",
+    "title": "The stations of a request",
+    "kind": "flow",
+    "description": "Follow one request from the door to the last token.",
+    "assumption": "The times come from our small model on four processor cores. The order is the same on a GPU.",
+    "frames": [
+      {
+        "title": "Prepare",
+        "narration": "The API server fills in the template and cuts the text into tokens. This takes milliseconds.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "API server",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "1,746 tokens",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "a",
+            "label": "sends",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Wait",
+        "narration": "The request stands in the queue until there is a place in the batch and memory for its notes.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "1,746 tokens",
+            "type": "token",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "active",
+            "detail": "0 s if the server is free"
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Read",
+        "narration": "Prefill goes through all tokens at once. At the end, the first token of the answer is there.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "0.74 s"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "14 blocks"
+          },
+          {
+            "id": "f",
+            "label": "First token",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "k",
+            "label": "writes",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Write",
+        "narration": "Each further token is one step. 59 steps take about 2 seconds.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "0.036 s per step"
+          },
+          {
+            "id": "m",
+            "label": "59 more tokens",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "e",
+            "label": "reads",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Leave",
+        "narration": "The last token is written, and the blocks are free for somebody else.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Has the answer"
+          },
+          {
+            "id": "k",
+            "label": "14 blocks",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Free"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The guest hangs up",
+        "description": "A guest closes the page in the middle of a long answer, and a proxy does not pass this on.",
+        "frames": [
+          {
+            "title": "The guest leaves",
+            "narration": "The page is closed. The proxy keeps its own connection to the server open.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Gone"
+              },
+              {
+                "id": "p",
+                "label": "Proxy",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "p",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "p",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It writes for nobody",
+            "narration": "The engine goes on until the limit. The place and the blocks are not free for others.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "1,448 useless tokens",
+                "type": "token",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Pass it on",
+            "narration": "If the proxy closes its connection too, vLLM stops within a second.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Proxy",
+                "type": "control",
+                "state": "ready",
+                "detail": "Closes too"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Stops"
+              },
+              {
+                "id": "k",
+                "label": "Blocks",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Free"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m36-l01-stall",
+    "title": "One long prompt, eight guests waiting",
+    "kind": "flow",
+    "description": "See what happens to a step when a long prompt joins it.",
+    "assumption": "Measured with our small model. The numbers on a GPU are smaller, and the effect is the same.",
+    "frames": [
+      {
+        "title": "A short step",
+        "narration": "Eight guests are writing. The step has 8 tokens, and everybody gets one.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": "8 tokens"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "active",
+            "detail": "About 0.05 s"
+          },
+          {
+            "id": "o",
+            "label": "A token for each",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A long prompt joins",
+        "narration": "Now the step has 1,754 tokens. It ends when all of them are done.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "warning",
+            "detail": "8 tokens"
+          },
+          {
+            "id": "l",
+            "label": "Long prompt",
+            "type": "object",
+            "state": "active",
+            "detail": "1,746 tokens"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "warning",
+            "detail": "0.73 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Cut it into pieces",
+        "narration": "With a limit of 256 tokens per step, writers get their place first. A piece of the prompt fills the rest.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": "8 tokens"
+          },
+          {
+            "id": "l",
+            "label": "A piece",
+            "type": "object",
+            "state": "active",
+            "detail": "248 tokens"
+          },
+          {
+            "id": "s",
+            "label": "One step",
+            "type": "pod",
+            "state": "active",
+            "detail": "At most 256 tokens"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "s",
+            "label": "first",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "s",
+            "label": "the rest",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Shorter pauses",
+        "narration": "The text flows better, and the long prompt needs about seven steps.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Pause of 0.18 s"
+          },
+          {
+            "id": "l",
+            "label": "Long prompt",
+            "type": "object",
+            "state": "warning",
+            "detail": "First token after 1.05 s"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Pieces that are too small",
+        "description": "Somebody sets the limit to 32 tokens to get rid of all pauses.",
+        "frames": [
+          {
+            "title": "Little room",
+            "narration": "Eight guests take 8 of the 32 places. Only 24 tokens of the prompt fit into each step.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "8 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": "8 tokens"
+              },
+              {
+                "id": "l",
+                "label": "A piece",
+                "type": "object",
+                "state": "warning",
+                "detail": "24 tokens"
+              },
+              {
+                "id": "s",
+                "label": "One step",
+                "type": "pod",
+                "state": "active",
+                "detail": "32 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "l",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "73 steps for one prompt",
+            "narration": "Every step reads all weights once, for very few tokens.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Long prompt",
+                "type": "object",
+                "state": "failed",
+                "detail": "73 steps"
+              },
+              {
+                "id": "s",
+                "label": "Steps",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Nearly empty"
+              }
+            ],
+            "edges": [
+              {
+                "from": "l",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The queue grows",
+            "narration": "New guests wait much longer for their first token. Measure both numbers before you choose the limit.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "control",
+                "state": "failed",
+                "detail": "Longer and longer"
+              },
+              {
+                "id": "g",
+                "label": "8 guests",
+                "type": "actor",
+                "state": "ready",
+                "detail": "No pauses"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

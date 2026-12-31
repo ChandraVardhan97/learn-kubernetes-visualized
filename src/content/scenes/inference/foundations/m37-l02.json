@@ -1,0 +1,394 @@
+[
+  {
+    "id": "m37-l02-sum",
+    "title": "What is left for the guests?",
+    "kind": "flow",
+    "description": "Take away one part after the other from the memory of a GPU.",
+    "assumption": "Qwen3-32B in 16 bits on an H100. The room to calculate is a guess.",
+    "frames": [
+      {
+        "title": "80 GB on the data sheet",
+        "narration": "vLLM takes 92% of it, so 73.6 GB.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": "80 GB"
+          },
+          {
+            "id": "u",
+            "label": "For vLLM",
+            "type": "object",
+            "state": "ready",
+            "detail": "73.6 GB"
+          },
+          {
+            "id": "r",
+            "label": "Reserve",
+            "type": "object",
+            "state": "idle",
+            "detail": "6.4 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "u",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The weights",
+        "narration": "They need 65.5 GB, with one guest or with a hundred.",
+        "nodes": [
+          {
+            "id": "u",
+            "label": "For vLLM",
+            "type": "object",
+            "state": "active",
+            "detail": "73.6 GB"
+          },
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "65.5 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "u",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Room to calculate",
+        "narration": "The results in the middle of a step need space too.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "idle",
+            "detail": "65.5 GB"
+          },
+          {
+            "id": "c",
+            "label": "Calculation",
+            "type": "control",
+            "state": "active",
+            "detail": "About 1 GB"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The rest is for notes",
+        "narration": "7.1 GB are left. One guest with 4,000 tokens needs 1.05 GB.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "warning",
+            "detail": "7.1 GB"
+          },
+          {
+            "id": "a",
+            "label": "6 guests",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The seventh guest",
+        "description": "The cache is full, and more guests want to come in.",
+        "frames": [
+          {
+            "title": "Six are writing",
+            "narration": "Their notes grow with every token, up to 1.05 GB each.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "6 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "warning",
+                "detail": "6.3 of 7.1 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The seventh waits",
+            "narration": "There is no room for its notes. It stays in the queue, and TTFT goes up.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Guest 7",
+                "type": "actor",
+                "state": "warning",
+                "detail": "In the queue"
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "failed",
+                "detail": "Full"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "k",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Halve the weights",
+            "narration": "With 8 bits, 33 GB more are free, and 37 guests fit.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "storage",
+                "state": "ready",
+                "detail": "32.8 GB"
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "ready",
+                "detail": "39.8 GB"
+              },
+              {
+                "id": "a",
+                "label": "37 guests",
+                "type": "actor",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m37-l02-calculator",
+    "title": "Will it fit?",
+    "kind": "flow",
+    "description": "Choose a model, a format and a GPU.",
+    "assumption": "vLLM uses 92% of the memory, and 1 GB is kept to calculate. Sizes are in GB. Guests share nothing, and the notes use 16 bits.",
+    "frames": [
+      {
+        "title": "Weights first",
+        "narration": "They have a fixed size. Fewer bits make them smaller.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "16.4 GB"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": "24 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Then the notes",
+        "narration": "What is left is for the guests.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "4.7 GB"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": "24 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Then the guests",
+        "narration": "Divide by what one of them needs.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "active",
+            "detail": "4.7 GB"
+          },
+          {
+            "id": "a",
+            "label": "7 guests",
+            "type": "actor",
+            "state": "ready",
+            "detail": "0.59 GB each"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The same weight, another cache",
+        "description": "Two models have about 30 billion weights, and one of them serves many more guests.",
+        "frames": [
+          {
+            "title": "Nearly the same size",
+            "narration": "In 8 bits, both leave about 40 GB free on an H100.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Qwen3-32B",
+                "type": "storage",
+                "state": "active",
+                "detail": "32.8 GB"
+              },
+              {
+                "id": "b",
+                "label": "Qwen3-30B-A3B",
+                "type": "storage",
+                "state": "active",
+                "detail": "30.5 GB"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Look into the config",
+            "narration": "The first one has more layers, and twice as many heads for keys and values.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Qwen3-32B",
+                "type": "cache",
+                "state": "warning",
+                "detail": "262 KB per token"
+              },
+              {
+                "id": "b",
+                "label": "Qwen3-30B-A3B",
+                "type": "cache",
+                "state": "ready",
+                "detail": "98 KB per token"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Almost three times the guests",
+            "narration": "With 4,000 tokens for each guest, it is 37 against 106.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "37 guests",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "106 guests",
+                "type": "actor",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,63 @@
+People talk about containers as if they were little computers in a box. That picture causes most of the confusion later. So let us open the box and look.
+There is no computer inside. There is only a program. When you start a container, Linux starts an ordinary process, like the `sleep` from the last lesson. It then does two extra things to that process:
+That is the whole trick. When the main process ends, the container has stopped, because there was never anything else in it.
+Imagine one huge kitchen with many cooks. Maya puts walls around each cook. From inside a booth, a cook sees only their own stove, shelf and door number, and believes they are alone. Those walls are what Linux calls **namespaces**.
+Each booth also has a meter for gas and electricity with a maximum. That meter is a **control group**, or **cgroup**.
+All the booths still stand in the same building and share its pipes. In the same way, all containers on a machine share one **kernel**, the core of the operating system that talks to the hardware. A virtual machine would bring its own building.
+A **Linux namespace** gives a process its own private view of one thing. There are several kinds, and each hides something different:
+This is why two containers can both use port 80 on one machine. They are not fighting over the same port. Each has its own port 80 behind its own wall, just as two flats can both have a "kitchen".
+Walls do not stop a cook from burning all the gas. A process that only sees itself can still eat all the memory of the machine and make every other app slow. The **control group** prevents that. It counts what a group of processes uses, and it can set a maximum.
+The two kinds of maximum behave very differently, and this matters for the rest of your Kubernetes life:
+This needs only Docker. The first command starts a container that prints its own process number and then waits. It has half a CPU and 64 MB of memory to spend.
+It says **1**. Inside its walls, this process believes it is the very first process on the computer. Leave it running and open a second terminal:
+A container starts with a set of files from its **image**. You can picture the image as a printed recipe card. Nobody can change what is printed, but each container gets a sheet of clear plastic on top to scribble on. That sheet is the **writable layer**.
+So never keep anything important only inside a container. Data that must last needs its own storage, and there is a whole part of the course about that.
+KCNA likes the pair "namespaces isolate, cgroups limit". CKS builds on the shared kernel: it is the reason sandboxed containers such as gVisor and Kata exist, which put an extra barrier between a container and the host.
+Each container has its own network namespace, so each has its own port 80. The conflict appears when you publish both to the same port of the machine itself. The machine has only one port 8080, just as a building has only one main entrance with that number.
+The [Containers lab](/labs/m01/) lets you compare a container started by Docker with one started by Kubernetes. Next, we look at where a container's files come from.
+You finish an app on your laptop. Your colleague runs it, and it breaks, because they have a different version of a library. The server breaks too, for a third reason. Every developer has lived through this.
+A **container image** ends that argument. It packs the app together with everything it needs: the program, its libraries, its settings and the command that starts it. Whoever runs the image gets exactly the same files.
+Maya's kitchens do not send each other recipes and hope for the best. A central kitchen packs sealed meal kits with every ingredient measured and the cooking card inside. Any kitchen can open one and get the same dish.
+The **image** is the sealed kit. The **container** is the dish being cooked from it. You can cook the same kit twenty times. The **registry** is the warehouse where the kits are stored until a kitchen orders one.
+An image is not one big file. It is a stack of **layers**, and each one adds something to the one below: first a small Linux system, then a language, then your libraries, then your app.
+Layers never change, so they can be shared. If ten apps start from the same Linux layer, a machine downloads that layer once. When you release a new version and only your app changed, only the top layer travels. That is why the first download is slow and the next ones are quick.
+Now the important part. **A tag is only a sticky label, and the owner can move it.** Today `myapp:stable` may point to one image, and tomorrow to another. Even `latest` is just a word. It promises nothing about age.
+If you need exactly the same content every time, use the **digest**. It is a long number calculated from the content itself, like a fingerprint:
+Change a single byte, and the fingerprint is different. A digest can never quietly point to something else.
+You never copy images to the kitchens yourself. You write the name in an order, and the machine that gets the job fetches it.
+These are two different problems, and people mix them up all the time.
+For a private registry, the pass is a Kubernetes Secret, which the Pod names under `imagePullSecrets`.
+Know the three pull policies and which one applies when the tag is `latest`. In CKAD and CKS you may have to set `imagePullSecrets` or replace a tag with a digest. The place to look for a failed pull is always `kubectl describe pod`, under Events.
+They probably run on different machines. One machine still had an older image under the name "stable" and reused it. The other had none and downloaded the newer one. Compare the `imageID` of both Pods. A digest or a unique tag per build prevents this.
+You can try both containers and images in the [Containers lab](/labs/m01/). The next lesson follows a web request on its way to a container.
+You type an address, press Enter, and a page appears. Between those two moments, several things happen one after the other. Most Kubernetes networking problems are simply one of these steps going wrong. If you know the steps, you can say which one failed instead of guessing.
+If nobody picks up, there is no point in repeating your order more clearly. And if they say "we do not have that", your phone works perfectly.
+An **IP address** is a number for a place on the network, such as `10.244.1.7`. The connection point it belongs to is called a network **interface**. A laptop has one for Wi-Fi. A container gets a virtual one of its own.
+One address is special. `127.0.0.1`, also written as `localhost`, always means **"this very machine"**. It is like saying "me". Who "me" is depends on who is talking. On your laptop, `localhost` is your laptop. Inside a container, `localhost` is that container. This one sentence explains a large share of the "it works here but not there" questions you will ever see.
+A container has its own network behind its own wall, so your browser cannot see its port 80. Docker can open a door for you. It takes a port on your computer and passes everything that arrives there to a port in the container. This is called **publishing** a port.
+Open **Follow a request into a container** to see one request in detail, including what happens when the server has stopped.
+In `-p 127.0.0.1:8080:80`, read from left to right: on my computer, port 8080, leads to port 80 in the container. If something already uses 8080, write 18081 instead, here and in the `curl` commands.
+You get three different answers, and each tells you something:
+The number in the first line is the **HTTP status**. 200s mean yes, 300s mean "go there instead", 400s mean "your request has a problem", and 500s mean "I have a problem".
+When you use a name, one step comes before everything else. Your computer asks **DNS**, the Domain Name System, for the address that belongs to the name.
+DNS only knows addresses. It does not check whether anyone is home. A phone book still lists a restaurant that closed yesterday.
+This small table is worth more than any tool. Error messages differ a little, but the meaning stays the same.
+Inside Kubernetes there are more doors and more phone books, but you will use this same table there.
+Many troubleshooting tasks are solved by this order: name, address, port, answer. Learn to run `curl -m 3` or `wget -T 3 -qO-` from inside a Pod, so that a dead connection gives up after three seconds instead of eating your exam time.
+Leave the port alone. A 404 comes from a web server, so the request reached one. Check two things: is it the server you expected, and does that path exist on it?
+The [Containers lab](/labs/m01/) has you make such a request from inside a Pod. You now know what one container is and how to reach it. Next, we look at the team that manages thousands of them.
+When you started your first app, you typed one command and two Pods appeared on two different machines. Who heard your command? Who picked the machines? Who started the containers?
+It was not one program. Kubernetes is a small team where each member has exactly one job. This lesson introduces the team. You will use these names every day from now on, so take your time.
+The business now has a management office and several kitchens.
+A **cluster** is the whole business: a group of computers that Kubernetes manages together. Each computer is a **node**. The nodes that do the deciding form the **control plane**. The others are **workers**, and your apps run there.
+You ask for one more copy of an app. Watch how the team passes it along without anyone being in charge of the whole:
+Nobody gave an order to anybody else. Everyone only reads the book and does their own part. This is why Kubernetes survives failures so well: if the scheduler is away for a minute, nothing is lost. The Pod waits in the book until it comes back.
+Now watch the hand-over happen. The scheduler and the kubelet each leave a note. Save this as `component-demo.yaml`:
+In the Events, the `From` column names who did what: `default-scheduler` assigned the Pod, and then `kubelet` pulled the image and started the container.
+Read the first line again. When the office closes, the kitchens go on cooking. Losing the control plane does not switch your apps off. It means nobody reacts to changes until it is back.
+You must know this table by heart: component, job, where it runs. A classic question is "which component is the only one that talks to etcd?" (the API server). In CKA, broken-cluster tasks ask you to go from a symptom, such as "new Pods stay Pending", to the part that is down.
+The API server has stored the Pod and the scheduler has chosen a node. Now it is the turn of the kubelet on that node, with its container runtime. The Events of the Pod tell you what it is doing, for example pulling the image.
+In the [cluster lab](/labs/m02/) you catch a controller in the act. The next lesson explains how these supervisors think.
+If you remember only one idea from this course, let it be this one. Everything in Kubernetes is built on it.
+There are two ways to keep a room warm. You can walk to the heater and turn it on, notice that it is too hot, walk back and turn it off, and do this all day. Or you can set a thermostat to 21 degrees and forget about it.
+A thermostat knows two numbers: the temperature you want and the temperature it measures. It compares them, switches the heating on or off, and compares again. If somebody opens a window, you do not have to tell it. It notices, because it never stopped checking.

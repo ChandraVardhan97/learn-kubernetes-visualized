@@ -14,7 +14,7 @@ check() {
 echo "Checking $lab ..."
 case "$lab" in
   m28)
-    check 'Everything this lab asks for is in place' 'Go through the steps again and compare what you see with "Look for this in the output".' <<'CHECK'
+    check 'Everything this lab asks for is in place' 'Go through the steps again. The page of this lab on the site shows what to look for in each output.' <<'CHECK'
 (
   set -euo pipefail
   docker exec -e KUBECONFIG=/etc/kubernetes/admin.conf kv-build-control-plane kubectl wait --for=create node/kv-build-worker --timeout=60s

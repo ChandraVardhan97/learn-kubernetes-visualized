@@ -1,0 +1,277 @@
+---
+{
+  "lessonId": "m32-l02",
+  "title": "Run your first model server",
+  "description": "Start a real model on your own computer with one command, and learn what each part of that command is for.",
+  "level": "foundations",
+  "module": "m32",
+  "order": 2,
+  "minutes": 20,
+  "prerequisites": [
+    "m32-l01"
+  ],
+  "objectives": [
+    "Start a model server in Docker and check that it is ready.",
+    "Work out how much memory the weights and the KV cache of a model need.",
+    "Keep the server closed to everybody but yourself."
+  ],
+  "concepts": [
+    {
+      "id": "m32-l02-server",
+      "title": "What a model server does",
+      "scene": "m32-l02-start"
+    },
+    {
+      "id": "m32-l02-weights",
+      "title": "Pinning a model to one version",
+      "scene": "m32-l02-start"
+    },
+    {
+      "id": "m32-l02-kv",
+      "title": "The size of the KV cache",
+      "scene": "m32-l02-start"
+    },
+    {
+      "id": "m32-l02-door",
+      "title": "Who can reach the server",
+      "scene": "m32-l02-door"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Using Docker",
+      "url": "https://docs.vllm.ai/en/stable/deployment/docker/"
+    },
+    {
+      "title": "vLLM: Installation on a CPU",
+      "url": "https://docs.vllm.ai/en/stable/getting_started/installation/cpu/"
+    },
+    {
+      "title": "Docker: Port publishing",
+      "url": "https://docs.docker.com/engine/network/port-publishing/"
+    },
+    {
+      "title": "Hugging Face: Safetensors",
+      "url": "https://huggingface.co/docs/safetensors/index"
+    }
+  ],
+  "lab": "m32",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A kitchen for the cook
+
+Maya now knows what a model does. But the model is only a file full of numbers. It cannot pick up the phone. A file does not cook.
+
+What she needs around it is a kitchen: somebody who takes the orders at the door, puts them in a line, gives them to the cook, and carries the answers out again. For a model, this program is called a **model server**. In this course we mostly use one called **vLLM**. It is free, many companies use it, and what you learn here works the same way on large machines.
+
+In this lesson you start it on your own computer. You need Docker, at least 4 GB of memory for it (6 GB is better), and about 12 GB of free disk space. You need no graphics card. We use a small model, so an ordinary processor is enough.
+
+## Two downloads, not one
+
+There are two things to fetch, and they come from different places:
+
+| What | Where it comes from | How big |
+| --- | --- | --- |
+| The program, vLLM | Docker Hub, as an image | 2.3 GB to download, about 9 GB on your disk |
+| The model, SmolLM2 | Hugging Face, as files | 0.7 GB |
+
+On a Mac with Apple Silicon, the image is smaller, about 1.3 GB to download. **Hugging Face** is a website where people publish models, much like a registry for images.
+
+Our model is called `SmolLM2-360M-Instruct`. The name tells you a lot. *360M* means about 360 million weights. *Instruct* means that it was trained to follow instructions, so you can talk to it. Each weight takes 2 bytes, and 360 million times 2 bytes is about 720 MB. That is the size of the download. You can do this sum for any model.
+
+This model is tiny. It writes good sentences and gets many facts wrong. That is fine, because we want to learn how to run a model, and this one is quick to start.
+
+<RealLife title="the kitchen and the cook arrive separately">
+
+You rent a fully equipped kitchen, and you hire a cook. You can keep the kitchen and hire another cook. You can also move the same cook to a better kitchen. vLLM is the kitchen, and the weights are the cook. That is why they are two downloads, and why you choose a version for each.
+
+</RealLife>
+
+## The command
+
+This is the whole command. Read it first, and do not worry about its length. We go through it line by line.
+
+```bash
+docker run -d --name kv-model --shm-size 1g \
+  -p 127.0.0.1:8000:8000 \
+  -v kv-models:/root/.cache/huggingface \
+  -e VLLM_USE_V2_MODEL_RUNNER=0 \
+  vllm/vllm-openai-cpu:v0.30.0 \
+  HuggingFaceTB/SmolLM2-360M-Instruct \
+  --revision a10cc1512eabd3dde888204e902eca88bddb4951 \
+  --dtype auto \
+  --max-model-len 2048 \
+  --kv-cache-memory-bytes 512M \
+  --enforce-eager
+```
+
+**The first four lines are for Docker.**
+
+- `-d` starts the container in the background, and `--name` gives it a name.
+- `--shm-size 1g` gives it more shared memory. vLLM runs as several processes, and this is the table where they pass work to each other. Docker's normal 64 MB is too small.
+- `-p 127.0.0.1:8000:8000` opens a door for you. More about this below.
+- `-v kv-models:...` keeps the downloaded model in a Docker volume. Without it, you would download the model again for every new container.
+- `-e VLLM_USE_V2_MODEL_RUNNER=0` chooses the older of two engines in this version of vLLM. On ordinary processors, the new one can take many minutes to answer its first question.
+
+**Then comes the image**, with an exact version. `-cpu` in its name means that it runs on a processor instead of a graphics card.
+
+**The rest is for vLLM.**
+
+- The name of the model, as it is written on Hugging Face.
+- `--revision` picks one exact version of its files. People can change the files behind a name. Nobody can change what this long number means.
+- `--dtype auto` keeps the number format of the model file. Ours is *bfloat16*: 2 bytes for each weight, with a wide range but few digits. A chip needs special instructions to calculate with it. Many ARM chips, such as the Apple M1, do not have them. There you write `--dtype float16`, which also takes 2 bytes. The start script of the lab chooses for you.
+- `--max-model-len 2048` says how long a question and its answer may be together, in tokens.
+- `--kv-cache-memory-bytes 512M` puts memory aside for the notes, the KV cache.
+- `--enforce-eager` runs the calculation step by step, as it is written. Without it, vLLM first compiles the model into a faster form. That makes the start much longer, so we skip it for practice. In a real restaurant you would accept the wait.
+
+<Scene id="m32-l02-start" />
+
+## Is it ready?
+
+The command comes back at once, but the server needs time. It has to download the model, load it, and put its memory in order. Ask it:
+
+```bash
+curl -i http://127.0.0.1:8000/health
+```
+
+While it is still starting, you see `Connection refused`, `Empty reply` or `Connection reset`. When it is ready, the first line says `HTTP/1.1 200 OK`. To see what it is doing in the meantime, read its log:
+
+```bash
+docker logs -f kv-model
+```
+
+Press Ctrl+C to stop reading. The server keeps running. One of the lines tells you how much space there is for notes:
+
+```text
+CPU KV cache size: 13,056 tokens, Maximum concurrency for 2,048 tokens per request: 6.38x
+```
+
+So all guests together can have about 13,000 tokens on the counter. That is enough for six orders of the longest size.
+
+## Do the sum yourself
+
+You can work out that number before you start a server, and you should, because it decides how many guests fit. Four facts are in the file `config.json` of the model: 32 layers, 5 heads for keys and values, 64 numbers for each head, and 2 bytes for each number. A *head* is one of several searches that a layer does at the same time.
+
+```text
+bytes per token = 2 (key and value) x 32 layers x 5 heads x 64 numbers x 2 bytes
+                = 40,960 bytes
+
+tokens that fit = 512 MiB / 40,960 bytes = 13,107
+```
+
+The log says 13,056 and not 13,107, because vLLM hands out this memory in blocks. Here, one block holds the notes for 128 tokens. 102 whole blocks fit, and 102 x 128 = 13,056. Blocks have a big advantage: two orders that begin with the same text can share them.
+
+Now you have the first formula of capacity planning:
+
+```text
+memory = weights + (bytes per token x tokens of all guests) + the program itself
+```
+
+For our server that is 724 MB, plus 537 MB for the notes, plus the program. On our test machine it used 3.3 GB in total, so here the program is the biggest part. For large models on a GPU it is the other way round: the weights and the notes fill almost everything.
+
+Did you notice that `--max-model-len` is not in the formula? It only limits a single order. A higher value does not cost memory by itself, but one long order can then push out several short ones.
+
+## What runs inside
+
+Look at the start of each line in the log. You see three names:
+
+- **APIServer** takes the HTTP requests, cuts the text into tokens, and turns the tokens of the answer back into text.
+- **EngineCore** is the head of the kitchen. Before every step, it decides which orders the model works on, and it hands out the blocks for the notes.
+- **Worker** holds the weights and does the calculation. With several GPUs, there is one worker for each.
+
+They are separate processes, so that slow text work in one does not make the expensive chip wait. This is also why they need shared memory.
+
+The EngineCore does not finish one order before it starts the next. After every single token, it can let a new order in and let a finished one go. This is called **continuous batching**, and you will measure what it brings in the next lesson.
+
+## Which model is in there?
+
+Now ask which models it has:
+
+```bash
+curl -s http://127.0.0.1:8000/v1/models | python3 -m json.tool
+```
+
+The `id` in the reply is the name you use in every question from now on.
+
+## Keep the door closed
+
+This server asks nobody for a password. Whoever reaches it can use it. So the most important part of the command is the small address in front of the port.
+
+`127.0.0.1` always means "this computer". With `-p 127.0.0.1:8000:8000`, only programs on your own computer get in. If you write `-p 8000:8000`, Docker opens the port on all your networks. In a café, that could include everybody in the café.
+
+<Scene id="m32-l02-door" />
+
+Check what you have:
+
+```bash
+docker port kv-model
+```
+
+You want to see `8000/tcp -> 127.0.0.1:8000`. If it says `0.0.0.0:8000`, the door is open to others.
+
+## Where do models come from?
+
+You just ran a file from the internet, so it is fair to ask whether that was safe. Three questions help:
+
+- **Who published it?** Read the model card, and check the name for small spelling tricks. Ours comes from Hugging Face's own team.
+- **What kind of file is it?** Older formats can hide a program that runs when you open the file. The format `safetensors` holds only numbers. Our model uses it.
+- **May you use it?** Each model has a license. This one uses Apache 2.0, which allows use in a business. Others do not.
+
+## When something does not work
+
+**`Insufficient space in /dev/shm`.** The option `--shm-size 1g` is missing. Remove the container and start it again with the option.
+
+**The container stops without a message.** Look at `docker ps -a`. Exit code 137 often means that the memory was not enough. Give Docker at least 6 GB in its settings.
+
+**The server starts, and then crashes on the first question.** On an ARM chip, this is often the number format. The program meets an instruction that the chip does not know, and stops. Use `--dtype float16`.
+
+**`port is already allocated`.** Another program uses port 8000. Stop that program, or write `-p 127.0.0.1:8001:8000` and use 8001 in your requests.
+
+## Clean up
+
+```bash
+docker rm -f kv-model
+```
+
+The model stays in the volume, so the next start is faster. To delete it as well, run `docker volume rm kv-models`.
+
+<KeyPoints>
+
+- A model server takes the orders, and the model does the thinking. They are two downloads with two versions.
+- Weights times bytes gives you the size of a model. Layers, heads and numbers give you the size of its notes for each token.
+- The EngineCore decides after every token which orders are in the batch.
+- `/health` tells you when the server is ready. `docker logs` tells you what it is doing.
+- Put `127.0.0.1` in front of the port. A model server has no password of its own unless you set one.
+
+</KeyPoints>
+
+<MayBeAsked ask="Why does a model server take so long to start, and what would you do about it?">
+
+Name the steps: the image, the weights, loading them into memory, and the warm-up. Then say what helps. Keep the weights close, for example in a volume. Pin the version, so that a restart does not fetch new files. And send no guests to the server before `/health` answers with 200.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model has 7 billion weights, and each one takes 2 bytes. Does it fit on a computer with 8 GB of memory?</summary>
+
+No. 7 billion times 2 bytes is 14 GB, and that is only the weights. The notes and the program need memory too. You will learn later how to make a model smaller.
+
+</details>
+
+<details>
+
+<summary>You give our server 1 GiB for its notes and not 512 MiB. How many guests fit if each of them needs 1,000 tokens?</summary>
+
+1 GiB is 1,073,741,824 bytes. Divided by 40,960 bytes, that is 26,214 tokens, or 204 whole blocks of 128. A guest with 1,000 tokens needs 8 blocks, because 7 blocks hold only 896. So 25 guests fit, if they share nothing. If you divide 26,214 by 1,000, you get 26, and that is one too many.
+
+</details>
+
+The [lab for this module](/labs/m32/) starts the same server with a script that waits until it is ready. In the next lesson, we look closely at the question you send, and write a small program that asks it.

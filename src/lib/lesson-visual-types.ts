@@ -2,7 +2,7 @@ export type Beat = readonly [from: string, action: string, to: string, result: s
 export type VisualStory = {
   title: string;
   takeaway: string;
-  exercise?: 'hpa' | 'quorum';
+  exercise?: 'hpa' | 'quorum' | 'batching' | 'fit';
   panels?: readonly string[];
   run?: { action: string; beats: readonly Beat[] };
 };

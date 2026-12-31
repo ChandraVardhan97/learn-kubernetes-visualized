@@ -1,9 +1,13 @@
 export const levels = ['foundations', 'intermediate', 'advanced', 'further'] as const;
 export type Level = typeof levels[number];
 export const levelNames: Record<Level,string> = { foundations: 'Foundations', intermediate: 'Intermediate', advanced: 'Advanced', further: 'Going further' };
-/** "Going further" comes after the course and is not counted with them. */
-export const isCore = (level: Level) => level !== 'further';
-export interface Module { id:string; level:Level; title:string; description:string; lessons:[string,string,string]; topics:string[] }
+/** The two courses of the site. Lesson, lab and quiz ids are unique across both. */
+export const courses = {
+  kubernetes: { name: 'Kubernetes', home: '/curriculum/', lessons: '/learn' },
+  inference: { name: 'Inference', home: '/inference/', lessons: '/inference' },
+} as const;
+export type Course = keyof typeof courses;
+export interface Module { id:string; /** Kubernetes unless it says otherwise. */ course?:Course; level:Level; title:string; description:string; lessons:[string,string,string]; topics:string[] }
 /** Listed in the order people take them. An id never changes, so new modules get the next free number wherever they go. */
 export const modules: Module[] = [
  {id:'m23',level:'foundations',title:'Start here',description:'Why Kubernetes exists, the little Linux and YAML you need, and your first app on a cluster.',lessons:['Why Kubernetes exists','Just enough Linux and YAML','Run your first app'],topics:['servers','virtual machines','containers','orchestration','processes','files','YAML','kubectl']},
@@ -37,5 +41,16 @@ export const modules: Module[] = [
  {id:'m19',level:'advanced',title:'Kubernetes for many teams',description:'Let Git decide, share one cluster fairly, and find out whether you need a service mesh.',lessons:['GitOps: the repository decides','Many teams, one cluster','Do you need a service mesh?'],topics:['GitOps','Argo CD','drift','tenancy','ResourceQuota','signed images','service meshes','mTLS']},
  {id:'m20',level:'advanced',title:'Final exercises',description:'Three cases that need everything you have learned.',lessons:['Final exercise 1: the shop is up, and nobody gets in','Final exercise 2: the orders are gone','Final exercise 3: your own small platform'],topics:['stateless capstone','stateful capstone','platform capstone']},
  {id:'m21',level:'further',title:'Running models on Kubernetes',description:'Give Pods a GPU, spread requests over model servers, and share expensive hardware.',lessons:['How a Pod gets a GPU','Why model requests break ordinary load balancing','Queueing, starting together, and scaling down'],topics:['GPUs','Dynamic Resource Allocation','device plugins','inference','InferencePool','Kueue','gang scheduling']},
+ {id:'m32',course:'inference',level:'foundations',title:'Meet the model',description:'Send your first question to a model you run yourself, and learn what an inference engineer does all day.',lessons:['What inference is','Run your first model server','Just enough Python and HTTP'],topics:['inference','training','tokens','weights','model server','vLLM','HTTP','JSON','streaming','Python']},
+ {id:'m33',course:'inference',level:'foundations',title:'Inside a model',description:'Open the box: how text is cut into tokens, how the next one is picked, and which settings change the answer.',lessons:['Text becomes tokens','How a model picks the next token','Chat templates, sampling and stopping'],topics:['tokenizer','BPE','embeddings','attention','layers','logits','softmax','chat templates','temperature','top_p','stop tokens']},
+ {id:'m34',course:'inference',level:'foundations',title:'How a model is made',description:'Train a tiny model yourself, turn it into an assistant, and learn to read and choose the big ones.',lessons:['Training: learn by guessing','From a raw model to an assistant','Read a model folder and choose a model'],topics:['pretraining','loss','gradients','learning rate','fine-tuning','SFT','DPO','RLHF','LoRA','safetensors','MoE','licences']},
+ {id:'m35',course:'inference',level:'foundations',title:'Smaller numbers: quantization',description:'Shrink a model from 16 bits to 8, 4, 2 and 1, and find out where it breaks and why some models do not.',lessons:['How a number is stored','What quantization does: 8 and 4 bits','2-bit and 1-bit models'],topics:['FP32','FP16','BF16','FP8','INT8','INT4','step size','GPTQ','AWQ','perplexity','GGUF','ternary weights','BitNet','QAT']},
+ {id:'m36',course:'inference',level:'foundations',title:'Life of a request',description:'Follow a request through prefill, decode and the KV cache, and measure what your guests really feel.',lessons:['Prefill and decode in slow motion','The KV cache at work','What people feel: the four numbers'],topics:['prefill','decode','chunked prefill','KV cache','PagedAttention','prefix caching','preemption','TTFT','TPOT','ITL','percentiles','continuous batching','goodput','SLO']},
+ {id:'m37',course:'inference',level:'foundations',title:'The GPU',description:'Find out what a GPU has more of, work out if a model fits, and see the layers between a chip and your model.',lessons:['Why a GPU and not a CPU','Will it fit?','Drivers, CUDA and other chips'],topics:['GPU','HBM','memory bandwidth','TFLOPS','GPU memory','KV cache size','tensor parallelism','CUDA','driver','Container Toolkit','device plugin','ROCm','TPU','Trainium']},
 ];
 export const getModule = (id:string) => modules.find(m => m.id === id)!;
+export const courseOf = (module:Module):Course => module.course ?? 'kubernetes';
+/** "Going further" comes after the Kubernetes course and is not counted with it. */
+export const isCore = (module:Module) => module.level !== 'further';
+export const levelsOf = (course:Course) => levels.filter(level => modules.some(module => module.level === level && courseOf(module) === course));
+export const modulesOf = (course:Course, level:Level) => modules.filter(module => module.level === level && courseOf(module) === course);

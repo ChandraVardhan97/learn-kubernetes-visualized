@@ -33,11 +33,12 @@ for(const {data:d,text,file} of lessons){
  if(!modules.some(m=>m.id===d.module&&m.level===d.level))errors.push(`${file}: invalid module/level`);
  if(d.lessonId!==`${d.module}-l0${d.order}`)errors.push(`${file}: stable lesson ID does not match module/order`);
  if(d.lab!==d.module&&!labPages.some(page=>page.id===d.lab&&page.module.id===d.module))errors.push(`${file}: incorrect module lab reference`);
- if(!d.objectives?.length||!d.sources?.length||!d.concepts?.length||!d.reviewed||!d.kubernetesVersion)errors.push(`${file}: lesson contract incomplete`);
+ if(!d.objectives?.length||!d.sources?.length||!d.concepts?.length||!d.reviewed||!(d.kubernetesVersion||d.testedWith))errors.push(`${file}: lesson contract incomplete`);
  for(const c of d.concepts??[]){if(conceptIds.has(c.id))errors.push(`Duplicate concept ID: ${c.id}`);conceptIds.add(c.id);if(!sceneIds.has(c.scene))errors.push(`${file}: missing scene ${c.scene}`);if(!text.includes(`id="${c.scene}"`))errors.push(`${file}: scene ${c.scene} is not embedded`);}
  if(/\b(lorem ipsum|TODO|coming soon|TBD)\b/i.test(text))errors.push(`${file}: placeholder content`);
  if(!/## .*?(mental|model|understand)/i.test(text))errors.push(`${file}: mental-model section missing`);
- if(storyLevels.has(d.level))for(const part of ['<RealLife','<KeyPoints','<ExamTip for='])if(!text.includes(part))errors.push(`${file}: ${part.slice(1)} note missing`);
+ const course=modules.find(m=>m.id===d.module)?.course??'kubernetes';
+ if(storyLevels.has(d.level))for(const part of ['<RealLife','<KeyPoints',course==='inference'?'<MayBeAsked ask=':'<ExamTip for='])if(!text.includes(part))errors.push(`${file}: ${part.slice(1)} note missing`);
  if(!text.includes('<details>')||!text.includes('```'))errors.push(`${file}: prediction question or code example missing`);
  if(!labPages.some(page=>page.module.id===d.module&&text.includes(`/labs/${page.id}/`)))errors.push(`${file}: lab reference missing`);
 }

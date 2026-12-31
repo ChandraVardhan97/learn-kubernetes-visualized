@@ -1,0 +1,495 @@
+[
+  {
+    "id": "m34-l02-forget",
+    "title": "What does the second training do?",
+    "kind": "flow",
+    "description": "Follow the price of one held-back dish through two ways of fine-tuning.",
+    "assumption": "From our test with the tiny model. Other random starts give slightly different counts.",
+    "frames": [
+      {
+        "title": "The raw model knows it",
+        "narration": "In a plain sentence, the price of the lemon soup is right. As a question, it stumbles.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Raw model",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Lemon soup, 5 dollars",
+            "type": "object",
+            "state": "ready",
+            "detail": "Right in a sentence"
+          },
+          {
+            "id": "q",
+            "label": "Q: What does it cost?",
+            "type": "object",
+            "state": "warning",
+            "detail": "Never seen a question"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "m",
+            "label": "",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "Examples for 24 dishes",
+        "narration": "The new text shows questions and answers. The lemon soup is not in it.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Examples",
+            "type": "object",
+            "state": "active",
+            "detail": "24 dishes"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "h",
+            "label": "8 dishes held back",
+            "type": "object",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "m",
+            "label": "trains",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Mix in the old text",
+        "narration": "Every second line is an old sentence. So all 32 prices stay in the training.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Examples",
+            "type": "object",
+            "state": "active",
+            "detail": "Half"
+          },
+          {
+            "id": "o",
+            "label": "Old sentences",
+            "type": "object",
+            "state": "active",
+            "detail": "Half"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "o",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Form and facts together",
+        "narration": "It answers in full sentences, and the price is right: 8 of 8 held-back dishes.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Mixed model",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "The lemon soup costs 5 dollars.",
+            "type": "object",
+            "state": "ready",
+            "detail": "Right"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Without the old text",
+        "description": "Only questions and answers are used, and the old text is left out.",
+        "frames": [
+          {
+            "title": "Only the new text",
+            "narration": "All corrections pull towards the 24 dishes in the examples.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Examples",
+                "type": "object",
+                "state": "active",
+                "detail": "All of the text"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Old prices fade",
+            "narration": "Nothing asks for the other 8 dishes any more, so their weights are free to move.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "h",
+                "label": "8 held-back dishes",
+                "type": "object",
+                "state": "warning",
+                "detail": "Slowly overwritten"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "h",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A polite wrong answer",
+            "narration": "The sentence is perfect, and the price is wrong. Only 3 of 8 are right.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "The lemon soup costs 2 dollars.",
+                "type": "object",
+                "state": "failed",
+                "detail": "It is 5"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m34-l02-stages",
+    "title": "From raw text to an assistant",
+    "kind": "flow",
+    "description": "See what each stage of the training adds.",
+    "assumption": "Not every model goes through all stages, and the order can differ.",
+    "frames": [
+      {
+        "title": "Pretraining",
+        "narration": "The model reads trillions of tokens and learns to continue text. The result is a base model.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "A huge pile of text",
+            "type": "storage",
+            "state": "active",
+            "detail": "4 trillion tokens"
+          },
+          {
+            "id": "b",
+            "label": "Base model",
+            "type": "pod",
+            "state": "active",
+            "detail": "Knows much, only continues"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Example answers",
+        "narration": "It learns the form of a conversation: answer the question, then stop.",
+        "nodes": [
+          {
+            "id": "b",
+            "label": "Base model",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Questions with answers",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "Instruct model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Answers"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Preferences",
+        "narration": "It sees two answers to the same question, and learns to prefer the better one.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Preferred answer",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Rejected answer",
+            "type": "object",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "Instruct model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "i",
+            "label": "more",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "i",
+            "label": "less",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Rewards",
+        "narration": "It solves tasks that a program can check. Right results earn a reward.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Checked task",
+            "type": "control",
+            "state": "active",
+            "detail": "Mathematics, code"
+          },
+          {
+            "id": "r",
+            "label": "Reasoning model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Thinks first, writes more"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "r",
+            "label": "reward",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The wrong version",
+        "description": "Somebody puts the base model on the server for the guests.",
+        "frames": [
+          {
+            "title": "A guest asks",
+            "narration": "The question is simple: how do I boil rice?",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Base model",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The text goes on",
+            "narration": "On web pages, a question is often followed by another question.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Base model",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "q",
+                "label": "How do I boil eggs?",
+                "type": "object",
+                "state": "warning",
+                "detail": "Not an answer"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Look at the name",
+            "narration": "The model works as it was trained. Use the version with Instruct in its name.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Base",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Continues text"
+              },
+              {
+                "id": "i",
+                "label": "Instruct",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Answers"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

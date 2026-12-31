@@ -1,0 +1,235 @@
+---
+{
+  "lessonId": "m35-l02",
+  "title": "What quantization does: 8 and 4 bits",
+  "description": "Round every weight to a few levels, keep the right step size, and find out how much a model can lose without anybody noticing.",
+  "level": "foundations",
+  "module": "m35",
+  "order": 2,
+  "minutes": 23,
+  "prerequisites": [
+    "m35-l01"
+  ],
+  "objectives": [
+    "Quantize a group of weights by hand with a step size.",
+    "Explain why outliers hurt, and what groups, GPTQ and AWQ do about it.",
+    "Read names such as W8A8 and W4A16, and choose between 8 and 4 bits."
+  ],
+  "concepts": [
+    {
+      "id": "m35-l02-round",
+      "title": "Levels and step size",
+      "scene": "m35-l02-round"
+    },
+    {
+      "id": "m35-l02-groups",
+      "title": "Outliers and groups",
+      "scene": "m35-l02-groups"
+    },
+    {
+      "id": "m35-l02-methods",
+      "title": "GPTQ, AWQ and calibration",
+      "scene": "m35-l02-groups"
+    },
+    {
+      "id": "m35-l02-names",
+      "title": "W8A8, W4A16 and speed",
+      "scene": "m35-l02-round"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Quantization",
+      "url": "https://docs.vllm.ai/en/stable/features/quantization/"
+    },
+    {
+      "title": "vLLM: LLM Compressor",
+      "url": "https://docs.vllm.ai/en/stable/features/quantization/llm_compressor/"
+    },
+    {
+      "title": "Paper: GPTQ",
+      "url": "https://arxiv.org/abs/2210.17323"
+    },
+    {
+      "title": "Paper: AWQ",
+      "url": "https://arxiv.org/abs/2306.00978"
+    },
+    {
+      "title": "llama.cpp: quantize",
+      "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md"
+    }
+  ],
+  "lab": "m35",
+  "reviewed": "2026-12-30",
+  "testedWith": "llama.cpp build 13810"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The same model in a quarter of the space
+
+Our small model has 724 MB in BF16. We made two smaller copies of it, one with about 8 bits for each weight and one with about 4. Then we asked all three for the capital of France. All three said Paris.
+
+| Copy | File | Speed for one guest |
+| --- | --- | --- |
+| 16 bits | 726 MB | 40 tokens/s |
+| 8 bits | 386 MB | 115 tokens/s |
+| 4 bits | 229 MB | 142 tokens/s |
+
+That is less than a third of the space, and more than three times the speed, on the same four processor cores. This sounds like cheating. In this lesson you see how it works, and where the price is hidden.
+
+## Rounding with a step size
+
+To **quantize** means to replace exact numbers by the nearest one from a short list. With 4 bits, the list has 16 entries, the integers from -8 to 7. The trick is to choose what one step is worth.
+
+Take four weights and do it by hand. The biggest one is 0.42. We want it to land on the integer 7:
+
+```text
+step = 0.42 / 7 = 0.06
+
+weight     0.42   -0.10    0.03   -0.25
+/ step     7.0    -1.67    0.5    -4.17
+rounded    7      -2       0      -4
+x step     0.42   -0.12    0.00   -0.24
+```
+
+In the file, there are now four integers with 4 bits each, and the step, 0.06, as one 16-bit number. When the engine needs the weights, it multiplies each integer by the step.
+
+The big weights came through well. The small one became zero. No weight is off by more than half a step, and this is the most important rule of the whole subject: **the step decides the error.**
+
+<Scene id="m35-l02-round" />
+
+## One loud neighbour
+
+Now change a single number. The first weight is 4.2 instead of 0.42:
+
+```text
+step = 4.2 / 7 = 0.6
+
+weight     4.2    -0.10    0.03   -0.25
+rounded    7       0       0       0
+```
+
+One big value made the step ten times bigger, and all the others are gone. Such a value is called an **outlier**. Real models have them.
+
+The first cure is to cut the weights into small **groups**, each with its own step. An outlier can then only spoil its own group. A common size is 32 weights. The price is small: 16 extra bits for 32 weights, which is half a bit for each. That is why a "4-bit" file has about 4.5 bits per weight, or more if some parts are kept at 8 bits.
+
+This is a real group from our model. You see 8 of its 32 weights:
+
+```text
+16 bits  -0.003  +0.012  +0.041  -0.067  +0.161  -0.013  -0.021  -0.083
+ 8 bits  +0.000  +0.014  +0.041  -0.069  +0.158  -0.014  -0.021  -0.082
+ 4 bits  +0.000  +0.000  +0.000  -0.110  +0.110  +0.000  +0.000  -0.110
+```
+
+With 8 bits, the average error is 1%. With 4 bits it is 17%, because this group has an outlier further to the right.
+
+## Choose which errors matter
+
+17% sounds terrible. Why does the model still know Paris? A score is the sum of hundreds of products. If the errors go in random directions, most of them cancel out. And not all weights are equally important.
+
+This leads to the second cure, which is smarter than rounding. You let the original model read a few hundred sample texts and watch which weights matter. This is called **calibration**. Two methods are used a lot:
+
+- **GPTQ** rounds the weights column by column. After each one, it changes the weights that are not rounded yet, so that they make up for the error.
+- **AWQ** looks for the small part of the weights that matters most, and scales it so that rounding does it less harm. Its authors found that protecting 1% of the weights already helps a lot.
+
+Both work on a finished model, take minutes to hours, and do not train it again. For well-known models, somebody has usually done it already. Check who, and with which texts. A model calibrated with English stories may lose more on Telugu or on code.
+
+<Scene id="m35-l02-groups" />
+
+<RealLife title="shopping with fewer coins">
+
+A small shop has run out of small coins. If all prices are rounded to 1 cent, nobody notices. If they are rounded to 1 dollar, a coffee is still fine and a piece of chewing gum is free.
+
+A clever shopkeeper keeps the small coins for the counter with the chewing gum. That is the idea of groups and of AWQ: be exact where a small error hurts. The comparison stops here, because a shop can count its loss each evening. With a model, you have to look for it.
+
+</RealLife>
+
+## How to measure the loss
+
+One right answer proves little. A finer instrument is the loss from the last module: how surprised is the model by an ordinary text? People often show it as **perplexity**, which is e to the power of the loss. You can read it as "it was as unsure as if it had to choose between so many tokens". Lower is better.
+
+We rounded all weights of our model in groups of 32 and let it read a text from this course:
+
+| Bits | Perplexity | Capital of France? |
+| --- | --- | --- |
+| 16 | 26.0 | Paris |
+| 8 | 26.0 | Paris |
+| 6 | 26.6 | Paris |
+| 4 | 31.3 | Paris |
+
+8 bits are free here. 4 bits cost something: the model is a bit less sure of everything. You will not see it in a simple question. You will see it in long calculations, in rare languages, in strict output formats and in long chains of thought, where each small doubt adds up.
+
+Two things make 4 bits easier than in our table. Bigger models lose less, because they have more weights to share the work. And good methods lose less than simple rounding. Our small model with simple rounding is close to the worst case.
+
+## Read the names
+
+A quantized model says what was done to it. **W** stands for weights and **A** for activations:
+
+| Name | Weights, activations | Good for |
+| --- | --- | --- |
+| FP8, W8A8 | 8 and 8 bits | Many guests, newer GPUs |
+| INT8, W8A8 | 8 and 8 bits | Many guests, older GPUs |
+| INT4, W4A16 | 4 and 16 bits | Little memory, few guests |
+
+Why does the number of guests matter? Remember the two limits. With one guest, the chip waits for the weights, so small weights help a lot. With a big batch, the chip is busy calculating. In W4A16, the 4-bit weights are turned back into 16 bits before each calculation, so the calculation itself gets no faster. In W8A8 it does, because the chip calculates with 8-bit numbers.
+
+Look at the reading speed of our three copies, which is limited by calculation: 320, 879 and 1,420 tokens per second. This processor has special instructions for small integers, and llama.cpp uses them for both copies. When we measured again, we got 366, 1,275 and 874, so now the 8-bit copy was ahead. Other programs on the same machine can do that. On a GPU, the picture can be different again. So never take a speed from a table, not even from ours. Measure it several times, on your chip, with your number of guests.
+
+There is one more name, **GGUF**. It is the file format of llama.cpp and Ollama, with types such as Q8_0 and Q4_K_M. The number is roughly the bits per weight, and the letters name the method. These files are popular on laptops.
+
+## Which one do you take?
+
+A simple order works well:
+
+1. Does it fit in BF16 with enough room for the KV cache, and is it fast enough? Then change nothing.
+2. If not, try 8 bits, FP8 on newer GPUs. Test it, and in most cases you are done.
+3. If it still does not fit, try 4 bits made with GPTQ or AWQ, and test much more carefully.
+4. Compare with a smaller model in 8 bits. Sometimes that is the better use of the same memory.
+
+A bigger model with 4 bits often beats a model of half the size with 8 bits, although both need the same space. But this is a rule of thumb and not a law. Your twenty test questions from the last module decide.
+
+## Three expensive misunderstandings
+
+**"4 bits need a quarter of the memory."** The weights do, nearly. The KV cache stays as it is. On a server with many guests, the cache can be bigger than the weights.
+
+**"We can quantize the 4-bit file again to get 2 bits."** Always begin with the original. Errors that are in the file already get rounded a second time.
+
+**"The benchmark is the same, so nothing was lost."** A general test can hide a loss in the one thing that you need. Test your own task, your own languages and your longest prompts.
+
+<KeyPoints>
+
+- Quantization replaces each weight by an integer and gives each group a step size.
+- The error is at most half a step, so one big value in a group hurts all others.
+- Groups, GPTQ and AWQ keep the error away from the weights that matter.
+- 8 bits usually cost almost nothing. 4 bits cost a little, and you must look for it.
+- Small weights help most when the chip waits for memory. For big batches, the activations count too.
+
+</KeyPoints>
+
+<MayBeAsked ask="Would you serve this model in 4 bits?">
+
+Ask what the problem is first. If the weights do not fit, or one guest waits too long for each token, 4 bits help. If the server is slow because of many guests, W4A16 may bring little, and FP8 is the better first try. Then talk about risk: the loss shows up in long reasoning, rare languages and strict formats. Say how you would decide: the original as the baseline, the same prompts, quality on your own tasks, then time to first token, time per token and throughput at the real load. Compare a smaller model in 8 bits as well.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A group has the weights 0.70, -0.31, 0.08 and -0.02. Quantize them to 4 bits, so that the biggest one becomes 7. What is left of them?</summary>
+
+The step is 0.10. The integers are 7, -3, 1 and 0. The engine calculates with 0.70, -0.30, 0.10 and 0. The biggest error is 0.02, which is less than half a step.
+
+</details>
+
+<details>
+
+<summary>A server has 24 GB. The weights take 14 GB in BF16, and the engine needs 2 GB. How much more room does the KV cache get when the weights go to 8 bits?</summary>
+
+Before, 8 GB are left. With 8 bits, the weights take 7 GB, and 15 GB are left. That is almost twice as much cache, so almost twice as many guests at the same time. This is often worth more than the speed.
+
+</details>
+
+In the [lab of this module](/labs/m35/), you make these copies yourself. We stopped at 4 bits here for a reason. In the next lesson we go on to 3, 2 and 1, and watch what happens.

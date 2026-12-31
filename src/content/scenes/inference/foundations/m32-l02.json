@@ -1,0 +1,616 @@
+[
+  {
+    "id": "m32-l02-start",
+    "title": "From one command to an open kitchen",
+    "kind": "lifecycle",
+    "description": "See what a model server does before it answers for the first time.",
+    "assumption": "This is a small model on an ordinary processor. Big models take the same steps, only longer.",
+    "frames": [
+      {
+        "title": "Docker fetches the program",
+        "narration": "The image holds vLLM, the program that runs models. The model itself is not in there.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "docker run",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "vLLM image",
+            "type": "storage",
+            "state": "active",
+            "detail": "2.3 GB to download"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": "Starting"
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "i",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The server fetches the weights",
+        "narration": "vLLM asks Hugging Face for the model you named, in exactly the version you named.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Hugging Face",
+            "type": "storage",
+            "state": "active",
+            "detail": "Holds many models"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": "Downloading"
+          },
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "active",
+            "detail": "Keeps the file"
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "s",
+            "label": "724 MB",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "v",
+            "label": "saves",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "It loads them into memory",
+        "narration": "The weights have to be in memory before the model can use them. The server also puts space for its notes aside.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Volume",
+            "type": "storage",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "active",
+            "detail": "Loading"
+          },
+          {
+            "id": "w",
+            "label": "Weights in memory",
+            "type": "object",
+            "state": "active",
+            "detail": "724 MB"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "idle",
+            "detail": "512 MB, still empty"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The kitchen is open",
+        "narration": "Now /health answers with 200, and the first question can come in.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": "127.0.0.1:8000"
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "s",
+            "label": "/health",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "When the worktop is too small",
+        "description": "Docker gives a container only 64 MB of shared memory. vLLM needs more.",
+        "frames": [
+          {
+            "title": "The parts need a shared table",
+            "narration": "vLLM runs as several processes. They pass work to each other through shared memory.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": "Several processes"
+              },
+              {
+                "id": "t",
+                "label": "Shared memory",
+                "type": "object",
+                "state": "warning",
+                "detail": "Only 64 MB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The server gives up",
+            "narration": "vLLM checks the space, finds too little, and stops. The container ends with exit code 1.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Insufficient space"
+              },
+              {
+                "id": "t",
+                "label": "Shared memory",
+                "type": "object",
+                "state": "failed",
+                "detail": "160 MB needed"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "t",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Ask for a bigger table",
+            "narration": "Start the container with --shm-size 1g.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "Shared memory",
+                "type": "object",
+                "state": "ready",
+                "detail": "1 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gpu",
+        "label": "The same steps with a GPU",
+        "description": "A GPU is a chip that does many small calculations at the same time.",
+        "frames": [
+          {
+            "title": "The weights move once more",
+            "narration": "The server reads the weights from the disk and sends them into the memory of the GPU.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Volume",
+                "type": "storage",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Has its own memory"
+              }
+            ],
+            "edges": [
+              {
+                "from": "v",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "g",
+                "label": "weights",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The notes live there too",
+            "narration": "The KV cache is kept next to the weights, so the GPU does not have to wait for it.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Weights and notes"
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "active",
+                "detail": "In GPU memory"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Your question looks the same",
+            "narration": "The address and the JSON do not change. Only the speed does.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "s",
+                "label": "/v1/chat/completions",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m32-l02-door",
+    "title": "Who can reach your model?",
+    "kind": "policy",
+    "description": "Compare two ways to open the door of the server.",
+    "assumption": "One home or office network is shown. A firewall can change who gets through.",
+    "frames": [
+      {
+        "title": "Inside the container, port 8000",
+        "narration": "The server listens on port 8000 in its own small room. Nobody can reach it there yet.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Port 8000 inside"
+          },
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "A door for your own computer",
+        "narration": "-p 127.0.0.1:8000:8000 opens a door that only programs on your computer can use.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "You",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "127.0.0.1:8000",
+            "type": "service",
+            "state": "active",
+            "detail": "This computer only"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Your neighbour finds nothing",
+        "narration": "Another computer in the same network tries your address. There is no door on that side.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Another computer",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "127.0.0.1:8000",
+            "type": "service",
+            "state": "active",
+            "detail": "This computer only"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "d",
+            "label": "no way in",
+            "state": "blocked"
+          },
+          {
+            "from": "d",
+            "to": "s",
+            "label": "",
+            "state": "idle"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "open",
+        "label": "When you leave the address out",
+        "description": "-p 8000:8000 looks almost the same.",
+        "frames": [
+          {
+            "title": "A door to the street",
+            "narration": "Without an address, Docker opens the port on every network of your computer.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "0.0.0.0:8000",
+                "type": "service",
+                "state": "warning",
+                "detail": "All networks"
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Everybody can order",
+            "narration": "This server asks nobody for a key. Anyone who finds it can use it, and you pay for the electricity.",
+            "nodes": [
+              {
+                "id": "o",
+                "label": "Another computer",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "0.0.0.0:8000",
+                "type": "service",
+                "state": "warning",
+                "detail": "All networks"
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Works for strangers"
+              }
+            ],
+            "edges": [
+              {
+                "from": "o",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Close it again",
+            "narration": "Start the container again with 127.0.0.1 in front. Later in the course, a gateway checks who may come in.",
+            "nodes": [
+              {
+                "id": "y",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "127.0.0.1:8000",
+                "type": "service",
+                "state": "ready",
+                "detail": "This computer only"
+              },
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "y",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,193 @@
+---
+{
+  "lessonId": "m36-l02",
+  "title": "The KV cache at work",
+  "description": "See what happens without the notes, how the server hands out blocks for them, and how one guest can use the work of another.",
+  "level": "foundations",
+  "module": "m36",
+  "order": 2,
+  "minutes": 21,
+  "prerequisites": [
+    "m36-l01"
+  ],
+  "objectives": [
+    "Work out how much reading the KV cache saves.",
+    "Describe how blocks are taken, shared, freed and taken away.",
+    "Arrange a prompt so that the server can reuse its beginning."
+  ],
+  "concepts": [
+    {
+      "id": "m36-l02-without",
+      "title": "Life without notes",
+      "scene": "m36-l02-growth"
+    },
+    {
+      "id": "m36-l02-blocks",
+      "title": "Blocks come and go",
+      "scene": "m36-l02-blocks"
+    },
+    {
+      "id": "m36-l02-prefix",
+      "title": "Using old notes again",
+      "scene": "m36-l02-growth"
+    },
+    {
+      "id": "m36-l02-full",
+      "title": "When the counter is full",
+      "scene": "m36-l02-blocks"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Automatic prefix caching",
+      "url": "https://docs.vllm.ai/en/stable/design/prefix_caching/"
+    },
+    {
+      "title": "vLLM: Optimization and tuning, preemption",
+      "url": "https://docs.vllm.ai/en/stable/configuration/optimization/"
+    },
+    {
+      "title": "Paper: PagedAttention and vLLM",
+      "url": "https://arxiv.org/abs/2309.06180"
+    }
+  ],
+  "lab": "m36",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A cook without a notepad
+
+Imagine a cook who forgets everything after each plate. Before every plate, the cook reads the complete order again, and also the list of all plates that are finished. It works. It is only a terrible waste.
+
+A model without its KV cache works exactly like this. To choose the next token, it needs the keys and values of all tokens before it. If nobody has kept them, it must calculate all of them again.
+
+We made our server do this. We took a prompt of 470 tokens and let it write 24 tokens in the normal way. Then we let it write the same 24 tokens with 24 separate requests. Each one contained the whole text so far, and no notes could be used:
+
+```text
+With the KV cache:        1.1 s for 24 tokens
+Without the KV cache:     5.6 s for 24 tokens, 5 times as long
+```
+
+## Count what is read
+
+The reason is easy to see if you count the tokens that the model has to work through:
+
+```text
+with notes      470 + 23                      =    493 tokens
+without notes   470 + 471 + 472 + ... + 493   = 11,556 tokens
+```
+
+23 times as much work, but only five times the time. That is because reading many tokens at once is so much cheaper than writing one. (On a MacBook, where reading has less of an advantage, it was 15 times the time.) For long answers, cheap reading no longer helps. Take a prompt of 1,000 tokens and an answer of 2,000:
+
+```text
+with notes      about     3,000 tokens
+without notes   about 4,000,000 tokens
+```
+
+With notes, the work grows with the length of the text. Without them, it grows with the square of the length. This is why every serious server keeps a KV cache, and why its memory is worth so much. You trade memory for time.
+
+<Scene id="m36-l02-growth" />
+
+## Blocks come and go
+
+How much space should a server put aside for one guest? Nobody knows how long the answer will be. Early servers reserved space for the longest possible answer. The authors of vLLM looked at such systems and found that only 20% to 38% of this memory held real notes. The rest was reserved and empty.
+
+Their solution comes from operating systems, which had the same problem with programs decades ago. It is called **PagedAttention**, and it has two ideas:
+
+1. The memory is cut into small **blocks**. On our server, one block holds the notes of 128 tokens. On a GPU, it is usually 16.
+2. The blocks of a guest do not have to lie next to each other. A small table says where each one is.
+
+So a guest starts with just enough blocks for the prompt. When the last block is full, the guest gets one more. At the end, all blocks go back. The waste is at most one block for each guest, which is not quite full.
+
+Our server has 102 blocks. A guest with 300 tokens needs 3 of them, because 2 would hold only 256. After 85 more tokens, it needs a fourth.
+
+## Using old notes again
+
+Blocks have a second advantage. If two texts begin in the same way, their first blocks contain the same notes, because tokens only look back. So the server does not have to calculate them twice. This is called **prefix caching**, and in vLLM it is on by default. We tested it with a prompt of 1,746 tokens:
+
+| Prompt | Reused | First token |
+| --- | --- | --- |
+| New | 0 | 0.73 s |
+| The same again | 1,664 | 0.09 s |
+| Other question at the end | 1,664 | 0.09 s |
+| Other word at the start | 0 | 0.72 s |
+
+The second time, the first token came eight times faster. And 1,664 is no accident: it is 13 blocks with 128 tokens. Only full blocks are shared, so the last 82 tokens were read again.
+
+The last two lines are the most useful ones. If you change the end, almost everything can be used. If you change one word at the start, nothing can. All later tokens have looked at this word, so all their notes are different.
+
+This gives you a rule for every prompt that you build:
+
+**Fixed text first, changing text last.** First the rules for the helper, then the menu, then the earlier messages, and at the very end the new question. A date with minutes and seconds in the first line destroys the reuse for everybody.
+
+How long do old notes stay? When a guest leaves, the server does not wipe the blocks. It puts them on a list of free blocks. They can still be found there, until somebody else needs the space. Those that were not used for the longest time go first.
+
+<RealLife title="the prepared table for the morning">
+
+A baker makes the same dough every day and then decides what it becomes: bread, rolls or pizza. The dough can be prepared for all of them, because the difference comes last. If one customer wants no salt in the dough, the baker has to begin from zero.
+
+It is the same with a prompt. What all guests share belongs at the beginning. But dough goes bad after a day, and notes do not. They only disappear when somebody needs the space.
+
+</RealLife>
+
+## When the counter is full
+
+Every guest who writes needs a new block from time to time. What if there is none? First the server takes free blocks with old notes. If there are none left either, a guest has to go. vLLM takes all blocks from the guest who came last, and puts this request back into the queue. This is called **preemption**. Later it reads the prompt again, together with everything that was already written, and goes on.
+
+The guest does not get an error. The text just stops, sometimes for a long time. In a test with a very small cache and six guests, one answer stood still for 26 seconds. You will do this test yourself in the next module. For now, remember how to recognize it: the counter `vllm:num_preemptions_total` goes up.
+
+<Scene id="m36-l02-blocks" />
+
+## Who may share with whom?
+
+Shared notes do not mix up the answers. The second guest gets the same result as with fresh notes. But there is a small leak. Somebody who sends a text and gets the first token very quickly knows that this text was here before. An attacker could test guesses in this way: "the contract of the company X says ...".
+
+If different customers use the same server, you can give each of them a **cache salt**, a secret word that goes into the key of the blocks. Then only requests with the same salt share notes. The price is less reuse.
+
+## Three wrong pictures
+
+**"The KV cache stores answers."** It stores notes about text. The same question again saves the reading. The answer is still written, token by token.
+
+**"More cache makes one guest faster."** One guest needs only one set of notes. More cache gives you room for more guests and for longer texts, and it keeps old notes longer.
+
+**"A guest who reads slowly blocks the notes."** The server writes at its own speed. The notes are free when the last token is written, even if a slow phone still receives the text.
+
+<KeyPoints>
+
+- Without notes, the work grows with the square of the length of the text. The KV cache trades memory for time.
+- The memory is handed out in blocks, when they are needed. At most one block per guest is not full.
+- Full blocks with the same beginning are shared. Our first token came eight times faster.
+- Put fixed text first and changing text last.
+- If no block is free, a guest is pushed out and has to be read again. The text stops, without an error.
+
+</KeyPoints>
+
+<MayBeAsked ask="Your hit rate for the prefix cache is close to zero. What could be the reasons?">
+
+Start with the prompt. Something changes near the beginning: a time, a user name, an ID, or a list of tools in a different order. Print two complete prompts after the chat template and look for the first token that differs. Then look at the size: shared parts that are shorter than one block never count. Then look at the memory: if the cache is too small, old notes are gone before the next request comes. Then look at the way: with several servers behind a normal load balancer, the second request goes to a server that has never seen the text. Finally, different cache salts separate customers on purpose. Name the measurement too: tokens found divided by tokens asked for.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A helper has 900 tokens of rules, then the date with the time, then 600 tokens of menu, then the question. Blocks hold 128 tokens. How many tokens can be reused? How would you change it?</summary>
+
+Only what stands before the time: 900 tokens are 7 full blocks, so 896 tokens. If you move the time behind the menu, 1,500 tokens are fixed. These are 11 full blocks, so 1,408 tokens. If only the day matters, leave out the hours and minutes.
+
+</details>
+
+<details>
+
+<summary>A server has 102 blocks with 128 tokens. Ten guests have a prompt of 1,000 tokens each and nothing in common. All get answers of 400 tokens. Does this work without preemption?</summary>
+
+At the start, each guest needs 8 blocks, so 80 blocks are used. At the end, 1,400 tokens need 11 blocks each, so 110 blocks. There are only 102. All ten may start, and somebody will be pushed out in the middle. Nine guests fit.
+
+</details>
+
+In the [lab](/labs/m36/), you switch the notes off and see the difference. You now know what happens inside. In the next lesson we look from outside: what does a guest feel, and how do you put it into numbers that you can promise?

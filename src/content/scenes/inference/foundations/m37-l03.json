@@ -1,0 +1,488 @@
+[
+  {
+    "id": "m37-l03-layers",
+    "title": "Who brings what?",
+    "kind": "flow",
+    "description": "Go from the chip up to your model.",
+    "assumption": "The names are those of NVIDIA. Other producers have the same layers with other names.",
+    "frames": [
+      {
+        "title": "The machine",
+        "narration": "The chip needs a driver, and the driver belongs to the operating system of the machine.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Driver",
+            "type": "control",
+            "state": "active",
+            "detail": "On the machine"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The image",
+        "narration": "It brings the CUDA libraries, PyTorch and vLLM. All of them are built for each other.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "CUDA libraries",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "PyTorch",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "v",
+            "label": "vLLM",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The bridge",
+        "narration": "The Container Toolkit puts the device and parts of the driver into the container.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "Container",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Container Toolkit",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Driver",
+            "type": "control",
+            "state": "active",
+            "detail": "On the machine"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "In Kubernetes",
+        "narration": "A device plugin counts the GPUs, so that a Pod can ask for one.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Pod",
+            "type": "pod",
+            "state": "active",
+            "detail": "nvidia.com/gpu: 1"
+          },
+          {
+            "id": "k",
+            "label": "Device plugin",
+            "type": "control",
+            "state": "active",
+            "detail": "Reports 4 GPUs"
+          },
+          {
+            "id": "n",
+            "label": "Node",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "4 GPUs"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "No bridge",
+        "description": "The driver works on the machine, and the container sees no GPU.",
+        "frames": [
+          {
+            "title": "The machine is fine",
+            "narration": "nvidia-smi works, and it shows the chip.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "Driver",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The container is blind",
+            "narration": "Docker knows nothing about GPUs, and nobody has put the device in.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Container",
+                "type": "pod",
+                "state": "failed",
+                "detail": "No GPU found"
+              },
+              {
+                "id": "d",
+                "label": "Driver",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "v",
+                "to": "d",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Install the toolkit",
+            "narration": "After that, the start with --gpus all brings in the device and the driver files.",
+            "nodes": [
+              {
+                "id": "v",
+                "label": "Container",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Container Toolkit",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "Driver",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "v",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m37-l03-mismatch",
+    "title": "Is the driver new enough?",
+    "kind": "flow",
+    "description": "Compare what the image needs with what the machine offers.",
+    "assumption": "Within one major version. Some new functions need an even newer driver.",
+    "frames": [
+      {
+        "title": "What the image brings",
+        "narration": "Its libraries are built with CUDA 12. They need a driver of version 525 or newer.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Image",
+            "type": "pod",
+            "state": "active",
+            "detail": "CUDA 12"
+          },
+          {
+            "id": "n",
+            "label": "Needs",
+            "type": "object",
+            "state": "active",
+            "detail": "Driver 525 or newer"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "What the machine has",
+        "narration": "Driver 580 is newer, so everything is fine.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Image",
+            "type": "pod",
+            "state": "ready",
+            "detail": "CUDA 12"
+          },
+          {
+            "id": "d",
+            "label": "Driver 580",
+            "type": "control",
+            "state": "ready",
+            "detail": "Up to CUDA 13"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A newer image",
+        "narration": "CUDA 13 needs driver 580 or newer. On this machine, it works too.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "New image",
+            "type": "pod",
+            "state": "ready",
+            "detail": "CUDA 13"
+          },
+          {
+            "id": "d",
+            "label": "Driver 580",
+            "type": "control",
+            "state": "ready",
+            "detail": "Up to CUDA 13"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Another make of chip",
+        "narration": "An image for CUDA never runs on an AMD GPU. There you need the image for ROCm.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Image",
+            "type": "pod",
+            "state": "warning",
+            "detail": "CUDA"
+          },
+          {
+            "id": "r",
+            "label": "Image",
+            "type": "pod",
+            "state": "ready",
+            "detail": "ROCm"
+          },
+          {
+            "id": "a",
+            "label": "AMD GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "a",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "r",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "An old driver",
+        "description": "The new image is started on a machine that nobody has updated for two years.",
+        "frames": [
+          {
+            "title": "It worked before",
+            "narration": "The old image had CUDA 12, and the driver is 535.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Old image",
+                "type": "pod",
+                "state": "ready",
+                "detail": "CUDA 12"
+              },
+              {
+                "id": "d",
+                "label": "Driver 535",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The new image fails",
+            "narration": "CUDA 13 needs at least 580. PyTorch says that the driver is too old.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "New image",
+                "type": "pod",
+                "state": "failed",
+                "detail": "CUDA 13"
+              },
+              {
+                "id": "d",
+                "label": "Driver 535",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "d",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Two ways out",
+            "narration": "Update the driver when the node is empty, or stay with an image for CUDA 12.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Driver 580",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "i",
+                "label": "Image for CUDA 12",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

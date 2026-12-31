@@ -1,0 +1,224 @@
+---
+{
+  "lessonId": "m33-l02",
+  "title": "How a model picks the next token",
+  "description": "Follow one sentence through 32 layers, and see how attention finds the word that matters.",
+  "level": "foundations",
+  "module": "m33",
+  "order": 2,
+  "minutes": 22,
+  "prerequisites": [
+    "m33-l01"
+  ],
+  "objectives": [
+    "Name the steps from a token number to a probability.",
+    "Explain attention with queries, keys and values.",
+    "Add up the weights of a model from its config file."
+  ],
+  "concepts": [
+    {
+      "id": "m33-l02-embedding",
+      "title": "From a number to a list of numbers",
+      "scene": "m33-l02-layers"
+    },
+    {
+      "id": "m33-l02-layers",
+      "title": "Layers",
+      "scene": "m33-l02-layers"
+    },
+    {
+      "id": "m33-l02-attention",
+      "title": "Queries, keys and values",
+      "scene": "m33-l02-attention"
+    },
+    {
+      "id": "m33-l02-logits",
+      "title": "Scores and softmax",
+      "scene": "m33-l02-layers"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: Attention Is All You Need",
+      "url": "https://arxiv.org/abs/1706.03762"
+    },
+    {
+      "title": "Paper: GQA, grouped-query attention",
+      "url": "https://arxiv.org/abs/2305.13245"
+    },
+    {
+      "title": "Hugging Face: Llama, the design that this model uses",
+      "url": "https://huggingface.co/docs/transformers/model_doc/llama"
+    },
+    {
+      "title": "Model card: SmolLM2-360M-Instruct",
+      "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct"
+    }
+  ],
+  "lab": "m33",
+  "reviewed": "2026-12-30",
+  "testedWith": "vLLM 0.30.0"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Five words, one missing
+
+"The capital of France is ..." You knew the next word before you reached the dots. Our model finds it too, in about 60 milliseconds. No list of capitals is stored anywhere in its file. There are only 362 million numbers.
+
+So what happens in these 60 milliseconds? You do not need this to start a model server. But you need it to understand why one is slow, why it runs out of memory, and what people mean when they talk about layers, heads and hidden size. All of these words are in the file `config.json` that comes with every model:
+
+```text
+"vocab_size": 49152          "num_hidden_layers": 32
+"hidden_size": 960           "num_attention_heads": 15
+"intermediate_size": 2560    "num_key_value_heads": 5
+```
+
+At the end of this lesson, you can read this file like a list of ingredients.
+
+## Step 1: a number becomes a list
+
+The tokenizer has turned the sentence into five numbers. A number like 5860 says nothing by itself. So the model has a big table with one row for each of its 49,152 tokens, and each row holds 960 numbers. It takes the row for each token. Such a row is called an **embedding**.
+
+You can think of these 960 numbers as a description in a language that only the model speaks. Tokens with a similar use have similar rows. Now there are five lists, one for each token, and each of them is 960 numbers long. The length stays the same all the way through the model.
+
+## Step 2: 32 times the same two jobs
+
+The five lists go through 32 **layers**, one after the other. Every layer does two jobs:
+
+1. **Attention.** Each token looks back at the tokens before it, and collects what it needs from them.
+2. **Feed-forward.** Each token works on its own list alone. The list is stretched from 960 to 2,560 numbers, changed, and pressed back to 960. Much of what a model knows about the world seems to be stored in these weights.
+
+A layer does not replace the list. It adds its result to it. So the list grows richer from layer to layer, like a dish that gets one more ingredient at every station.
+
+## Attention, slowly
+
+This is the famous part, so let us take our time. The last token of our sentence is " is". By itself, it is useless for guessing a city. It needs to find out what the sentence is about.
+
+In each layer, every token makes three short lists from its own list:
+
+- a **query**: what am I looking for?
+- a **key**: what can I be found by?
+- a **value**: what do I have to tell?
+
+The query of " is" is compared with the key of every token before it, and with its own. The comparison multiplies the two lists number by number and adds up the results. A big sum means a good match. Softmax turns the sums into shares that add up to 100%. Then " is" collects the values, each one as strongly as its share:
+
+```text
+share of each token = softmax( query x keys / square root of 64 )
+what " is" collects = sum of ( share x value )
+```
+
+The 64 is the length of these short lists. Dividing by its square root keeps the sums in a range where softmax works well.
+
+One such search is called a **head**. Our model does 15 of them side by side in each layer, and each head looks for something different. We looked into the model while it worked on our sentence. In layer 27, one head of the token " is" gave 96% of its attention to a single word: " France".
+
+<Scene id="m33-l02-attention" />
+
+There is one strict rule: a token may only look **back**, never forward. During training this stops the model from peeking at the solution. For you, as the person who runs it, the rule has a wonderful effect. New tokens can never change the keys and values of old ones. So the server calculates them once and keeps them. That is the KV cache, and now you know what K and V stand for.
+
+Look at the config again: 15 heads, but only 5 for keys and values. Three searches share one set of keys. This is called **grouped-query attention**, and it makes the KV cache three times smaller.
+
+<RealLife title="asking around in the kitchen">
+
+A new cook gets a slip that says "the same again for table 4". Alone, the slip is useless. So they ask around: who knows something about table 4? The soup cook shakes their head. The grill cook says "that was me, two lamb, no onions". The new cook listens to everybody a little, and to the grill cook most of all.
+
+The question is the query. What each cook is known for is the key. What they say is the value. Here the comparison stops: people speak one after the other, and a head hears all tokens in a single calculation.
+
+</RealLife>
+
+## Watch the answer appear
+
+What does the list of " is" look like on its way? You can force the model to guess early: take the list after some layer, and treat it as if it were finished. We did that:
+
+| After layer | Best guess | Its probability |
+| --- | --- | --- |
+| 20 | "ptious" | 24% |
+| 24 | " also" | 17% |
+| 26 | " city" | 45% |
+| 28 | " Paris" | 93% |
+| 32, the end | " Paris" | 91% |
+
+For a long time, the guess is nonsense. These layers do not work on a word yet. They leave notes for each other. Then the guess becomes a word that fits the grammar, then the right kind of thing, and then the city. Between layers 26 and 28 it jumps to Paris, right where that head looks at " France".
+
+Take this as a look through the window, not as a law. Other sentences settle earlier or later, and only the last layer was trained to give a guess.
+
+<Scene id="m33-l02-layers" />
+
+## Step 3: scores for every token
+
+After layer 32, the model takes the list of the last token and compares it with all 49,152 rows of the big table from step 1. Each comparison gives one number, a **logit**. That is only the technical word for a score. The better the list fits a row, the higher the score.
+
+Softmax turns the scores into probabilities. " Paris" has 91%, " located" has 3%, and thousands of others share the rest. Then one token is picked, and the whole thing starts again with six tokens. Only the new token has to go through the layers, because the notes of the other five are in the cache.
+
+## Add up the weights yourself
+
+Now you can check where the "360M" in the name comes from. Every number in this sum is from the config file:
+
+| Part | Sum | Weights |
+| --- | --- | --- |
+| Token table | 49,152 x 960 | 47,185,920 |
+| Attention, one layer | 960 x (960 + 320 + 320 + 960) | 2,457,600 |
+| Feed-forward, one layer | 3 x 960 x 2,560 | 7,372,800 |
+
+The 320 is 5 heads x 64 numbers, for the keys and for the values. Each layer also has 1,920 small weights that keep the numbers in a good range, and there are 960 more at the end:
+
+```text
+47,185,920 + 32 x (2,457,600 + 7,372,800 + 1,920) + 960 = 361,821,120
+361,821,120 weights x 2 bytes = 723.6 MB
+```
+
+The file on the disk has 723.7 MB. The small rest is a header that says what is where. You have just worked out the size of a model without downloading it.
+
+## Why the chip is bored
+
+Each weight is used about once per token, for one multiplication and one addition. That makes about 0.72 billion calculations for every token. Compare the two parts of an answer on our test machine:
+
+- **Prefill:** 1,635 tokens in 1.73 s. That is about 680 billion calculations per second.
+- **Decode:** 16 tokens per second for one guest. That is about 12 billion per second.
+
+It is the same chip, the same model and the same weights. In decode, the chip does less than 2% of what it can do. The rest of the time it waits for weights to arrive from memory, and it uses each of them only once. In prefill, it uses each weight for many tokens at a time. A batch of guests does the same for decode. Most tricks in the later levels of this course attack exactly this gap.
+
+## Three wrong pictures
+
+**"It looks up the answer."** There is no list of facts to look into. The answer is the result of a calculation with all the weights. That is why it can be wrong and still sound sure. We asked for the capital of Mangonia, a country that we had just invented. The model wrote "the city of New Eden".
+
+**"It has planned the whole sentence."** The server gets one token at a time. The lists inside may already prepare what comes later, but nothing is fixed until it is picked. One unlucky token can turn the whole answer.
+
+**"More weights only means a bigger file."** Every weight is read for every token. Twice the weights means about half the speed for one guest on the same machine.
+
+<KeyPoints>
+
+- Each token becomes a list of numbers, and 32 layers add to it step by step.
+- In attention, a token compares its query with the keys of earlier tokens and collects their values.
+- Tokens only look back. That is why keys and values can be kept in the KV cache.
+- After the last layer, every token in the vocabulary gets a score, and softmax turns the scores into probabilities.
+- The config file tells you the number of weights, the size of the file and the size of the cache.
+
+</KeyPoints>
+
+<MayBeAsked ask="Explain attention, and say why it matters for serving.">
+
+Begin with the job: each token collects what it needs from the tokens before it. Then name the parts: query, key, value, a comparison, softmax, a weighted sum, and several heads side by side. Then go to serving, because that is what the job is about. Tokens only look back, so keys and values can be cached. The cache grows with every token and every guest, and it often runs out before the calculation does. Fewer heads for keys and values, as in grouped-query attention, make it smaller.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model has 32 layers, 8 heads for keys and values, 128 numbers per head, and 2 bytes per number. How big is the cache for one token?</summary>
+
+2 x 32 x 8 x 128 x 2 = 131,072 bytes, or 128 KB. The first 2 is for key and value. A chat with 8,000 tokens then needs about 1 GB, for a single guest.
+
+</details>
+
+<details>
+
+<summary>You change the first word of a long question and send it again. How much of the old cache can the server use?</summary>
+
+Nothing after that word. Each token has looked back at the first one, directly or through the layers, so all their keys and values are different now. This is why programs put the text that never changes at the start, and the question of the guest at the end.
+
+</details>
+
+There is nothing to install for this lesson, but the [lab of this module](/labs/m33/) lets you see the probabilities at work. In the next lesson, we take the last step: how one token is picked, and which settings you can turn.

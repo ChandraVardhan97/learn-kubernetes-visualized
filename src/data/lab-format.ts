@@ -26,6 +26,8 @@ export type Lab = {
   moduleId: string;
   files: readonly string[];
   exercises: Exercise[];
+  /** These labs run a model server in Docker, and leave the practice cluster alone. */
+  dockerOnly?: true;
 };
 
 export const kubectl = 'kubectl --context kind-kv-lab -n kv-lab';
@@ -44,6 +46,12 @@ export const labRequirements = [
   'Use the dedicated kind-kv-lab context and the kv-lab namespace. Keep using the terminal where you set up the cluster.',
   'Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.',
 ];
+
+export const dockerRequirements = [
+  'Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.',
+  'Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.',
+];
+export const requirementsOf = (lab: Pick<Lab, 'dockerOnly'>) => lab.dockerOnly ? dockerRequirements : labRequirements;
 
 export function shell(text: string, command: string): LabStep {
   return step(text, command.replaceAll('@k ', kubectl + ' ').replaceAll('@cluster ', cluster + ' '));

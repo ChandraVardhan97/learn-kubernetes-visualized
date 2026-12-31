@@ -1,0 +1,49 @@
+---
+import Icon from './Icon.astro';
+import ProgressManager from './ProgressManager';
+import { courseOf, levelNames, levelsOf, modulesOf, type Course, type Level } from '../data/modules';
+import { labHref, labPages } from '../data/lab-guides';
+import { puzzles } from '../data/puzzles';
+import { getLessons, isCoreLesson, lessonCourse, lessonHref } from '../lib/content';
+
+/** Saved progress, the level tabs and every module of one course. */
+interface Props { course: Course; descriptions: Partial<Record<Level, string>> }
+const { course, descriptions } = Astro.props;
+
+const all = await getLessons();
+const lessons = all.filter(lesson => lessonCourse(lesson) === course);
+const levels = levelsOf(course);
+---
+{/* Progress always gets both courses, because an import drops every id it does not know. It shows only this one. */}
+<ProgressManager course={course} lessons={all.map(l => ({ id: l.data.lessonId, title: l.data.title, href: lessonHref(l), core: isCoreLesson(l), course: lessonCourse(l) }))} labs={labPages.map(page => ({ id: page.id, course: courseOf(page.module) }))} puzzles={puzzles.map(puzzle => puzzle.id)} client:load />
+{levels.length > 1 && <nav class="level-tabs" aria-label="Levels">{levels.map(level => <a href={`#${level}`}>{levelNames[level]} <span>{lessons.filter(l => l.data.level === level).length}</span></a>)}</nav>}
+
+{levels.map(level => (
+ <section id={level} class="curriculum-level" aria-labelledby={`${level}-title`}>
+  <header><h2 id={`${level}-title`}>{levelNames[level]}</h2><p>{descriptions[level]}</p></header>
+  {modulesOf(course, level).map(module => (
+   <article class="module" id={module.id}>
+    <div><h3>{module.title}</h3><p>{module.description}</p><a class="text-link" href={labHref(module.id)}>Try the lab<span class="sr-only"> for {module.title}</span></a></div>
+    <ol class="module-lessons">
+     {lessons.filter(l => l.data.module === module.id).map(l => (
+      <li data-lesson={l.data.lessonId}><a href={lessonHref(l)}><span class="module-tick"><Icon name="check" size={18}/></span><span>{l.data.title}<span class="sr-only" data-done-text></span></span><small>{l.data.minutes} min</small></a></li>
+     ))}
+    </ol>
+   </article>
+  ))}
+ </section>
+))}
+<script>
+ import { readProgress } from '../lib/progress';
+
+ function showCompleted() {
+  const completed = new Set(readProgress().completed);
+  for (const row of document.querySelectorAll<HTMLElement>('[data-lesson]')) {
+   const done = completed.has(row.dataset.lesson!);
+   row.toggleAttribute('data-done', done);
+   row.querySelector('[data-done-text]')!.textContent = done ? ' (completed)' : '';
+  }
+ }
+ for (const event of ['learning-progress', 'storage', 'pageshow']) addEventListener(event, showCompleted);
+ showCompleted();
+</script>
