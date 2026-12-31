@@ -1,0 +1,195 @@
+---
+{
+  "lessonId": "m36-l01",
+  "title": "Prefill and decode in slow motion",
+  "description": "Follow one request through the server, and find out why one long question can make everybody else wait.",
+  "level": "foundations",
+  "module": "m36",
+  "order": 1,
+  "minutes": 21,
+  "prerequisites": [
+    "m35-l03"
+  ],
+  "objectives": [
+    "Name the stations of a request and what each of them waits for.",
+    "Predict the time of an answer from the length of the question and of the answer.",
+    "Explain why a long prompt stops other guests, and what chunked prefill changes."
+  ],
+  "concepts": [
+    {
+      "id": "m36-l01-stations",
+      "title": "The stations of a request",
+      "scene": "m36-l01-stations"
+    },
+    {
+      "id": "m36-l01-speeds",
+      "title": "Two very different speeds",
+      "scene": "m36-l01-stations"
+    },
+    {
+      "id": "m36-l01-stall",
+      "title": "A long prompt stops the others",
+      "scene": "m36-l01-stall"
+    },
+    {
+      "id": "m36-l01-chunks",
+      "title": "Chunked prefill",
+      "scene": "m36-l01-stall"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Optimization and tuning",
+      "url": "https://docs.vllm.ai/en/stable/configuration/optimization/"
+    },
+    {
+      "title": "vLLM: Metrics",
+      "url": "https://docs.vllm.ai/en/stable/design/metrics/"
+    },
+    {
+      "title": "Paper: Sarathi-Serve, chunked prefill",
+      "url": "https://arxiv.org/abs/2403.02310"
+    }
+  ],
+  "lab": "m36",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The answer that froze
+
+A guest at the Mango Tree asks the helper a question. The words come quickly, one after the other. Then the text stops in the middle of a sentence, for most of a second. After that it goes on as if nothing had happened.
+
+Nothing was broken. At this moment, another guest had pasted a long menu into the chat. We did the same with our server and measured the longest pause between two tokens:
+
+```text
+Alone:                          longest pause between two tokens 0.04 s
+With a prompt of 1746 tokens:   longest pause between two tokens 0.73 s
+```
+
+In module 1 you learned that a server first reads (prefill) and then writes (decode). Now we look at the same two phases as an operator. You will see where a request spends its time, and why guests who have nothing to do with each other can still get in each other's way.
+
+## The stations of a request
+
+Every request to our server passes the same stations:
+
+1. **Prepare.** The API server checks the order, fills in the chat template and cuts the text into tokens. This is normal processor work, and it takes a few milliseconds.
+2. **Wait.** The request goes into a queue. It leaves the queue when there is a free place in the batch and enough memory for its notes.
+3. **Prefill.** The model reads all tokens of the prompt and fills the KV cache. At the end of this phase it already has the first token of the answer.
+4. **Decode.** One step for each further token.
+5. **Leave.** At a stop token, at the limit, or when the guest hangs up. The blocks of the notes are free for others.
+
+The last point is worth a test. We started an answer of 1,500 tokens and closed the connection after two seconds. The server had written 52 tokens. A second later it had no running request any more, and the number stayed at 52. So vLLM stops when the guest is gone, and does not calculate for nobody. This works only if everything between the guest and the server passes on the closed connection. A proxy that keeps it open makes you pay for answers that nobody reads.
+
+<Scene id="m36-l01-stations" />
+
+## Two very different speeds
+
+We sent prompts of four lengths, and each time asked for 16 tokens:
+
+| Prompt tokens | First token | Per further token |
+| --- | --- | --- |
+| 61 | 0.07 s | 0.035 s |
+| 470 | 0.21 s | 0.037 s |
+| 894 | 0.37 s | 0.037 s |
+| 1,746 | 0.74 s | 0.040 s |
+
+Look down the columns. The first time grows with the prompt, in an almost straight line: 1,685 more tokens cost 0.67 s more. So this machine reads about **2,500 tokens per second**. The second time hardly changes. It writes about **27 tokens per second**, whatever the length of the prompt.
+
+It is the same chip with the same weights, and reading is about 90 times faster than writing. You know the reason: in prefill, one trip through the weights serves all tokens of the prompt. In decode, one trip serves one token. (These numbers are better than those in module 1. It was another machine of the same type, on another day. That is why this course measures again and again.)
+
+Now you can estimate any request:
+
+```text
+time = waiting + prompt tokens / reading speed + answer tokens / writing speed
+```
+
+Try it with three typical jobs, with the speeds of our machine and no waiting:
+
+| Job: prompt, answer | Reading | Writing |
+| --- | --- | --- |
+| Chat: 200, 200 | 0.1 s | 7 s |
+| Long document: 8,000, 100 | 3.2 s | 4 s |
+| Reasoning: 200, 4,000 | 0.1 s | 148 s |
+
+On a big GPU all numbers are much smaller, but the pattern is the same. So "how many requests per second?" is not a useful question by itself. Ask for the length of the prompts and of the answers. A server for documents works mostly on prefill, and more calculating power helps. A server for reasoning works almost only on decode, and faster memory helps.
+
+## Why the others have to wait
+
+The engine works in **steps**. Before each step it decides which tokens the model works on. A step ends when all of them are done, and only then does every guest get a new token.
+
+A step with eight guests who are all writing has 8 tokens. It is short. If a prompt with 1,746 tokens joins this step, the step has 1,754 tokens and takes 0.73 s. The eight guests do not get slower because the server gives them less. They get slower because they are on the same bus, and the bus waits until everybody has got on.
+
+The cure is to cut the long prompt into pieces, and to let only one piece join each step. This is called **chunked prefill**. In vLLM it is on by default, and one option sets how many tokens may be in one step:
+
+```text
+--max-num-batched-tokens 256
+```
+
+vLLM first gives a place to all guests who are writing, and fills the rest of the step with pieces of prompts. We started our server again with this limit:
+
+| Tokens per step | Longest pause | First token, 1,746 tokens |
+| --- | --- | --- |
+| 2,048 | 0.73 s | 0.74 s |
+| 256 | 0.18 s | 1.05 s |
+
+The pause is four times shorter. But the guest with the long prompt waits longer, because the prompt now needs seven steps and not one, and every step has some fixed costs. You cannot win both. A smaller limit is good for those who are reading an answer. A bigger one is good for those who wait for their first word, and for the total work per second.
+
+<Scene id="m36-l01-stall" />
+
+<RealLife title="the family with forty dishes">
+
+One cook serves a small restaurant. Four guests get their courses in turn, and all are happy. Then a family orders forty dishes. If the cook reads and prepares the whole order at once, the four guests look at empty plates.
+
+A good cook takes five dishes from the long order, then sends out the next course for everybody, then takes five more. The family eats a little later, and nobody else notices. The comparison has a limit: the cook could ask somebody for help. The engine does its steps strictly one after the other.
+
+</RealLife>
+
+There is an even stronger cure. Two groups of servers can share the work: one group only reads prompts, the other one only writes answers. The notes travel between them over a fast network. This is called **disaggregated serving**. It needs many machines, and it has a module of its own in the advanced level.
+
+## Three wrong pictures
+
+**"The server is slow today."** Which phase? A longer wait before the first token points to the queue or to longer prompts. A slower flow of words points to a full batch or to long prompts of others. Always ask for both times.
+
+**"Our prompts are short, so chunked prefill does not concern us."** One user who pastes a contract is enough. Look at the longest prompts of the day and not at the average.
+
+**"A GPU is parallel, so guests cannot disturb each other."** They share every step. Parallel means that they are on the bus together, not that each one has a bus.
+
+<KeyPoints>
+
+- A request is prepared, waits, is read, is written, and leaves. Each station has its own reason to be slow.
+- Reading time grows with the prompt, writing time with the answer. On our machine, reading is about 90 times faster per token.
+- All guests in a step wait for the whole step. One long prompt can stop everybody.
+- Chunked prefill cuts the prompt into pieces. Pauses get shorter, and the first token of the long prompt comes later.
+- If the guest hangs up, the server should stop too. Check that your proxies pass this on.
+
+</KeyPoints>
+
+<MayBeAsked ask="Users say that the text stutters at some times of the day. Where do you look?">
+
+Say first which number shows it: the gaps between tokens, at the 95th or 99th percentile, not the average. Then compare the times of the pauses with the length of the prompts that arrive. If they fit together, prefill of long prompts is blocking decode. The first cure is a smaller token limit per step, with the price of a later first token for long prompts and a little less total work. The next one is to send long prompts to servers of their own, or to split prefill and decode. If the times do not fit together, look at evicted requests because of a full KV cache, and at everything between the server and the user that may collect the stream.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server reads 5,000 tokens per second and writes 50 per second for one guest. A guest sends 10,000 tokens and gets 200 back. The answer is too slow. Would you first make reading or writing faster?</summary>
+
+Reading takes 2 s and writing takes 4 s. For the total time, writing counts more. But the guest sees nothing during the first 2 s, and then the text flows at 50 tokens per second, which is faster than anybody reads. So for a person, the 2 s are the bigger problem. For a program that needs the complete answer, it is the 4 s.
+
+</details>
+
+<details>
+
+<summary>You lower the limit of tokens per step from 2,048 to 256. After that, long prompts wait longer for their first token, and some colleagues want the old value back. What do you ask them?</summary>
+
+Ask what the guests of this service do. In a chat, many people read while others send, so short pauses are worth more. In a service that reads documents at night, nobody watches the tokens, and the higher limit gets more work done. If you have both, use two servers with different settings.
+
+</details>
+
+You can cause such a pause on your own computer in the [lab of this module](/labs/m36/). In the next lesson we look at the notes that connect the two phases. You will see what happens without them, and how two guests can share them.

@@ -1,0 +1,214 @@
+---
+{
+  "lessonId": "m36-l03",
+  "title": "What people feel: the four numbers",
+  "description": "Measure like a professional: first token, flow, total time and work per second, with percentiles and with a workload that fits your guests.",
+  "level": "foundations",
+  "module": "m36",
+  "order": 3,
+  "minutes": 22,
+  "prerequisites": [
+    "m36-l02"
+  ],
+  "objectives": [
+    "Tell TTFT, TPOT, ITL, E2E and throughput apart, and measure them correctly.",
+    "Read percentiles and explain why averages hide problems.",
+    "Choose a point between fast answers and many guests, and name it as goodput."
+  ],
+  "concepts": [
+    {
+      "id": "m36-l03-four",
+      "title": "Four numbers",
+      "scene": "m36-l03-four"
+    },
+    {
+      "id": "m36-l03-percentiles",
+      "title": "Percentiles",
+      "scene": "m36-l03-four"
+    },
+    {
+      "id": "m36-l03-tradeoff",
+      "title": "Fast for one or cheap for all",
+      "scene": "m36-l03-batching"
+    },
+    {
+      "id": "m36-l03-goodput",
+      "title": "Goodput and promises",
+      "scene": "m36-l03-batching"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Benchmark CLI",
+      "url": "https://docs.vllm.ai/en/stable/benchmarking/cli/"
+    },
+    {
+      "title": "vLLM: Metrics",
+      "url": "https://docs.vllm.ai/en/stable/design/metrics/"
+    },
+    {
+      "title": "Paper: DistServe and goodput",
+      "url": "https://arxiv.org/abs/2401.09670"
+    },
+    {
+      "title": "Google SRE Book: Service level objectives",
+      "url": "https://sre.google/sre-book/service-level-objectives/"
+    }
+  ],
+  "lab": "m36",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## "It is fast" is not a number
+
+Two companies want to sell Maya a model server. The first one says: 5,000 tokens per second! The second one says: the first word after 0.2 seconds! Which one is better?
+
+You cannot know. The first number may be the sum for 200 guests, where each one gets 25 tokens per second. The second one may come from an empty server with a prompt of ten words. Both are true, and neither tells Maya what her guests will feel on a Saturday evening.
+
+In this lesson you learn to measure so that the numbers mean something. All later labs use this way of measuring.
+
+## The four numbers
+
+| Number | Question | Unit |
+| --- | --- | --- |
+| TTFT | When does the first token come? | Seconds |
+| TPOT | How quickly do the others follow? | Seconds per token |
+| E2E | When is the answer complete? | Seconds |
+| Throughput | How much does the server do for all? | Tokens per second |
+
+The first three belong to one guest. The fourth one belongs to the server.
+
+You know **ITL** from module 1. It is a close relative of TPOT, and many reports mix them up. **ITL** is each single gap between two tokens. **TPOT**, time per output token, is the average gap of one request:
+
+```text
+TPOT = (E2E - TTFT) / (tokens in the answer - 1)
+```
+
+The difference is important when something goes wrong. Remember the pause of 0.73 s from the first lesson. The answer had 60 tokens, so 59 gaps, and 58 of them were normal. So TPOT only goes from 0.036 to about 0.048 s, which looks harmless. The longest ITL shows the pause at once.
+
+<Scene id="m36-l03-four" />
+
+## Two traps while measuring
+
+**Count tokens, not pieces.** A stream arrives in pieces, and usually there is one token in each. But a server may put several tokens into one piece, for example when it is very busy. If you count pieces, you get wrong speeds. Ask the server for the exact number, with `"stream_options": {"include_usage": true}`. The last piece then contains `completion_tokens`.
+
+**Do not measure the start.** Our server needed 40 seconds until it was up, and 17 more for its very first question, although the answer had only two tokens. Later, the same question takes a tenth of a second. All this together is the **cold start**. It is important when you add servers during a rush, so write it down as a number of its own. But never mix it with the normal ones.
+
+And make sure that you do not measure the prefix cache by accident. If your test sends the same prompt again and again, TTFT looks wonderful. Our measuring tool puts a new random word at the start of each prompt.
+
+## Averages hide the angry guests
+
+Ten guests wait for their first token: nine of them 0.1 seconds, and one of them 5 seconds. The average is 0.59 seconds. Nobody has waited 0.59 seconds. The number describes no guest at all.
+
+That is why we use **percentiles**. Sort all values. The **p50** is the one in the middle: half of the guests were faster. The **p95** is the one that 95 of 100 guests did not have to exceed. In our example, p50 is 0.1 s and p95 is 5 s. These two numbers tell the story: usually great, sometimes awful.
+
+A guest sends many requests, so rare problems hit many people. If one request in 20 is slow, then after ten questions, 40% of your guests have seen a slow one: 1 - 0.95^10 = 0.40.
+
+Two rules follow. You need enough requests: a p99 out of 50 values is just the slowest one. And you cannot take the average of percentiles. If two servers have a p95 of 1 s and 3 s, the p95 of both together is not 2 s. Collect the single values, or the buckets of a histogram, as Prometheus does.
+
+## One workload for all tests
+
+The numbers depend on the questions, so a comparison needs the same questions. From now on, our labs use the **shared workload**: eight typical orders at the Mango Tree. Some have a short prompt, some bring a part of the menu, and the answers have between 16 and 96 tokens. The mix is always the same.
+
+This is what our server does with two rounds of them, with more and more guests at the same time:
+
+| Guests | TTFT p50 / p95 | TPOT p50 | All tokens/s |
+| --- | --- | --- | --- |
+| 1 | 0.06 / 0.54 s | 0.035 s | 27 |
+| 2 | 0.11 / 0.76 s | 0.037 s | 45 |
+| 4 | 0.14 / 0.87 s | 0.041 s | 77 |
+| 8 | 0.74 / 1.07 s | 0.048 s | 98 |
+
+(With only 16 requests, the p95 is simply the slowest one. That is enough for a lab, and too little for a report.)
+
+Read it from top to bottom. The server does more and more: from 27 to 98 tokens per second. The flow gets a little slower, from 0.035 to 0.048 s. The wait for the first token gets much worse: with eight guests, half of them wait 0.74 s or more.
+
+In module 1, eight guests brought almost eight times the work. There, all prompts were short. Here, some prompts are long, and they stop the others. Real workloads look like this one.
+
+## Fast for one, or cheap for all
+
+This is the basic choice of every model server. A big batch shares the cost of reading the weights, so each token gets cheaper. But each guest waits longer. A small batch is quick, and it wastes the machine. The cost makes it concrete. Suppose a server costs 1 dollar per hour:
+
+```text
+1 guest:    27 tokens/s =  97,200 per hour, so 10.29 dollars per million tokens
+8 guests:   98 tokens/s = 352,800 per hour, so  2.83 dollars per million tokens
+```
+
+There is one thing that you get almost for free: the way in which the batch is filled. An old-fashioned server collects some guests, and works until all of them have finished. This is **static batching**. The short answers are ready early, and their places stay empty until the longest one is done. With **continuous batching**, the next guest gets the place at once. Try it:
+
+<Scene id="m36-l03-batching" />
+
+## Goodput: only happy guests count
+
+So how many guests should the server take? Before you can answer, you must say what is good enough. Such a promise to yourself is called an **SLO**, a service level objective. For a chat, it could be:
+
+```text
+95% of the requests: TTFT below 1 s, and TPOT below 0.1 s
+```
+
+Then you count only the requests that keep both limits. This is the **goodput**: the good requests per second. It is the honest version of throughput. When you send more and more, throughput goes up and stays up. Goodput goes up too, and then it falls, because the requests are all answered, but too late.
+
+In our table, the server with 4 guests keeps the promise: the p95 of TTFT is 0.87 s. With 8 guests it is 1.07 s. So this server is good for 4 guests, with 77 tokens per second. The 98 look better on a slide, but Maya's guests would complain.
+
+How do you choose the limits? Look at what the person or the program does:
+
+- A person reads 6 to 7 tokens per second. A TPOT below 0.1 s is faster than that, and more speed is hardly noticed.
+- In a conversation with a voice, the first token must come within a few hundred milliseconds.
+- A program that needs a complete JSON object cares only about E2E.
+- A job at night cares only about throughput, and so about the price.
+
+<RealLife title="the elevator">
+
+An elevator that leaves with one person is fast for this person and carries few people per hour. An elevator that waits until it is full carries many, and the first person stands in it and gets annoyed.
+
+Nobody would call the full elevator "better" without asking who uses it. In a hotel with six floors, people want to leave soon. In a mine at the change of shift, the total counts. Unlike an elevator, the engine can let people in and out at every step.
+
+</RealLife>
+
+## Three wrong pictures
+
+**"The benchmark says 5,000 tokens per second."** Ask four questions: How long were the prompts and the answers? How many requests at the same time? Input or output tokens? What was the p95 of TTFT? Without the answers, the number is worth nothing.
+
+**"We tested with 8 guests who always wait for their answer."** In such a test, a slow server gets fewer requests, because the guests are waiting. Real guests come when they want. Tools can send requests at a fixed rate too, and only then do you see how the queue grows.
+
+**"All limits are kept on average."** Then maybe half of the guests are unhappy. A promise needs a percentile.
+
+<KeyPoints>
+
+- TTFT, TPOT and E2E are what a guest feels. Throughput is what the server does for all.
+- TPOT is an average and can hide a pause. ITL shows every single gap.
+- Report p50 and p95, count tokens from `usage`, and keep the cold start apart.
+- Bigger batches make tokens cheaper and guests slower. Continuous batching fills empty places at once.
+- Goodput counts only the requests that keep your promise. Choose the load by it.
+
+</KeyPoints>
+
+<MayBeAsked ask="How would you benchmark a model server before it goes live?">
+
+Begin with the guests: which lengths of prompts and answers, how many at the same time, and what they feel as slow. Write down the limits as percentiles. Take real or similar prompts, keep the mix fixed, and warm the server up first. Then raise the load step by step, with a fixed rate of requests, and note TTFT, TPOT, ITL and E2E at p50, p95 and p99, plus throughput, errors and evicted requests. Watch out for prefix caching that makes the test look too good. Report the highest load at which the promise holds, so the goodput, and the cost at this load. Repeat it after each change with exactly the same workload, versions and settings.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>An answer has 101 tokens. TTFT is 0.5 s and E2E is 4.5 s. What is TPOT? Is this good for a chat?</summary>
+
+(4.5 - 0.5) / 100 = 0.04 s, so 25 tokens per second. That is about four times faster than a person reads. The first token after half a second is fine for most chats. For a voice helper, it would be a bit late.
+
+</details>
+
+<details>
+
+<summary>Server A has 60 tokens per second at a p95 TTFT of 0.4 s. Server B has 110 at 3 s. Both cost the same. Which one do you take?</summary>
+
+It depends on the job. For a chat with a limit of 1 s, B has almost no goodput, so take A. For summaries that are made at night, take B, because each token costs almost half. You could also ask how B behaves with fewer guests. Maybe it is only overloaded in this test, and is the better server at the load of A.
+
+</details>
+
+In the [lab of this module](/labs/m36/), you take these measurements on your own computer. After that comes the last module of Foundations. It is about the chip that makes all this faster, and about the question that decides every purchase: will it fit?

@@ -1,0 +1,534 @@
+[
+  {
+    "id": "m37-l01-wide",
+    "title": "Few strong workers or many simple ones",
+    "kind": "flow",
+    "description": "Give the same work to a CPU and to a GPU.",
+    "assumption": "Real chips have several levels of groups and caches. The picture shows only the main idea.",
+    "frames": [
+      {
+        "title": "The work",
+        "narration": "One layer of a model is a huge number of small sums: multiply, add, next.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Billions of small sums",
+            "type": "object",
+            "state": "active",
+            "detail": "Multiply and add"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "On a CPU",
+        "narration": "A few clever cores share the work. They could do much more difficult things.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Small sums",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Core 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Core 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Core 3",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Core 4",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "On a GPU",
+        "narration": "Thousands of simple units do the same step at the same time.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Small sums",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Thousands of units"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The memory next door",
+        "narration": "The units are only useful if the weights arrive quickly. HBM sits in the same package as the chip.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "HBM",
+            "type": "storage",
+            "state": "active",
+            "detail": "3,350 GB/s"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Can keep working"
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "100% used, and nearly idle",
+        "description": "One guest writes on a big GPU, and the dashboard shows 100%.",
+        "frames": [
+          {
+            "title": "Something is running",
+            "narration": "GPU-Util counts the time in which any work was running.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "active",
+                "detail": "GPU-Util 100%"
+              },
+              {
+                "id": "a",
+                "label": "1 guest",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Most units wait",
+            "narration": "The guest gets 204 tokens per second at most. The chip could calculate about 60,000.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "0.3% of its calculation"
+              },
+              {
+                "id": "h",
+                "label": "HBM",
+                "type": "storage",
+                "state": "active",
+                "detail": "This is the limit"
+              }
+            ],
+            "edges": [
+              {
+                "from": "h",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Fill the batch",
+            "narration": "More guests share every reading of the weights. Look at tokens per second, not at GPU-Util.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "60 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "ready",
+                "detail": "60 times the work"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m37-l01-limits",
+    "title": "Which number is the limit?",
+    "kind": "flow",
+    "description": "See when the memory limits the speed, and when the calculation does.",
+    "assumption": "Qwen3-8B in 16 bits on an H100. The values are limits, and real servers reach only a part of them.",
+    "frames": [
+      {
+        "title": "Decode for one guest",
+        "narration": "16.4 GB must be read for each token. 3,350 / 16.4 = 204 tokens per second.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "HBM",
+            "type": "storage",
+            "state": "warning",
+            "detail": "The limit"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "idle",
+            "detail": "Waits"
+          },
+          {
+            "id": "t",
+            "label": "204 tokens/s",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Decode for a batch",
+        "narration": "The same reading serves 60 guests. The memory is still the limit, and the work is 60 times more.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "HBM",
+            "type": "storage",
+            "state": "warning",
+            "detail": "The limit"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Busier"
+          },
+          {
+            "id": "t",
+            "label": "12,000 tokens/s",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Prefill",
+        "narration": "All tokens of the prompt use the same weights. Now the calculation is the limit.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "HBM",
+            "type": "storage",
+            "state": "idle",
+            "detail": "Fast enough"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "warning",
+            "detail": "The limit"
+          },
+          {
+            "id": "t",
+            "label": "Up to 60,000 tokens/s",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "What usually comes first",
+        "narration": "The notes of the guests fill the memory long before 300 guests are there.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "warning",
+            "detail": "Full with 95 guests"
+          },
+          {
+            "id": "c",
+            "label": "Calculation",
+            "type": "control",
+            "state": "idle",
+            "detail": "Limit at about 300"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The weights do not fit",
+        "description": "A part of the weights stays in the normal memory of the computer.",
+        "frames": [
+          {
+            "title": "Split in two",
+            "narration": "20 GB of the weights are outside the GPU.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Normal memory",
+                "type": "storage",
+                "state": "warning",
+                "detail": "20 GB"
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "h",
+                "label": "HBM",
+                "type": "storage",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "h",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "c",
+                "to": "g",
+                "label": "64 GB/s",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The cable decides",
+            "narration": "For every token, 20 GB must go through the slow connection. That takes 0.3 seconds.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Normal memory",
+                "type": "storage",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "failed",
+                "detail": "Waits"
+              },
+              {
+                "id": "t",
+                "label": "3 tokens/s",
+                "type": "token",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "g",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Make it fit",
+            "narration": "Fewer bits, or a second GPU. Then no weight has to use the cable.",
+            "nodes": [
+              {
+                "id": "h",
+                "label": "HBM",
+                "type": "storage",
+                "state": "ready",
+                "detail": "All weights"
+              },
+              {
+                "id": "g",
+                "label": "GPU",
+                "type": "gpu",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "h",
+                "to": "g",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

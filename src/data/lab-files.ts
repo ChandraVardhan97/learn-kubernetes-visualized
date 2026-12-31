@@ -279,5 +279,22 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "text.txt",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m36": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "measure.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m37": [
+    "README.md",
+    "_common.sh",
+    "fit.py",
+    "start.sh",
+    "fill.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

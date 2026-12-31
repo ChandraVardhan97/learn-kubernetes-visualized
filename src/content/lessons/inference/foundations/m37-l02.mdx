@@ -1,0 +1,229 @@
+---
+{
+  "lessonId": "m37-l02",
+  "title": "Will it fit?",
+  "description": "Do the sum that decides which GPU you need and how many guests it can serve, and read the errors when the sum was wrong.",
+  "level": "foundations",
+  "module": "m37",
+  "order": 2,
+  "minutes": 22,
+  "prerequisites": [
+    "m37-l01"
+  ],
+  "objectives": [
+    "Work out the memory for weights, notes and calculation.",
+    "Say how many guests fit, and what to change if there are too few.",
+    "Tell the three kinds of “out of memory” apart."
+  ],
+  "concepts": [
+    {
+      "id": "m37-l02-sum",
+      "title": "The sum",
+      "scene": "m37-l02-sum"
+    },
+    {
+      "id": "m37-l02-notes",
+      "title": "What one token costs",
+      "scene": "m37-l02-calculator"
+    },
+    {
+      "id": "m37-l02-levers",
+      "title": "What you can change",
+      "scene": "m37-l02-calculator"
+    },
+    {
+      "id": "m37-l02-errors",
+      "title": "Three ways to run out of memory",
+      "scene": "m37-l02-sum"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Conserving memory",
+      "url": "https://docs.vllm.ai/en/stable/configuration/conserving_memory/"
+    },
+    {
+      "title": "vLLM: Engine arguments",
+      "url": "https://docs.vllm.ai/en/stable/configuration/engine_args/"
+    },
+    {
+      "title": "Qwen3-8B: config.json",
+      "url": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json"
+    },
+    {
+      "title": "Qwen3-32B: config.json",
+      "url": "https://huggingface.co/Qwen/Qwen3-32B/blob/main/config.json"
+    }
+  ],
+  "lab": "m37",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The GPU that was big enough
+
+A team rents an H100 with 80 GB for a model of 65.5 GB. It fits, with 14.5 GB to spare. The first tests are great. On the first busy evening, the wait for the first token goes from half a second to forty seconds. The GPU was big enough for the model. It was not big enough for the guests.
+
+In module 1 you learned the formula. Now you use it like somebody who has to sign the order.
+
+## Four parts
+
+```text
+memory of the GPU
+  - a reserve that the engine does not touch
+  - the weights
+  - room to calculate
+  = what is left for the notes of the guests
+```
+
+**The reserve.** vLLM takes 92% of the GPU, if you do not say anything else. The option is `--gpu-memory-utilization 0.92`. The rest is for the driver and for small surprises.
+
+**The weights.** Take the size of the files, not the name of the model. If you quantize, multiply by the new bits and divide by 16. Real 4-bit files are a bit bigger than that, as you saw in module 4.
+
+**Room to calculate.** The intermediate results of a step need space. It depends on the model and on how many tokens may be in one step. We take 1 GB as a guess. The engine measures it at the start and writes it into the log, and then you replace the guess.
+
+**The notes** get everything that is left.
+
+For the team with the H100, it looks like this:
+
+```text
+H100, Qwen3-32B in 16 bits       80.0 GB
+  vLLM may use 92%               73.6 GB
+  - weights                      65.5 GB
+  - room to calculate             1.0 GB
+  = left for the notes            7.1 GB
+```
+
+<Scene id="m37-l02-sum" />
+
+## What does one guest cost?
+
+One token of notes costs: 2 (key and value) x layers x heads for keys and values x numbers per head x bytes per number. All of it is in `config.json`:
+
+| Model | Weights | One token |
+| --- | --- | --- |
+| Qwen3-8B | 16.4 GB | 147,456 bytes |
+| Qwen3-30B-A3B | 61.1 GB | 98,304 bytes |
+| Qwen3-32B | 65.5 GB | 262,144 bytes |
+
+Compare the last two. They have almost the same weight, but the notes of the first one are 2.7 times smaller. It has fewer layers and fewer heads for keys and values. You cannot see this from the name, and it decides how many guests you can serve.
+
+A guest with a prompt of 3,500 tokens and an answer of 500 needs notes for 4,000 tokens. With Qwen3-32B, that is 4,000 x 262,144 bytes = 1.05 GB. The team has 7.1 GB, so there is room for **6 guests**. The seventh waits in the queue.
+
+## Play with it
+
+Change one thing at a time, and watch what it does to the number of guests:
+
+<Scene id="m37-l02-calculator" />
+
+Did you find these three effects?
+
+1. **On a GPU that is almost full, small savings count a lot.** Qwen3-32B on an H100: from 16 to 8 bits, the weights are halved, and the number of guests goes from 6 to 37.
+2. **On a GPU with much free space, they count little.** Qwen3-8B on an MI300X goes from 270 to 283.
+3. **The length counts as much as everything else.** Half the tokens for each guest means twice as many guests. It costs nothing, if the long texts were not needed.
+
+## What can you change?
+
+Go through this list from top to bottom. The first ones are cheap:
+
+- **Shorter texts.** Send only the parts of the documents that matter. Set a sensible limit for the answer.
+- **Share the beginning.** With prefix caching, equal beginnings need their blocks only once.
+- **8-bit weights.** Test the quality, as in module 4.
+- **Smaller notes.** Engines can store the notes with 8 bits too. That doubles the guests, and it needs a quality test as well.
+- **Another model of the same size.** Look at its config first.
+- **More memory.** A bigger GPU, or several.
+
+With several GPUs in one machine, the weights and the notes can be split. The option is `--tensor-parallel-size 4`. Four L4 have 96 GB together, which is enough for Qwen3-32B and 17 guests. But the speed limit for one guest is then only 18 tokens per second, because the L4 has slow memory. A single H100 with 8 bits reaches 102. More memory solves the first problem and not the second.
+
+## Check the sum with a real server
+
+A sum that nobody has checked is a hope. We started our small model with only 64 MiB for the notes, and predicted:
+
+```text
+64 MiB / (40,960 bytes x 128 tokens) = 12 blocks, or 1,536 tokens
+A guest with 441 tokens needs 4 blocks
+12 / 4 = 3 guests
+```
+
+The log agreed: `KV cache size: 1,536 tokens, Maximum concurrency for 512 tokens per request: 3.00x`. So three guests came, and one of them was pushed out:
+
+```text
+guest   tokens   longest pause   done after
+    1      441          0.12 s       18.5 s
+    2      441          2.74 s       22.1 s
+    3      441          0.10 s       18.6 s
+```
+
+Why? vLLM keeps one block for itself, as a placeholder for places without notes. So only 11 blocks were free, and three guests need 12. With two guests, everything was fine. On a big GPU with thousands of blocks, you will never notice one of them. Here it made the difference. This is why you do the sum first, and then you test.
+
+With six guests, four were pushed out, and one text stood still for 19 seconds. With 128 MiB, the sum says six guests, and all six wrote without a pause.
+
+## Three ways to run out of memory
+
+All three are called "out of memory" in a meeting, and each needs another cure:
+
+**1. At the start, because of the weights.** The engine cannot even load the model. You see an error with `out of memory`, or `No available memory for the cache blocks`. Take fewer bits, more memory, or a smaller model.
+
+**2. At the start, because of the notes.** The model is loaded, but the space that is left is too small for one long guest. We tried it with 16 MiB:
+
+```text
+ValueError: To serve at least one request with the model's max seq len (512),
+(0.02 GiB KV cache is needed, which is larger than the available KV cache
+memory (0.01 GiB). Based on the available memory, the estimated maximum
+model length is 256.
+```
+
+This message is very helpful. It says what is needed, what is there, and which length would work. The cure is often `--max-model-len`, because many models allow far longer texts than you need.
+
+**3. During the work, without any error.** The notes are full, guests are pushed out, and texts stand still. Nothing crashes, and nothing is written in red. Watch `vllm:kv_cache_usage_perc` and `vllm:num_preemptions_total`. The cure is to let fewer guests in at once, with `--max-num-seqs`, or one from the list above.
+
+<RealLife title="the moving van">
+
+You rent a van for your furniture. The bed, the wardrobe and the sofa fit, because you have measured them. Then you remember the forty boxes. And the van may not be loaded up to the roof, and you must still be able to close the door.
+
+The furniture is the weights: its size is fixed, and you know it before. The boxes are the notes: you must guess how many come. The difference is that a van is packed once. On a server, boxes come and go every second.
+
+</RealLife>
+
+## GB or GiB?
+
+One GB is 1,000,000,000 bytes. One GiB is 1,073,741,824 bytes, which is 7% more. Producers of disks and data sheets like the first one, and programs and Kubernetes (`Gi`) often use the second. With 80 GB, the difference is almost 6 GB, and that is as much as all the notes in our example. Use one unit in the whole sum.
+
+<KeyPoints>
+
+- Memory = reserve + weights + room to calculate + notes. The guests get what is left.
+- One token of notes costs 2 x layers x KV heads x numbers per head x bytes. Look into the config.
+- On a GPU that is almost full, 8-bit weights can bring many times more guests.
+- If the weights are too big, the start fails. If the notes are full, guests are pushed out silently.
+- Do the sum first, then start the server and compare it with the log and with real guests.
+
+</KeyPoints>
+
+<MayBeAsked ask="How would you size GPUs for a model with 32 billion weights and 50 guests at the same time?">
+
+Ask for the lengths first, for example 3,500 tokens in and 500 out, and for the limits of TTFT and TPOT. Then do the sum aloud: 65 GB of weights in 16 bits, or 33 GB in 8 bits. The notes are 50 x 4,000 tokens x 262 KB = 52 GB. With 8 bits this makes 85 GB, plus room to calculate and the reserve, so about 95 GB. That is one GPU with 96 GB or more at the edge, or two with 80 GB. Then check the speed: bandwidth divided by weights. Then name what you do not know: how many guests share a beginning, how long the longest texts are, and how much quality 8 bits cost. End with the test: start it, read the size of the cache in the log, and raise the load with the real mix until the promise breaks. And plan for the failure of one machine.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Qwen3-8B runs in 8 bits on an L4 with 24 GB. Each guest has 8,000 tokens. How many fit? Use the reserve and the 1 GB from this lesson.</summary>
+
+24 x 0.92 = 22.1 GB. Minus 8.2 GB of weights and 1 GB makes 12.9 GB. One guest needs 8,000 x 147,456 bytes = 1.18 GB. 12.9 / 1.18 = 10.9, so 10 guests.
+
+</details>
+
+<details>
+
+<summary>A server has run well for weeks. Since yesterday, texts sometimes stand still for ten seconds. There are no errors, and the number of guests is the same. What do you look at?</summary>
+
+The number of preemptions and how full the cache is. If both went up, the guests have become longer, although there are not more of them. Maybe somebody has put a longer text into the prompt for all requests. Compare the average number of prompt tokens with last week.
+
+</details>
+
+You can now say which GPU you need. But a GPU in a machine does nothing by itself. The last lesson of Foundations is about the layers between the chip and your model. You can fill and overfill a cache yourself in the [lab](/labs/m37/).

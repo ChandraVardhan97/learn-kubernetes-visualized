@@ -1,0 +1,540 @@
+[
+  {
+    "id": "m36-l02-growth",
+    "title": "With notes and without",
+    "kind": "flow",
+    "description": "Compare what the model has to read for each new token.",
+    "assumption": "A prompt of 470 tokens. The times are measured with our small model.",
+    "frames": [
+      {
+        "title": "Read the prompt once",
+        "narration": "Both ways begin in the same way: the model reads all 470 tokens.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "470 tokens",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "First token",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "With notes: one new token",
+        "narration": "The keys and values of the prompt are kept. Only the new token goes through the model.",
+        "nodes": [
+          {
+            "id": "n",
+            "label": "1 new token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Notes of 470 tokens"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "m",
+            "label": "looks up",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Without notes: everything",
+        "narration": "To write the next token, the model reads the prompt again, plus the new token.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "471 tokens",
+            "type": "object",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "m",
+            "label": "again",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "After 24 tokens",
+        "narration": "The same text, and five times the time. For long answers it gets much worse.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "With notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "493 tokens, 1.1 s"
+          },
+          {
+            "id": "b",
+            "label": "Without notes",
+            "type": "object",
+            "state": "failed",
+            "detail": "11,556 tokens, 5.6 s"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A time in the first line",
+        "description": "All guests share 1,500 tokens of rules and menu. The first line contains the time of day.",
+        "frames": [
+          {
+            "title": "The first guest",
+            "narration": "The server reads everything and keeps the notes in blocks.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "19:04:11 + rules",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "ready",
+                "detail": "11 blocks"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "One second later",
+            "narration": "The first block has another time in it. All blocks after it have looked at this time.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "19:04:12 + rules",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "failed",
+                "detail": "Nothing fits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "k",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Move the time to the end",
+            "narration": "Now the rules and the menu are the same for all, and 11 blocks can be used again.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Rules + 19:04:13",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "KV cache",
+                "type": "cache",
+                "state": "ready",
+                "detail": "11 blocks reused"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m36-l02-blocks",
+    "title": "The life of a block",
+    "kind": "flow",
+    "description": "Follow the blocks of two guests.",
+    "assumption": "One block holds the notes of 128 tokens, as on our lab server. On a GPU it is often 16.",
+    "frames": [
+      {
+        "title": "Enough for the prompt",
+        "narration": "Asha comes with 300 tokens. That makes two full blocks and a third one with some room.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha",
+            "type": "actor",
+            "state": "active",
+            "detail": "300 tokens"
+          },
+          {
+            "id": "x",
+            "label": "Block 1",
+            "type": "cache",
+            "state": "active",
+            "detail": "Full"
+          },
+          {
+            "id": "y",
+            "label": "Block 2",
+            "type": "cache",
+            "state": "active",
+            "detail": "Full"
+          },
+          {
+            "id": "z",
+            "label": "Block 3",
+            "type": "cache",
+            "state": "active",
+            "detail": "44 of 128"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "z",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One more when needed",
+        "narration": "After 85 more tokens, the third block is full, and Asha gets another one.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha",
+            "type": "actor",
+            "state": "active",
+            "detail": "385 tokens"
+          },
+          {
+            "id": "z",
+            "label": "Block 3",
+            "type": "cache",
+            "state": "active",
+            "detail": "Full"
+          },
+          {
+            "id": "w",
+            "label": "Block 4",
+            "type": "cache",
+            "state": "active",
+            "detail": "1 of 128"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Share the beginning",
+        "narration": "Ben has the same rules and menu at the start. Blocks 1 and 2 can be used without any reading.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Asha",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Ben",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Block 1",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Shared"
+          },
+          {
+            "id": "y",
+            "label": "Block 2",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Shared"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Free, but not forgotten",
+        "narration": "Both have left. The blocks are free, and their notes stay until somebody needs the space.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "Block 1",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Free, still readable"
+          },
+          {
+            "id": "y",
+            "label": "Block 2",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Free, still readable"
+          },
+          {
+            "id": "c",
+            "label": "Next guest",
+            "type": "actor",
+            "state": "active",
+            "detail": "May reuse them"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "No block is free",
+        "description": "All 102 blocks are in use, and Asha needs one more.",
+        "frames": [
+          {
+            "title": "Nothing left",
+            "narration": "All guests are in the middle of their answers.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Asha",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Needs a block"
+              },
+              {
+                "id": "k",
+                "label": "102 blocks",
+                "type": "cache",
+                "state": "failed",
+                "detail": "All in use"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "k",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The last one goes",
+            "narration": "The server takes all blocks of the guest who came last. This is preemption.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Dev",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Back to the queue"
+              },
+              {
+                "id": "k",
+                "label": "11 blocks",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Free"
+              },
+              {
+                "id": "a",
+                "label": "Asha",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Goes on"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "k",
+                "label": "gives back",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Read again",
+            "narration": "Later, Dev’s prompt and the text so far are read again. Dev sees a long pause and no error.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Dev",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Text stands still"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "active",
+                "detail": "Reads it again"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

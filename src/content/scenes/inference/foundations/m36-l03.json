@@ -1,0 +1,416 @@
+[
+  {
+    "id": "m36-l03-four",
+    "title": "Four numbers for one server",
+    "kind": "flow",
+    "description": "See which part of the service each number describes.",
+    "assumption": "An answer of 60 tokens from our small model, without other guests.",
+    "frames": [
+      {
+        "title": "TTFT",
+        "narration": "From the order to the first token. It contains the queue and the reading.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "First token",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "TTFT",
+            "type": "control",
+            "state": "active",
+            "detail": "0.07 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "TPOT",
+        "narration": "The average gap between the further tokens. It is the flow of the text.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "First token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Token 60",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "TPOT",
+            "type": "control",
+            "state": "active",
+            "detail": "0.036 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "l",
+            "label": "59 gaps",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "E2E",
+        "narration": "Until the last token. 0.07 + 59 x 0.036 = 2.2 seconds.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Token 60",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "E2E",
+            "type": "control",
+            "state": "active",
+            "detail": "2.2 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Throughput",
+        "narration": "All tokens for all guests, divided by the time. It says nothing about a single guest.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "8 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "Throughput",
+            "type": "control",
+            "state": "active",
+            "detail": "98 tokens/s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "An average that hides a problem",
+        "description": "Ten guests ask. Nine wait 0.1 s, and one waits 5 s.",
+        "frames": [
+          {
+            "title": "The average looks fine",
+            "narration": "0.59 s is below the limit of 1 s, so the report is green.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Average",
+                "type": "control",
+                "state": "ready",
+                "detail": "0.59 s"
+              },
+              {
+                "id": "r",
+                "label": "Report",
+                "type": "object",
+                "state": "ready",
+                "detail": "All good"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Nobody waited 0.59 s",
+            "narration": "Nine guests are very happy, and one has closed the page.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "9 guests",
+                "type": "actor",
+                "state": "ready",
+                "detail": "0.1 s"
+              },
+              {
+                "id": "o",
+                "label": "1 guest",
+                "type": "actor",
+                "state": "failed",
+                "detail": "5 s"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Use percentiles",
+            "narration": "The p50 shows the usual guest. The p95 shows the unlucky one.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "p50",
+                "type": "control",
+                "state": "ready",
+                "detail": "0.1 s"
+              },
+              {
+                "id": "q",
+                "label": "p95",
+                "type": "control",
+                "state": "failed",
+                "detail": "5 s"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m36-l03-batching",
+    "title": "Who gets the free place?",
+    "kind": "flow",
+    "description": "Compare two ways to fill a batch.",
+    "assumption": "The number in each bar is the length of the answer in tokens. Every token takes one step, and reading the prompts is left out.",
+    "frames": [
+      {
+        "title": "Static batching",
+        "narration": "Three guests start together. The short answers are done early, and their places stay empty.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Done after 2"
+          },
+          {
+            "id": "b",
+            "label": "Guest 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes 7 tokens"
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Done after 3"
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "actor",
+            "state": "warning",
+            "detail": "Must wait"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Continuous batching",
+        "narration": "When guest 1 has finished, guest 4 gets the place in the very next step.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Guest 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Done after 2"
+          },
+          {
+            "id": "b",
+            "label": "Guest 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes 7 tokens"
+          },
+          {
+            "id": "c",
+            "label": "Guest 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Done after 3"
+          },
+          {
+            "id": "d",
+            "label": "Guest 4",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Starts at step 3"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The same server does more",
+        "narration": "No place is empty while somebody is waiting.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Static",
+            "type": "control",
+            "state": "warning",
+            "detail": "Many empty places"
+          },
+          {
+            "id": "c",
+            "label": "Continuous",
+            "type": "control",
+            "state": "ready",
+            "detail": "Nearly all in use"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Everybody comes at once",
+        "description": "Continuous batching has filled all places, and more guests arrive than leave.",
+        "frames": [
+          {
+            "title": "All places are taken",
+            "narration": "Nothing is wasted, but there are only so many places.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Batch",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Full"
+              },
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "control",
+                "state": "warning",
+                "detail": "4 guests"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "b",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The queue grows",
+            "narration": "Every minute, more guests come than go. The wait for the first token has no upper limit.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "control",
+                "state": "failed",
+                "detail": "40 guests"
+              },
+              {
+                "id": "t",
+                "label": "TTFT",
+                "type": "control",
+                "state": "failed",
+                "detail": "Higher and higher"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Good requests go to zero",
+            "narration": "The server writes as much as before, and all answers are late. Send guests away early, or add a server.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Throughput",
+                "type": "control",
+                "state": "ready",
+                "detail": "Still high"
+              },
+              {
+                "id": "g",
+                "label": "Goodput",
+                "type": "control",
+                "state": "failed",
+                "detail": "Almost zero"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

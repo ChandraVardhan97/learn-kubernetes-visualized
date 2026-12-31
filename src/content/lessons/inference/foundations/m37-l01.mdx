@@ -1,0 +1,205 @@
+---
+{
+  "lessonId": "m37-l01",
+  "title": "Why a GPU and not a CPU",
+  "description": "Two numbers on a data sheet explain almost everything: how much a chip can calculate, and how fast its memory is.",
+  "level": "foundations",
+  "module": "m37",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": [
+    "m36-l03"
+  ],
+  "objectives": [
+    "Explain what a GPU does differently from a CPU, and when a CPU is enough.",
+    "Work out the speed limits of a model from two numbers on a data sheet.",
+    "Read “GPU utilization” without being fooled by it."
+  ],
+  "concepts": [
+    {
+      "id": "m37-l01-wide",
+      "title": "Few strong workers or many simple ones",
+      "scene": "m37-l01-wide"
+    },
+    {
+      "id": "m37-l01-limits",
+      "title": "Two numbers, two limits",
+      "scene": "m37-l01-limits"
+    },
+    {
+      "id": "m37-l01-batch",
+      "title": "How big should the batch be?",
+      "scene": "m37-l01-limits"
+    },
+    {
+      "id": "m37-l01-util",
+      "title": "What utilization does not say",
+      "scene": "m37-l01-wide"
+    }
+  ],
+  "sources": [
+    {
+      "title": "NVIDIA H100: specifications",
+      "url": "https://www.nvidia.com/en-us/data-center/h100/"
+    },
+    {
+      "title": "NVIDIA L4: specifications",
+      "url": "https://www.nvidia.com/en-us/data-center/l4/"
+    },
+    {
+      "title": "AMD Instinct MI300X: specifications",
+      "url": "https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html"
+    },
+    {
+      "title": "vLLM: Installation",
+      "url": "https://docs.vllm.ai/en/stable/getting_started/installation/"
+    }
+  ],
+  "lab": "m37",
+  "reviewed": "2026-12-31",
+  "testedWith": "Data sheets of December 2026"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A bigger model on the same computer
+
+Our small model writes about 27 tokens per second on four processor cores. That is fast enough for Maya's first tests. Now she wants a model that really knows how to write: Qwen3-8B, with 8.2 billion weights. In 16 bits, they take 16.4 GB, about 23 times as much as our small model.
+
+You can predict what happens on the same computer. In decode, all weights are read once for each token. 23 times the weights means 23 times slower: about one token per second. A guest would wait three minutes for a short answer.
+
+People solve this with a GPU. In this lesson you see what a GPU really has more of. It is not magic, and it is not the same thing in prefill and in decode.
+
+## Few strong workers, or many simple ones
+
+A **CPU** has a few cores, from 4 to about 200. Each one is clever. It can run any program, jump back and forth, guess what comes next and react quickly. Your operating system, your database and Kubernetes need exactly this.
+
+A **GPU** has thousands of small calculating units. They cannot do much on their own. Large groups of them do the same operation at the same time, on different numbers. For a word processor this would be useless. For a model it is perfect, because a model is almost only one operation: multiply two numbers, add the result, billions of times. No calculation has to wait for a decision.
+
+The second difference is even more important for us. The memory of a big GPU sits in the same package as the chip, connected with thousands of wires. It is called **HBM**, high bandwidth memory. It is expensive, it is small compared with normal memory, and it is extremely fast.
+
+<Scene id="m37-l01-wide" />
+
+## Two numbers on the data sheet
+
+Look for these two on every data sheet:
+
+- **Calculation** in TFLOPS: how many trillion operations with 16-bit numbers per second.
+- **Memory bandwidth** in GB/s: how much the chip can read from its memory per second.
+
+| Chip | Calculates | Reads |
+| --- | --- | --- |
+| NVIDIA L4 | 121 TFLOPS | 300 GB/s |
+| NVIDIA H100 SXM | 990 TFLOPS | 3,350 GB/s |
+| AMD MI300X | 1,300 TFLOPS | 5,300 GB/s |
+
+Be careful with the first number. NVIDIA prints 242 for the L4 and 1,979 for the H100, and a small note says "with sparsity". This means that half of the numbers are zero and can be skipped. Normal models do not have that, so we have halved the values.
+
+And our test machine? It wrote 27 tokens per second with 0.72 GB of weights. So it read about 20 GB per second. The L4 is a small GPU, and it reads 15 times faster. The H100 reads 170 times faster.
+
+## From two numbers to two limits
+
+Now you can calculate limits for any model, before you rent anything. For decode with one guest, only the memory counts:
+
+```text
+tokens per second = memory bandwidth / bytes of the weights
+
+L4:      300 / 16.4 =  18
+H100:  3,350 / 16.4 = 204
+MI300X 5,300 / 16.4 = 323
+```
+
+For prefill, only the calculation counts. Each weight is multiplied once and added once for each token, so two operations:
+
+```text
+tokens per second = operations per second / (2 x number of weights)
+
+L4:     121 trillion / 16.4 billion =  7,400
+H100:   990 trillion / 16.4 billion = 60,000
+```
+
+These are limits and not promises. Nobody reaches 100%, because data must be moved around, and attention needs some work too. If you get half of it, you are doing well. But the limits already answer important questions. If you need 40 tokens per second for each guest, an L4 can never do that with this model in 16 bits, whatever you try. In 8 bits, the limit is 37. That is still not enough.
+
+<Scene id="m37-l01-limits" />
+
+## How big should the batch be?
+
+Compare the two limits of the H100. One guest gets at most 204 tokens per second. But the chip could calculate 60,000. So a single guest uses 0.3% of what you pay for.
+
+Divide the two numbers, and you know how many guests are needed until the calculation becomes the limit:
+
+```text
+60,000 / 204 = about 300 guests
+```
+
+Up to this point, more guests are almost free, at least in theory. In practice, the memory for the notes is full much earlier. That is why the next lesson is about memory and not about calculation, and why people quantize weights and even notes. For most model servers, the memory is what limits the business.
+
+## When is a CPU enough?
+
+A CPU is no toy. Newer server processors have special units for matrices and up to 12 channels of memory, which gives several hundred GB per second. A CPU can be the right choice in these cases:
+
+- The model is small, up to a few billion weights, and quantized.
+- There are few guests, or the work can wait until the night.
+- You have the machines already, and they are idle.
+- You are testing, learning, or running checks in a pipeline. That is why the labs of this course work without a GPU.
+
+If you serve many people with a big model, the GPU is almost always cheaper per token, although it is more expensive per hour.
+
+<RealLife title="two chefs or two hundred helpers">
+
+A star chef can cook every dish in the world. If you have to peel 10,000 potatoes, two hundred helpers with a peeler are better, even if none of them can cook.
+
+Now imagine that the potatoes are in the cellar, and there is only one narrow staircase. The helpers stand around and wait. This is decode with one guest. HBM is a staircase that is a hundred times wider. And a big batch means that each potato which comes up is used for 300 guests. Here the comparison breaks, because you cannot serve a potato twice. You can use a weight as often as you like.
+
+</RealLife>
+
+## What utilization does not say
+
+The command `nvidia-smi` shows a value called **GPU-Util**. Many teams look at 100% and buy more GPUs. But this value only says during how much of the time *something* was running on the GPU. A single guest in decode, who uses 0.3% of the calculation, can already show nearly 100%.
+
+It is like a restaurant that counts as "full" when one guest sits at one table. Look at better numbers: tokens per second compared with the limit, the number of requests in the batch, the length of the queue, and how full the memory for the notes is.
+
+## Three wrong pictures
+
+**"A GPU with twice the TFLOPS writes twice as fast."** For one guest, only the bandwidth counts. Look at the second number first if you serve chats.
+
+**"GPU memory is just memory."** If the weights do not fit and a part of them stays in the normal memory, they have to go through the PCIe connection for every token. With PCIe 5.0, that is about 64 GB/s in each direction. The big GPU is then as slow as its slowest cable.
+
+**"Two GPUs are twice as fast."** They have to exchange results after every layer. That works well inside one machine with a fast connection, and badly over a normal network. This has a module of its own in a later level.
+
+<KeyPoints>
+
+- A CPU has few clever cores. A GPU has thousands of simple units and very fast memory.
+- Decode for one guest is limited by bandwidth divided by the size of the weights.
+- Prefill is limited by calculation. Halve the values that are printed “with sparsity”.
+- One guest uses less than 1% of the calculation of a big GPU. Batches use the rest.
+- GPU-Util at 100% does not mean that the GPU is well used.
+
+</KeyPoints>
+
+<MayBeAsked ask="Your GPU shows 100% utilization, and the service is slow. Do you buy a second one?">
+
+Not yet. Explain that GPU-Util only shows that something was running during the time. Then compare what you get with what is possible: bandwidth divided by weights for one guest, and tokens per second for the whole batch. Then look at the engine: how many requests are running, how many are waiting, how full the KV cache is, and if requests are pushed out. With a small batch and a long queue, the memory for the notes is often the limit. Then 8-bit weights, shorter limits or prefix caching can help more than a second GPU. If the batch is big and near the limit of the chip, more GPUs are the right answer.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model has 14 billion weights, and you want to serve it in 8 bits on a GPU with 800 GB/s. What is the highest speed for one guest? Is it enough for a chat?</summary>
+
+The weights take 14 GB. 800 / 14 = 57 tokens per second at most, and maybe 30 to 45 in practice. A person reads 6 to 7 tokens per second, so it is enough. In 16 bits it would be half of that, and still fine for one guest.
+
+</details>
+
+<details>
+
+<summary>GPU A calculates twice as fast as GPU B, and both have the same memory bandwidth. For which service is A worth more money?</summary>
+
+For one that reads much and writes little, such as summaries of long documents or search in contracts. There, prefill takes most of the time. For a reasoning model with short questions and long answers, both would be about the same, until the batches are very big.
+
+</details>
+
+The speed is clear now. In the next lesson comes the question that is asked first in every real project: will it fit? You can already open the [lab of this module](/labs/m37/) and look at the table for three models.
