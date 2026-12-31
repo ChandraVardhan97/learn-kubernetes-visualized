@@ -93,4 +93,31 @@ export const inferenceLabs: Exercise[] = [
       { title: 'Paper: SmolLM2, how our small model was made', url: 'https://arxiv.org/abs/2502.02737' },
     ],
   },
+  {
+    id: 'm35', title: 'Shrink a model until it breaks',
+    objective: 'Round the weights of a real model to 8, 4, 3, 2 and 1 bits, find the point where it breaks, and train a tiny model that works with three values.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'Enough free memory and processor time. Stop other containers and practice clusters first.', 'All files of this lab in one folder. The scripts use each other.', 'An internet connection for the first start. The model of the first lab is used again if you kept it.'],
+    initial: 'No container called kv-model exists.',
+    expected: [
+      'You have seen the same eight weights with 16, 8, 4, 2 and 1 bits.',
+      'You know at how many bits this model loses the capital of France.',
+      'You have real files with 8 and 4 bits, and you can say why they answer faster.',
+      'You can explain why one model with three-valued weights works, and another one does not.',
+    ],
+    setup: [s('Start a container with the tools of llama.cpp. The first time, this downloads about 1 GB, and the model with 724 MB if you do not have it yet.', 'bash start.sh')],
+    diagnose: [s('Look at eight real weights, and at what is left of them with fewer bits.', 'bash shrink.sh look')],
+    solution: [
+      s('Round all weights of the model to 8 and then to 4 bits. Compare the perplexity and the answers with the original. Lower perplexity is better.', 'bash shrink.sh try 16 8 4'),
+      s('Go on to 3, 2 and 1 bits.', 'bash shrink.sh try 3 2 1'),
+      s('Make real files with 8 and 4 bits, and measure how fast each of them reads and writes.', 'bash shrink.sh make 8 4'),
+      s('Train two tiny models on the menu of the Mango Tree. One is rounded to three values at the end, the other one is trained with them. This takes two to five minutes.', 'bash shrink.sh tiny'),
+    ],
+    verify: [s('Check that the model survives 8 bits and breaks at 2, and that your files are there.', "bash shrink.sh try 8 | grep -F 'The capital of France is Paris'\nif bash shrink.sh try 2 | grep -F 'Paris'; then exit 1; fi\nbash shrink.sh files | grep -F 'model-4bit.gguf'")],
+    cleanup: [s('Remove the container and the files that you made. The downloads stay on your disk. To delete them too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'llama.cpp: quantize', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md' },
+      { title: 'llama.cpp: llama-bench', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md' },
+      { title: 'Paper: The Era of 1-bit LLMs, BitNet b1.58', url: 'https://arxiv.org/abs/2402.17764' },
+    ],
+  },
 ];

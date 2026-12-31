@@ -268,5 +268,16 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "tiny.py",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m35": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "shrink.sh",
+    "shrink.py",
+    "tiny.py",
+    "text.txt",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

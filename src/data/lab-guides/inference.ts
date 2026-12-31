@@ -175,4 +175,56 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m35: {
+    icon: 'cut',
+    summary: 'Take bits away from a real model until it breaks, then train one that does not.',
+    intro: 'You round every weight of our small model to fewer and fewer bits, and ask it the same questions each time. At the end, you train a tiny model that was born small.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the workshop', steps: setup, look: 'The workshop is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('box', 'Container', 'Tools of llama.cpp', 'active'), storage('weights', 'Model file', '724 MB, 16 bits')],
+          works('you', 'box', 'docker run'), works('weights', 'box')),
+        caption: 'The original file is never changed. Every smaller copy is made from it.',
+      },
+      {
+        id: 'look', name: 'Look', title: 'Eight weights, close up', steps: diagnose(), look: 'average error 17%',
+        note: 'The error is the average of the whole group of 32 weights. The screen shows the first eight.',
+        picture: picture([object('full', '-0.067', '16 bits', 'ready'), object('eight', '-0.069', '8 bits', 'ready'), object('four', '-0.110', '4 bits', 'warning'), object('one', '-0.141', '1 bit', 'failed')],
+          works('full', 'eight'), works('eight', 'four'), works('four', 'one')),
+        caption: 'It is always the same weight. The fewer levels there are, the further away is the nearest one.',
+      },
+      {
+        id: 'shrink', name: 'Shrink', title: 'Half the bits, and half again', steps: solve(0), look: '--- 4 bits, about 204 MB',
+        picture: picture([storage('sixteen', '16 bits', 'Perplexity 26.0', 'ready'), storage('eight', '8 bits', 'Perplexity 26.0', 'ready'), storage('four', '4 bits', 'Perplexity 31.3', 'active')],
+          works('sixteen', 'eight'), works('eight', 'four')),
+        caption: 'All three say Paris. Only the perplexity shows that the last one has become less sure.',
+      },
+      {
+        id: 'break', name: 'Break', title: 'Over the cliff', steps: solve(1), look: '--- 1 bit, about 68 MB',
+        note: 'At 3 bits, it writes proper sentences and misses the question. At 2, the sentences are gone too.',
+        picture: picture([storage('three', '3 bits', 'Perplexity 83', 'warning'), storage('two', '2 bits', 'About 20,000', 'failed'), storage('one', '1 bit', 'Millions', 'failed')],
+          works('three', 'two'), works('two', 'one')),
+        caption: 'A model that only guesses would have a perplexity of 49,152. With 1 bit, it is sure of the wrong tokens.',
+      },
+      {
+        id: 'files', name: 'Files', title: 'Real files, real speed', steps: solve(2), look: 'writes an answer',
+        note: 'Your speeds will be different. Compare the three lines with each other, not with ours.',
+        picture: picture([storage('file', '4-bit file', '229 MB', 'active'), pod('engine', 'llama.cpp'), object('answer', 'More tokens per second', 'Fewer bytes for each', 'ready')],
+          works('file', 'engine', 'reads'), works('engine', 'answer')),
+        caption: 'For every token, all weights are read once. A smaller file is read faster.',
+      },
+      {
+        id: 'born', name: 'Born small', title: 'Rounded, or born small?', steps: solve(3), look: 'Trained with three values: ',
+        picture: picture([pod('rounded', 'Rounded afterwards', 'Lost the menu', 'failed'), object('values', '-1, 0 or +1', 'The same three values', 'active'), pod('born', 'Trained like this', 'Knows the menu', 'ready')],
+          works('values', 'rounded'), works('values', 'born')),
+        caption: 'Both models have the same kind of weights. Only one of them had to learn with them.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'model-4bit.gguf',
+        picture: picture([storage('eight', '8 bits', 'Paris', 'ready'), storage('two', '2 bits', 'Noise', 'failed'), storage('file', 'Your files', '8 and 4 bits', 'ready')]),
+        caption: 'You know how far you can shrink this model, because you have tried it.',
+      },
+    ],
+  },
 };

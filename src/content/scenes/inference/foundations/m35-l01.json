@@ -1,0 +1,481 @@
+[
+  {
+    "id": "m35-l01-parts",
+    "title": "Where do the bits go?",
+    "kind": "flow",
+    "description": "See how each format shares its bits between range and precision.",
+    "assumption": "The digits are rounded for the picture.",
+    "frames": [
+      {
+        "title": "FP32: room for both",
+        "narration": "8 bits for the range and 23 for the precision. The number is almost exact, and it takes 4 bytes.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Range",
+            "type": "control",
+            "state": "active",
+            "detail": "8 bits"
+          },
+          {
+            "id": "p",
+            "label": "Precision",
+            "type": "control",
+            "state": "active",
+            "detail": "23 bits"
+          },
+          {
+            "id": "v",
+            "label": "0.1 becomes",
+            "type": "object",
+            "state": "ready",
+            "detail": "0.1000000015"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "FP16: more digits",
+        "narration": "Only 5 bits for the range. The number is still quite exact, but nothing above 65,504 fits.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Range",
+            "type": "control",
+            "state": "warning",
+            "detail": "5 bits"
+          },
+          {
+            "id": "p",
+            "label": "Precision",
+            "type": "control",
+            "state": "active",
+            "detail": "10 bits"
+          },
+          {
+            "id": "v",
+            "label": "0.1 becomes",
+            "type": "object",
+            "state": "ready",
+            "detail": "0.0999756"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "BF16: more range",
+        "narration": "It has the range of FP32 again, and only 7 bits for the precision.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Range",
+            "type": "control",
+            "state": "active",
+            "detail": "8 bits"
+          },
+          {
+            "id": "p",
+            "label": "Precision",
+            "type": "control",
+            "state": "warning",
+            "detail": "7 bits"
+          },
+          {
+            "id": "v",
+            "label": "0.1 becomes",
+            "type": "object",
+            "state": "ready",
+            "detail": "0.1000977"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "INT8: equal steps",
+        "narration": "There is no exponent. One step size is stored for the whole group.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Integer",
+            "type": "control",
+            "state": "active",
+            "detail": "-128 to 127"
+          },
+          {
+            "id": "s",
+            "label": "Step size",
+            "type": "object",
+            "state": "active",
+            "detail": "One for each group"
+          },
+          {
+            "id": "v",
+            "label": "Weight",
+            "type": "object",
+            "state": "ready",
+            "detail": "Integer x step"
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A number that is too big",
+        "description": "A calculation in FP16 gives a result above 65,504.",
+        "frames": [
+          {
+            "title": "Two big numbers",
+            "narration": "Inside a layer, 400 is multiplied by 200. The result should be 80,000.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "400",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "200",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "FP16",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It becomes infinity",
+            "narration": "FP16 has no pattern for 80,000, so it writes “infinity”.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "FP16",
+                "type": "control",
+                "state": "warning",
+                "detail": "Up to 65,504"
+              },
+              {
+                "id": "r",
+                "label": "Infinity",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It spreads",
+            "narration": "Each layer after this one calculates with infinity. All scores are useless, and the answer is noise.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Infinity",
+                "type": "object",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "l",
+                "label": "Next layers",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "“!!!!!!”",
+                "type": "token",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "l",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m35-l01-chip",
+    "title": "Does the chip know this format?",
+    "kind": "flow",
+    "description": "Follow a BF16 model to three different chips.",
+    "assumption": "A simple view. The engine decides which path it takes.",
+    "frames": [
+      {
+        "title": "The file is in BF16",
+        "narration": "The config says so, and with auto the engine wants to use the same format.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "Weights in BF16",
+            "type": "storage",
+            "state": "active",
+            "detail": "2 bytes each"
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "--dtype auto"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A chip with BF16",
+        "narration": "It calculates with the numbers as they are. Nothing is lost, and nothing is converted.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Newer chip",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Has BF16"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "c",
+            "label": "BF16",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A chip without BF16",
+        "narration": "Tell the engine to convert to FP16 when it loads the model. The size stays the same.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "--dtype float16"
+          },
+          {
+            "id": "c",
+            "label": "Older chip",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Has FP16"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "c",
+            "label": "FP16",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Test it",
+        "narration": "The range is smaller now. Ask your test questions before the guests do.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Older chip",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Test questions",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Answers",
+            "type": "object",
+            "state": "ready",
+            "detail": "Same as before?"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Nobody checked",
+        "description": "The BF16 model starts with auto on a chip that cannot calculate with it.",
+        "frames": [
+          {
+            "title": "It starts well",
+            "narration": "Loading a file needs no calculation, so the server says that it is ready.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Ready"
+              },
+              {
+                "id": "c",
+                "label": "Older chip",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "No BF16"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The first question",
+            "narration": "Now it has to calculate. The chip does not know the instruction.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "First question",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "Older chip",
+                "type": "gpu",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "c",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The server dies",
+            "narration": "“Ready” only meant that the model was loaded. Always send one real question before you open the door.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Crashed"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

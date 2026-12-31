@@ -1,0 +1,497 @@
+[
+  {
+    "id": "m35-l02-round",
+    "title": "Four weights, 4 bits each",
+    "kind": "flow",
+    "description": "Watch four weights go through quantization and back.",
+    "assumption": "A group of four, to keep the picture small. Real groups often have 32 or 128 weights.",
+    "frames": [
+      {
+        "title": "Four exact weights",
+        "narration": "In BF16 they take 8 bytes together.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "0.42",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "-0.10",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "0.03",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "-0.25",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Choose the step",
+        "narration": "The biggest weight should become 7. So one step is 0.42 / 7 = 0.06.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "0.42",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Step",
+            "type": "control",
+            "state": "active",
+            "detail": "0.06"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "s",
+            "label": "/ 7",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Round to integers",
+        "narration": "Each weight is divided by the step and rounded. This is what the file keeps.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "7",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "-2",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "0",
+            "type": "token",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "-4",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Back to weights",
+        "narration": "The engine multiplies by the step again. The big weights are nearly right, and the small one is gone.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "0.42",
+            "type": "object",
+            "state": "ready",
+            "detail": "Exact"
+          },
+          {
+            "id": "b",
+            "label": "-0.12",
+            "type": "object",
+            "state": "ready",
+            "detail": "Was -0.10"
+          },
+          {
+            "id": "c",
+            "label": "0.00",
+            "type": "object",
+            "state": "warning",
+            "detail": "Was 0.03"
+          },
+          {
+            "id": "d",
+            "label": "-0.24",
+            "type": "object",
+            "state": "ready",
+            "detail": "Was -0.25"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "One very big weight",
+        "description": "The first weight is 4.2 instead of 0.42.",
+        "frames": [
+          {
+            "title": "An outlier",
+            "narration": "One weight is ten times bigger than all others.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "4.2",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "-0.10",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "0.03",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "-0.25",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The step grows",
+            "narration": "It must reach up to 4.2, so one step is now 0.6.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "4.2",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Step",
+                "type": "control",
+                "state": "warning",
+                "detail": "0.6"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "/ 7",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The others disappear",
+            "narration": "All three are smaller than half a step, so they become zero.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "7",
+                "type": "token",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "0",
+                "type": "token",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "0",
+                "type": "token",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "d",
+                "label": "0",
+                "type": "token",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m35-l02-groups",
+    "title": "Keep the error small",
+    "kind": "flow",
+    "description": "See three ways to protect the weights that matter.",
+    "assumption": "GPTQ and AWQ work differently inside. The picture shows only their idea.",
+    "frames": [
+      {
+        "title": "One step for all",
+        "narration": "A single outlier sets the step for the whole table. Almost everything is rounded too roughly.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Outlier",
+            "type": "object",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "One big step",
+            "type": "control",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "All weights",
+            "type": "storage",
+            "state": "warning",
+            "detail": "Large errors"
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A step for each group",
+        "narration": "The table is cut into groups of 32. The outlier only hurts its own neighbours.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group with outlier",
+            "type": "object",
+            "state": "warning",
+            "detail": "Big step"
+          },
+          {
+            "id": "b",
+            "label": "Group 2",
+            "type": "object",
+            "state": "ready",
+            "detail": "Small step"
+          },
+          {
+            "id": "c",
+            "label": "Group 3",
+            "type": "object",
+            "state": "ready",
+            "detail": "Small step"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Watch what matters",
+        "narration": "The original model reads sample texts. This shows which weights have the most effect.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Sample texts",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Original model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "i",
+            "label": "Important weights",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Protect them",
+        "narration": "GPTQ makes up for errors in the next weights. AWQ scales the important ones before rounding.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Important weights",
+            "type": "object",
+            "state": "ready",
+            "detail": "Small errors"
+          },
+          {
+            "id": "r",
+            "label": "The rest",
+            "type": "object",
+            "state": "idle",
+            "detail": "Bigger errors"
+          },
+          {
+            "id": "q",
+            "label": "4-bit model",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The wrong sample texts",
+        "description": "The model was calibrated with English stories only, and your guests write Telugu.",
+        "frames": [
+          {
+            "title": "Only stories",
+            "narration": "The method protects the weights that matter for English stories.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "English stories",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "i",
+                "label": "Protected weights",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "i",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Another language",
+            "narration": "Telugu uses other weights more. These were rounded roughly.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Telugu question",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "w",
+                "label": "Unprotected weights",
+                "type": "object",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A loss nobody measured",
+            "narration": "The English test looks perfect, and your guests get worse answers. Test with your own texts.",
+            "nodes": [
+              {
+                "id": "e",
+                "label": "English test",
+                "type": "object",
+                "state": "ready",
+                "detail": "Same as before"
+              },
+              {
+                "id": "g",
+                "label": "Telugu answers",
+                "type": "object",
+                "state": "failed",
+                "detail": "Clearly worse"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

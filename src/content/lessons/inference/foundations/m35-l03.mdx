@@ -1,0 +1,238 @@
+---
+{
+  "lessonId": "m35-l03",
+  "title": "2-bit and 1-bit models",
+  "description": "Go below 4 bits, watch a model fall apart, and see how a model that was born small keeps working.",
+  "level": "foundations",
+  "module": "m35",
+  "order": 3,
+  "minutes": 19,
+  "prerequisites": [
+    "m35-l02"
+  ],
+  "objectives": [
+    "Say what is left of a weight with 2 bits and with 1 bit.",
+    "Explain why a model trained with three values works, and a rounded one does not.",
+    "Judge the claims about a 1-bit model before you try to serve it."
+  ],
+  "concepts": [
+    {
+      "id": "m35-l03-cliff",
+      "title": "The cliff below 4 bits",
+      "scene": "m35-l03-cliff"
+    },
+    {
+      "id": "m35-l03-ternary",
+      "title": "1.58 bits",
+      "scene": "m35-l03-born"
+    },
+    {
+      "id": "m35-l03-aware",
+      "title": "Training with small weights",
+      "scene": "m35-l03-born"
+    },
+    {
+      "id": "m35-l03-serve",
+      "title": "What a 1-bit model needs from an engine",
+      "scene": "m35-l03-cliff"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: The Era of 1-bit LLMs, BitNet b1.58",
+      "url": "https://arxiv.org/abs/2402.17764"
+    },
+    {
+      "title": "Paper: BitNet b1.58 2B4T",
+      "url": "https://arxiv.org/abs/2504.12285"
+    },
+    {
+      "title": "Microsoft: bitnet.cpp",
+      "url": "https://github.com/microsoft/BitNet"
+    },
+    {
+      "title": "Paper: gpt-oss model card",
+      "url": "https://arxiv.org/abs/2508.10925"
+    },
+    {
+      "title": "llama.cpp: quantize",
+      "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md"
+    }
+  ],
+  "lab": "m35",
+  "reviewed": "2026-12-30",
+  "testedWith": "llama.cpp build 13810"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## How low can you go?
+
+8 bits were free, and 4 bits were cheap. So why stop there? With 1 bit for each weight, a model with 7 billion weights would need less than 1 GB. It would fit on a phone.
+
+Every few months, somebody writes that a "1-bit model" runs on a laptop and is as good as the big ones. Others try to shrink their model to 2 bits and get garbage. Both are true. After this lesson, you know why.
+
+## What is left of a weight
+
+Each bit less cuts the number of levels in half:
+
+| Bits | Levels | What a weight can say |
+| --- | --- | --- |
+| 4 | 16 | A rough size |
+| 2 | 4 | Off, weak or strong |
+| 1 | 2 | Only plus or minus |
+
+Here are the eight real weights from the last lesson again:
+
+```text
+16 bits  -0.003  +0.012  +0.041  -0.067  +0.161  -0.013  -0.021  -0.083
+ 2 bits  +0.000  +0.000  +0.000  +0.000  +0.000  +0.000  +0.000  +0.000
+ 1 bit   -0.141  +0.141  +0.141  -0.141  +0.141  -0.141  -0.141  -0.141
+```
+
+With 2 bits, all eight are gone. An outlier in their group made the step so big that everything else rounds to zero. With 1 bit there is no zero at all. Every weight shouts at the same volume, and even the tiny -0.003 becomes -0.141.
+
+## The cliff
+
+We rounded all weights of our small model and asked it for the capital of France:
+
+| Bits | Perplexity | Its answer |
+| --- | --- | --- |
+| 4 | 31.3 | "The capital of France is Paris." |
+| 3 | 83.1 | "You asked a question, so please ..." |
+| 2 | 20,270 | "is a, is a based on a for" |
+
+At 1 bit, the perplexity is above 19 million, and the answer is "SOFTWAREurizedulturesembles". There are 49,152 tokens in the vocabulary. A model that knows nothing and says so would have a perplexity of 49,152. At 1 bit, it is far worse than that: it is completely sure of wrong tokens.
+
+Notice the shape. It is not a slope. The model gets a little worse, and a little worse, and then it falls. As long as the errors are small, they cancel out in the sums. When they get as big as the weights themselves, there is nothing left to save, and each layer makes it worse for the next one.
+
+Where the cliff stands depends on the model and the method. Big models and careful methods can go to about 3 bits, sometimes to 2, with a loss that you can measure but accept. Small models fall earlier.
+
+<Scene id="m35-l03-cliff" />
+
+## Look twice at a 2-bit file
+
+"But I have a file with Q2 in its name, and it works!" Look inside. We made such a file from our model with llama.cpp, with the type Q2_K. It has 219 MB. Pure 2 bits would be about 113 MB in our groups. So what is in it?
+
+- 13% of the weights have 8 bits,
+- 65% have 4 bits,
+- 22% have 3 bits, and none have 2.
+
+The tool protects the parts that are most sensitive. It also uses 4 bits where the rows of our model do not fit its smallest format. On average there are about 4.8 bits per weight. That is why it still works. The name tells you which recipe was used, and the file size tells you the truth:
+
+```text
+bits per weight = file size x 8 / number of weights
+219 MB x 8 / 362 million = 4.8
+```
+
+Do this sum with every file that promises you very few bits.
+
+## Born small
+
+So a finished model breaks at 2 bits. But what if it never knew anything else? What if it had to live with coarse weights from its first day at school?
+
+We tried it with the tiny model from the last module, the one that learns the menu. This time, almost every weight may only be -1, 0 or +1, times one common size for the whole table. We compared two ways to get there:
+
+| Tiny model | Loss | Right prices |
+| --- | --- | --- |
+| Full numbers | 0.17 | 32 of 32 |
+| Rounded afterwards | 2.2 | 0 of 32 |
+| Trained with three values | 0.17 | 32 of 32 |
+
+The second and the third model have exactly the same kind of weights, with the same number of bits. One writes "cue cue cupe", and the other knows the whole menu.
+
+How can you train with three values? A correction of 0.001 is far too small to turn a 0 into a 1. The trick is to keep two versions of each weight during training:
+
+1. A full number in the background, which collects all the small corrections.
+2. Its rounded version, -1, 0 or +1, which does all the calculations.
+
+The model always feels the errors of the rounding, so it learns to work around them. When enough corrections have piled up, the rounded version flips. After training, the full numbers are thrown away, and only the three values are saved. Training itself does not get cheaper by this. Only inference does.
+
+<Scene id="m35-l03-born" />
+
+<RealLife title="a kitchen with three pots">
+
+Take away all the pots of an experienced cook except three, one hour before the guests arrive. The evening will be a disaster. Every recipe in their head needs the other pots.
+
+Now think of a cook who grew up in a kitchen with three pots. They have other recipes, and the food is good. It is the same kitchen, and the difference is the school. The comparison stops here: a cook can learn again in a few weeks, and a big model needs a new training that costs a fortune.
+
+</RealLife>
+
+## Why 1.58 bits?
+
+Three values need more than 1 bit and less than 2. The exact amount is the logarithm of 3 to base 2, which is 1.58. In a file you can get close to that: five such weights have 3 x 3 x 3 x 3 x 3 = 243 combinations, and they fit into one byte. That is 1.6 bits for each.
+
+Such models are called **ternary**. In news and blogs you will often read "1-bit model" for them. A true 1-bit model has only plus and minus. The zero is worth its price, because it lets the model ignore an input completely.
+
+The best-known example is BitNet b1.58 2B4T from Microsoft. It has 2 billion weights, and was trained with three values from the start, on 4 trillion tokens. Its layers need 0.4 GB. Models of similar size in 16 bits need about 3 to 5 GB. In the tests of its authors, it does about as well as other models of its size.
+
+And the products become simpler. To multiply by -1, 0 or +1, you subtract, skip or add. That is good for processors, if the program is written for it.
+
+## Between the two worlds
+
+There is also a middle way. Take a finished model, and train it a little more while it feels the rounding. This is called **quantization-aware training**, or QAT. It is much cheaper than starting from zero, and much better than simple rounding.
+
+OpenAI did something like this with its open models gpt-oss. In their last training stages, most of the weights already had a 4-bit format called MXFP4. So the version with about 4 bits is the original, and there is no better one to go back to. The bigger model has 117 billion weights and fits on one GPU with 80 GB.
+
+This is where the field is moving: the format is no longer an afterthought. It is chosen before or during the training.
+
+## Can you serve a 1-bit model today?
+
+Ask four questions before you get excited:
+
+**Which engine runs it?** The documentation of vLLM names no format below 4 bits in its list of methods. BitNet needs its own program, `bitnet.cpp`, or a special kernel for the GPU. If you load it with an ordinary library, it works, but it is not faster.
+
+**What is small, only the weights?** BitNet uses 8 bits for the numbers between the layers, and the KV cache needs its space as always. With many guests, tiny weights solve a problem that you may not have.
+
+**Compared with what?** A 2-billion model with 1.58 bits is as good as other models with 2 billion weights. It does not replace one with 70 billion.
+
+**Is there one for your task?** You cannot turn your favourite model into a good 1-bit model at home. You can only take the ones that somebody trained like this, and there are few.
+
+So today, 1-bit models are interesting for phones, small devices and processors without a GPU. For a server with many guests, FP8 and good 4-bit formats are the tools of the trade.
+
+## The whole picture
+
+| Bits | Rounding a finished model | Use it for |
+| --- | --- | --- |
+| 16 | Nothing to do | The baseline |
+| 8 | Almost no loss | Most servers |
+| 4 | Small loss, test it | Little memory |
+| 3 or 2 | Big loss, or broken | Rarely |
+| 1.58 or 1 | Broken | Only if trained so |
+
+<KeyPoints>
+
+- Below 4 bits, a finished model does not get worse slowly. It falls off a cliff.
+- A model that is trained with three values can be as good as a full one of the same size.
+- During such a training, full numbers in the background collect the small corrections.
+- 1.58 bits means three values: -1, 0 and +1. A true 1-bit model has no zero.
+- Work out the real bits per weight from the file size, and check that your engine has a fast path for the format.
+
+</KeyPoints>
+
+<MayBeAsked ask="Your manager reads about 1-bit models and wants to cut the GPU bill by 90%. What do you say?">
+
+Do not laugh, and do not promise. Explain the difference: these models are trained that way, and your current model would break if you rounded it to 1 bit. Then look at the bill. On a busy server, much of the memory is KV cache and much of the time is calculation, so smaller weights do not cut it by 90%. Then offer what works now: FP8 first, a tested 4-bit version, a smaller model for the easy questions, and better batching. Offer a small test with a real 1-bit model for a device without a GPU, if there is such a use.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A file for a model with 8 billion weights has 1.15 GB. How many bits per weight are that? Could somebody have made it by rounding an ordinary model?</summary>
+
+1.15 x 8 / 8 = 1.15 bits per weight. By simple rounding, the result would be garbage. If it works, it must have been trained for so few bits. Read its model card, and look for the engine that it needs.
+
+</details>
+
+<details>
+
+<summary>Why does training with three values not save memory during the training?</summary>
+
+Each weight still has its full number in the background, a gradient and the notes of the optimizer. The three values come on top. The saving begins when the training is over and only the three values are kept.
+
+</details>
+
+In the [lab of this module](/labs/m35/) you push our model over the cliff yourself, and then train a tiny one that was born small. After that, you know what a model is, how it is made and how it is stored. The next module follows a single request through the server, and measures every step.

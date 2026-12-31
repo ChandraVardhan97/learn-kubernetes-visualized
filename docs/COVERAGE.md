@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 102 lessons, 322 concepts, 199 scenes.
+Generated from the validated curriculum: 105 lessons, 334 concepts, 205 scenes.
 
 ## m23: Start here
 
@@ -493,3 +493,20 @@ Generated from the validated curriculum: 102 lessons, 322 concepts, 199 scenes.
 | m34-l03: Read a model folder and choose a model | Safetensors | m34-l03-folder |
 | m34-l03: Read a model folder and choose a model | Mixture of experts | m34-l03-experts |
 | m34-l03: Read a model folder and choose a model | How to choose a model | m34-l03-experts |
+
+## m35: Smaller numbers: quantization
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m35-l01: How a number is stored | Bits, range and precision | m35-l01-parts |
+| m35-l01: How a number is stored | FP32, FP16 and BF16 | m35-l01-parts |
+| m35-l01: How a number is stored | Two kinds of 8 bits | m35-l01-parts |
+| m35-l01: How a number is stored | What the chip can calculate | m35-l01-chip |
+| m35-l02: What quantization does: 8 and 4 bits | Levels and step size | m35-l02-round |
+| m35-l02: What quantization does: 8 and 4 bits | Outliers and groups | m35-l02-groups |
+| m35-l02: What quantization does: 8 and 4 bits | GPTQ, AWQ and calibration | m35-l02-groups |
+| m35-l02: What quantization does: 8 and 4 bits | W8A8, W4A16 and speed | m35-l02-round |
+| m35-l03: 2-bit and 1-bit models | The cliff below 4 bits | m35-l03-cliff |
+| m35-l03: 2-bit and 1-bit models | 1.58 bits | m35-l03-born |
+| m35-l03: 2-bit and 1-bit models | Training with small weights | m35-l03-born |
+| m35-l03: 2-bit and 1-bit models | What a 1-bit model needs from an engine | m35-l03-cliff |
