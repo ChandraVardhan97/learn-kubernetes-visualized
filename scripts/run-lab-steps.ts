@@ -13,7 +13,12 @@ assert(root && scratch && resolve(root) === resolve(scratch, 'downloads') &&
 const smoke = new Set(['m23', 'm02', 'm05', 'm06', 'm24', 'm07', 'm27', 'm08', 'm25', 'm09', 'm26', 'm11', 'm16', 'm29', 'm30', 'm20', 'm32', 'm33', 'm34', 'm35', 'm36', 'm37', 'm38', 'm39', 'm40', 'm41', 'm42', 'm43']);
 const catalog = labs.flatMap(lab => lab.exercises.map(exercise => ({ lab, exercise })));
 const exact = catalog.some(({ exercise }) => exercise.id === mode);
-const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || mode === courseOf(getModule(lab.moduleId)) || (mode === 'smoke' && smoke.has(lab.id)) ||
+/** A course such as inference, or one level of it such as inference-foundations. */
+const groupsOf = (lab: Lab) => {
+  const module = getModule(lab.moduleId);
+  return [courseOf(module), courseOf(module) + '-' + module.level];
+};
+const selected = catalog.filter(({ lab, exercise }) => mode === 'all' || groupsOf(lab).includes(mode) || (mode === 'smoke' && smoke.has(lab.id)) ||
   (exact ? mode === exercise.id : mode === lab.id) || (mode === 'm18-offline-restore' && exercise.id === 'm18'));
 assert(selected.length, 'Unknown exercise: ' + mode);
 const kubectlArgs = ['--context', 'kind-kv-lab'];

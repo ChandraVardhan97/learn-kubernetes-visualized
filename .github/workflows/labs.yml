@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       lab:
-        description: A lab id such as m06, or a course (kubernetes, inference)
+        description: A lab id such as m06, or a group (kubernetes, inference, inference-foundations, inference-intermediate)
         default: ''
   pull_request:
     paths: [public/labs/**, scripts/run-lab*, src/data/*labs.ts]
@@ -14,11 +14,11 @@ jobs:
   labs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Each course gets its own machine, because all labs in a row take longer than the limit.
+    # Several machines share the labs, because all labs in a row take longer than the limit.
     strategy:
       fail-fast: false
       matrix:
-        labs: ${{ fromJSON(inputs.lab && format('["{0}"]', inputs.lab) || '["kubernetes", "inference"]') }}
+        labs: ${{ fromJSON(inputs.lab && format('["{0}"]', inputs.lab) || '["kubernetes", "inference-foundations", "inference-intermediate"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
