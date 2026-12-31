@@ -1,0 +1,499 @@
+[
+  {
+    "id": "m43-l03-operator",
+    "title": "From a bare machine to a server",
+    "kind": "flow",
+    "description": "What must be there before a Pod can use a GPU?",
+    "assumption": "NVIDIA names. Other makers have the same layers.",
+    "frames": [
+      {
+        "title": "A bare machine",
+        "narration": "The card is there. Linux cannot use it, and Kubernetes has never heard of it.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Unknown"
+          },
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "warning",
+            "detail": "Sees CPU only"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The driver and the bridge",
+        "narration": "The driver talks to the card. The toolkit passes it into containers.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Driver",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Container toolkit",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Tell Kubernetes",
+        "narration": "The DRA driver or the device plugin reports the card. Now a Pod can get it.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "DRA driver",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Kubernetes",
+            "type": "control",
+            "state": "ready",
+            "detail": "Knows the GPU"
+          },
+          {
+            "id": "s",
+            "label": "Model Pod",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Measure",
+        "narration": "An exporter reads the sensors. The operator keeps all these parts up to date.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "DCGM exporter",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Prometheus",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The image is newer than the driver",
+        "description": "Somebody updates the engine.",
+        "frames": [
+          {
+            "title": "A new image",
+            "narration": "It brings a newer version of CUDA.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "New engine",
+                "type": "pod",
+                "state": "active",
+                "detail": "Newer CUDA"
+              },
+              {
+                "id": "d",
+                "label": "Old driver",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "It does not start",
+            "narration": "The driver on the machine is too old for it.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "New engine",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Stops"
+              },
+              {
+                "id": "d",
+                "label": "Old driver",
+                "type": "control",
+                "state": "warning",
+                "detail": "Too old"
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The driver first",
+            "narration": "The operator empties one machine after the other and updates it. Then comes the engine.",
+            "nodes": [
+              {
+                "id": "o",
+                "label": "GPU Operator",
+                "type": "control",
+                "state": "ready",
+                "detail": "One by one"
+              },
+              {
+                "id": "d",
+                "label": "New driver",
+                "type": "control",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "i",
+                "label": "New engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "o",
+                "to": "d",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "i",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m43-l03-busy",
+    "title": "Is the GPU really busy?",
+    "kind": "flow",
+    "description": "The same percentage for one guest and for many.",
+    "assumption": "Values are examples, to show the pattern.",
+    "frames": [
+      {
+        "title": "One guest",
+        "narration": "Something is always running, so the famous number is almost 100%.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "1 guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "u",
+            "label": "GPU utilization",
+            "type": "object",
+            "state": "warning",
+            "detail": "97%"
+          },
+          {
+            "id": "t",
+            "label": "Tensor units",
+            "type": "cache",
+            "state": "idle",
+            "detail": "8%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "u",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Sixty guests",
+        "narration": "The famous number has hardly changed. The units for the sums tell the difference.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "60 guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "u",
+            "label": "GPU utilization",
+            "type": "object",
+            "state": "warning",
+            "detail": "99%"
+          },
+          {
+            "id": "t",
+            "label": "Tensor units",
+            "type": "cache",
+            "state": "ready",
+            "detail": "55%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "u",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Ask the engine",
+        "narration": "Waiting requests and used notes say whether there is room for more.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "vLLM",
+            "type": "pod",
+            "state": "ready",
+            "detail": "0 waiting"
+          },
+          {
+            "id": "n",
+            "label": "Notes in use",
+            "type": "cache",
+            "state": "ready",
+            "detail": "40%"
+          },
+          {
+            "id": "d",
+            "label": "Decision",
+            "type": "control",
+            "state": "ready",
+            "detail": "Room for more"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The expensive order",
+        "description": "Somebody scales on GPU utilization, with a target of 80%.",
+        "frames": [
+          {
+            "title": "One guest arrives",
+            "narration": "The number jumps to 97%. The autoscaler orders a second server.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "1 guest",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "2 servers",
+                "type": "pod",
+                "state": "warning",
+                "detail": "97% and 0%"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "And another one",
+            "narration": "Each server with one guest looks full. Soon there are eight.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "8 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "8 servers",
+                "type": "pod",
+                "state": "failed",
+                "detail": "97% each"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Scale on requests",
+            "narration": "One server is enough for all eight.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "8 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "1 server",
+                "type": "pod",
+                "state": "ready",
+                "detail": "8 running, 0 waiting"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

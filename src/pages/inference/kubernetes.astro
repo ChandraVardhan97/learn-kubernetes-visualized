@@ -1,0 +1,31 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getLessons, lessonHref } from '../../lib/content';
+import '../../styles/reference-pages.css';
+
+const lessons = new Map((await getLessons()).map(lesson => [lesson.data.lessonId, lesson]));
+/** Just enough to follow the Inference lessons about Kubernetes. The linked lessons explain it properly. */
+const subjects = [
+  { title: 'Pods', text: 'A Pod is the smallest thing that Kubernetes runs. For us, it is one model server in its container. A Pod is never repaired. If it is lost, a new one takes its place, with a new address and an empty KV cache.', lessons: ['m04-l01', 'm05-l03'] },
+  { title: 'Finding a machine', text: 'The scheduler picks a machine for each new Pod. It compares what the Pod asks for with what is still free, and it respects taints, the signs that say "not for everybody". If no machine fits, the Pod stays Pending, and its events say why.', lessons: ['m07-l01', 'm07-l02'] },
+  { title: 'Deployments, Jobs and their relatives', text: 'You rarely create a Pod yourself. A Deployment keeps a number of equal servers running. A StatefulSet gives each of them a fixed name. A DaemonSet runs one Pod on every machine, for example a GPU driver. A Job runs until its work is done, such as a training.', lessons: ['m05-l01', 'm10-l01', 'm10-l02'] },
+  { title: 'Services and the Gateway API', text: 'A Service is one steady address in front of changing Pods. It spreads connections, and it knows only which Pods are ready. A Gateway is the door from outside. It reads each request, and its routes decide where the request goes.', lessons: ['m06-l01', 'm08-l03'] },
+  { title: 'Autoscaling', text: 'An HPA changes the number of Pods by a measured value. You choose the value and the target. For more machines, there is a second autoscaler. Both only react to what they are told, so the right value is everything.', lessons: ['m17-l02'] },
+].map(subject => ({ ...subject, lessons: subject.lessons.map(id => {
+  const lesson = lessons.get(id);
+  if (!lesson) throw new Error(`The Kubernetes page of the Inference course links to a missing lesson: ${id}`);
+  return lesson;
+}) }));
+---
+<Base title="What you need from Kubernetes" description="Five subjects from Kubernetes in a few lines each, for everybody who wants to run a model server in a cluster." share="inference">
+ <div class="page-pad">
+  <header class="page-header">
+   <h1>What you need from Kubernetes</h1>
+   <p>The last modules of the Intermediate level run model servers in a cluster. These five subjects are enough to follow them. If one of them is new to you, take the time for its lessons first.</p>
+  </header>
+  <div class="about-content">
+   {subjects.map(subject => <section><h2>{subject.title}</h2><div><p>{subject.text}</p><p>{subject.lessons.map((lesson, index) => <>{index > 0 && ', '}<a href={lessonHref(lesson)}>{lesson.data.title}</a></>)}</p></div></section>)}
+   <section><h2>A cluster to practice</h2><div><p>The labs of these modules need the practice cluster of the Kubernetes lessons. It runs in Docker on your computer, and one script <a href="/labs/#setup">sets it up</a>.</p><p>Ready? Go on with <a href={lessonHref(lessons.get('m21-l01')!)}>{lessons.get('m21-l01')!.data.title}</a>.</p></div></section>
+  </div>
+ </div>
+</Base>

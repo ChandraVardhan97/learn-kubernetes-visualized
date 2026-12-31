@@ -86,27 +86,24 @@ test('a drawn lesson visual steps forward, back, and opens at a shared step', as
   await expect(scene.getByRole('heading', { name: 'The second copy waits' })).toBeVisible();
 });
 
-test('the new pages fit every width and pass accessibility checks in both themes', async ({ page }) => {
-  test.setTimeout(150000);
-  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/', '/inference/', '/inference/foundations/m32-l01/', '/inference/foundations/m32-l02/', '/inference/foundations/m32-l03/', '/inference/foundations/m33-l01/', '/inference/foundations/m33-l02/', '/inference/foundations/m33-l03/', '/inference/foundations/m34-l01/', '/inference/foundations/m34-l02/', '/inference/foundations/m34-l03/', '/inference/foundations/m35-l01/', '/inference/foundations/m35-l02/', '/inference/foundations/m35-l03/', '/inference/foundations/m36-l01/', '/inference/foundations/m36-l02/', '/inference/foundations/m36-l03/', '/inference/foundations/m37-l01/', '/inference/foundations/m37-l02/', '/inference/foundations/m37-l03/', '/inference/intermediate/m38-l01/', '/inference/intermediate/m38-l02/', '/inference/intermediate/m38-l03/', '/inference/intermediate/m39-l01/', '/inference/intermediate/m39-l02/', '/inference/intermediate/m39-l03/', '/inference/intermediate/m40-l01/', '/inference/intermediate/m40-l02/', '/inference/intermediate/m40-l03/', '/inference/intermediate/m41-l01/', '/inference/intermediate/m41-l02/', '/inference/intermediate/m41-l03/', '/inference/intermediate/m42-l01/', '/inference/intermediate/m42-l02/', '/inference/intermediate/m42-l03/', '/labs/m32/', '/labs/m33/', '/labs/m34/', '/labs/m35/', '/labs/m36/', '/labs/m37/', '/labs/m38/', '/labs/m39/', '/labs/m40/', '/labs/m41/', '/labs/m42/'];
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    for (const path of pages) for (const width of [1440, 768, 390]) {
-      await page.setViewportSize({ width, height: 1000 });
-      await page.goto(path);
-      await page.locator('.cluster-picture, .pilot-graphic, .lab-row, .live-cluster, .page-header').first().scrollIntoViewIfNeeded();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
-      if (width === 768) continue;
-      // A visual's buttons are dimmed until it loads, so wait for the one in view.
-      const next = page.locator('.scene-next').first();
-      if (await next.count()) {
-        await next.scrollIntoViewIfNeeded();
-        await expect(next).toBeEnabled();
-      }
-      const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
-      expect(violations.map(item => ({ path, width, colorScheme, id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
+for (const colorScheme of ['light', 'dark'] as const) test(`the new pages fit every width and pass accessibility checks in the ${colorScheme} theme`, async ({ page }) => {
+  test.setTimeout(240000);
+  const pages = ['/', '/curriculum/', '/concepts/', '/resources/', '/about/', '/no-such-page/', '/labs/', '/labs/m06/', '/labs/m20-stateful/', '/learn/foundations/m05-l01/', '/learn/advanced/m18-l01/', '/learn/foundations/m02-l01/', '/learn/intermediate/m07-l02/', '/learn/intermediate/m10-l03/', '/inference/', '/inference/foundations/m32-l01/', '/inference/foundations/m32-l02/', '/inference/foundations/m32-l03/', '/inference/foundations/m33-l01/', '/inference/foundations/m33-l02/', '/inference/foundations/m33-l03/', '/inference/foundations/m34-l01/', '/inference/foundations/m34-l02/', '/inference/foundations/m34-l03/', '/inference/foundations/m35-l01/', '/inference/foundations/m35-l02/', '/inference/foundations/m35-l03/', '/inference/foundations/m36-l01/', '/inference/foundations/m36-l02/', '/inference/foundations/m36-l03/', '/inference/foundations/m37-l01/', '/inference/foundations/m37-l02/', '/inference/foundations/m37-l03/', '/inference/intermediate/m38-l01/', '/inference/intermediate/m38-l02/', '/inference/intermediate/m38-l03/', '/inference/intermediate/m39-l01/', '/inference/intermediate/m39-l02/', '/inference/intermediate/m39-l03/', '/inference/intermediate/m40-l01/', '/inference/intermediate/m40-l02/', '/inference/intermediate/m40-l03/', '/inference/intermediate/m41-l01/', '/inference/intermediate/m41-l02/', '/inference/intermediate/m41-l03/', '/inference/intermediate/m42-l01/', '/inference/intermediate/m42-l02/', '/inference/intermediate/m42-l03/', '/inference/intermediate/m21-l01/', '/inference/intermediate/m21-l02/', '/inference/intermediate/m21-l03/', '/inference/kubernetes/', '/inference/intermediate/m43-l01/', '/inference/intermediate/m43-l02/', '/inference/intermediate/m43-l03/', '/labs/m32/', '/labs/m33/', '/labs/m34/', '/labs/m35/', '/labs/m36/', '/labs/m37/', '/labs/m38/', '/labs/m39/', '/labs/m40/', '/labs/m41/', '/labs/m42/', '/labs/m43/'];
+  await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+  for (const path of pages) for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(path);
+    await page.locator('.cluster-picture, .pilot-graphic, .lab-row, .live-cluster, .page-header').first().scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);
+    if (width === 768) continue;
+    // A visual's buttons are dimmed until it loads, so wait for the one in view.
+    const next = page.locator('.scene-next').first();
+    if (await next.count()) {
+      await next.scrollIntoViewIfNeeded();
+      await expect(next).toBeEnabled();
     }
+    const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+    expect(violations.map(item => ({ path, width, colorScheme, id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
   }
 });
 

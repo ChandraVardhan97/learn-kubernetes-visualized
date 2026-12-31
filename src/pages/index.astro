@@ -5,14 +5,14 @@ import { ShapeSample } from '../components/ClusterPicture';
 import LevelArt from '../components/LevelArt.astro';
 import DemoPlayer from '../components/DemoPlayer.astro';
 import Icon from '../components/Icon.astro';
-import { getCoreLessons, lessonHref } from '../lib/content';
+import { getCourseLessons, lessonHref } from '../lib/content';
 import { levelNames } from '../data/modules';
 import { labPagesOf } from '../data/lab-guides';
 import '../styles/cluster-picture.css';
 import '../styles/home.css';
 
-const lessons = await getCoreLessons('kubernetes');
-const modelLessons = await getCoreLessons('inference');
+const lessons = await getCourseLessons('kubernetes');
+const modelLessons = await getCourseLessons('inference');
 const shapes = [
   { kind: 'pod', name: 'Pod', text: 'Holds your running containers. Easily replaced.' },
   { kind: 'node', name: 'Node', text: 'A machine that Pods run on.' },
@@ -29,7 +29,8 @@ const path = [
 ] as const;
 /** Only levels that are complete. */
 const modelPath = [
-  { level: 'foundations', text: 'Run a model yourself, and see how it writes an answer.', picks: ['What inference is', 'Run your first model server', 'Just enough Python and HTTP'] },
+  { level: 'foundations', text: 'Run a model yourself, and see how it writes an answer.', needs: 'You need no Kubernetes and no GPU.', picks: ['What inference is', 'Run your first model server', 'Just enough Python and HTTP'] },
+  { level: 'intermediate', text: 'Measure a server, make it faster, and run it on Kubernetes.', needs: 'You need no GPU.', picks: ['Load tests that do not lie', 'Prefix caching', 'Why model requests break ordinary load balancing'] },
 ] as const;
 
 function byTitle(title: string) {
@@ -71,16 +72,15 @@ function byTitle(title: string) {
     <LevelArt level={level}/>
    </article>
   ))}
-  <p class="home-further">Done with the path? <a href="/curriculum/#further">Going further</a> covers running models on Kubernetes.</p>
  </section>
 
  <section class="page-pad home-path" aria-labelledby="model-path-title">
   <div class="home-path-heading"><h2 id="model-path-title">Learn to serve models</h2><a class="text-link" href="/inference/">See all {modelLessons.length} inference lessons</a></div>
-  {modelPath.map(({ level, text, picks }) => (
+  {modelPath.map(({ level, text, needs, picks }) => (
    <article class="home-level">
     <div>
      <h3><a href={`/inference/#${level}`}>{levelNames[level]}</a></h3>
-     <p>{text} {modelLessons.filter(lesson => lesson.data.level === level).length} lessons. You need no Kubernetes and no GPU.</p>
+     <p>{text} {modelLessons.filter(lesson => lesson.data.level === level).length} lessons. {needs}</p>
      <ul>{picks.map(title => <li><a href={lessonHref(byTitle(title))}>{title}</a></li>)}</ul>
     </div>
     <LevelArt level={level} course="inference"/>

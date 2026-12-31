@@ -38,7 +38,7 @@ test('progress of both courses survives an import on either page', async ({ page
   await page.locator('[data-lab-done]').evaluate((button: HTMLElement) => button.click());
   await page.goto('/inference/');
   const panel = page.locator('.progress-panel');
-  await expect(panel).toContainText('1 of 33 lessons and 1 of 11 labs done');
+  await expect(panel).toContainText('1 of 39 lessons and 1 of 14 labs done');
   await expect(page.locator('.bookmark-list li')).toHaveCount(1);
   const exported = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export progress' }).click();
@@ -50,16 +50,16 @@ test('progress of both courses survives an import on either page', async ({ page
     await page.locator('input[type=file]').setInputFiles(file!);
     await expect(page.getByRole('status')).toContainText('Progress imported and merged');
     await page.goto('/inference/');
-    await expect(panel).toContainText('1 of 33 lessons and 1 of 11 labs done');
+    await expect(panel).toContainText('1 of 39 lessons and 1 of 14 labs done');
     await page.goto('/curriculum/');
     await expect(panel).toContainText('1 of 90 lessons');
     await expect(panel).toContainText(`0 of ${kubernetesLabs} labs`);
   }
 });
 
-test('labs that run a model can be found, and ask for Docker only', async ({ page }) => {
+test('inference labs can be found, and the first one asks for Docker only', async ({ page }) => {
   await page.goto('/labs/');
-  await page.getByRole('button', { name: /^Run a model/ }).click();
+  await page.getByRole('button', { name: /^Inference/ }).click();
   await expect(page.locator('.lab-row:visible')).toHaveCount(labPagesOf('inference').length);
   await page.getByRole('link', { name: 'Ask a model on your own laptop' }).click();
   await expect(page.locator('.lab-before')).toContainText('no cluster');

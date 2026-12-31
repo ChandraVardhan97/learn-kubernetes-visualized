@@ -2,7 +2,7 @@
 
 These are the practice labs of the site. Start with m23, then follow the order on the [labs page](https://learn-k8s.chandubodduluri.com/labs/).
 
-Inside you find 21 module labs, three larger projects in m20, an extra exercise in m18 that restores a cluster offline, six optional challenges, four labs for Going further (m21 and m22), and kind.yaml, which describes the practice cluster. You need Docker and Python 3. Setup brings kind v0.33.0 and kubectl v1.37.x. Eleven more labs, m32 to m42, belong to the Inference course: they run or train a small AI model in Docker and need no cluster, so you can skip the setup for them. In all the others, every command works only on the practice cluster, kind-kv-lab, in the namespace kv-lab. The scripts stop if they find another cluster under that name. Each folder has a README with the goal, the commands, the solution, a check and the cleanup.
+Inside you find at least one lab for every module, three larger projects in m20, an extra exercise in m18 that restores a cluster offline, six optional challenges, and kind.yaml, which describes the practice cluster. You need Docker and Python 3. Setup brings kind v0.33.0 and kubectl v1.37.x. Eleven more labs, m32 to m42, belong to the Inference course: they run or train a small AI model in Docker and need no cluster, so you can skip the setup for them. The labs m21 and m43 of that course use the practice cluster. In them and in all the others, every command works only on the practice cluster, kind-kv-lab, in the namespace kv-lab. The scripts stop if they find another cluster under that name. Each folder has a README with the goal, the commands, the solution, a check and the cleanup.
 
 ## Prepare your machine
 

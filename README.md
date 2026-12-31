@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-Learn Kubernetes by seeing it work. 90 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 55 labs run on your own laptop. A second course, still small, shows you how to run and serve AI models.
+Learn Kubernetes by seeing it work. 90 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 56 labs run on your own laptop. A second course shows you how to run and serve AI models.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
@@ -58,15 +58,14 @@ npm run preview
 - An [exam map](https://learn-k8s.chandubodduluri.com/exams/) that shows which lessons prepare you for the KCNA, CKAD, CKA and CKS exams.
 - [All resources](https://learn-k8s.chandubodduluri.com/resources/): 92 kinds in plain words, each with a comparison and an example file.
 - Foundations, intermediate operations, and advanced internals.
-- **Going further**: three more lessons on running models.
-- **[Inference](https://learn-k8s.chandubodduluri.com/inference/)**: a second course about running and serving models. It has its own path and its own progress. It starts with one module, and you need no cluster and no GPU for it.
+- **[Inference](https://learn-k8s.chandubodduluri.com/inference/)**: a second course about running and serving models. It has its own path and its own progress. Two levels are ready, and you need no GPU for them.
 - Ten puzzles: broken clusters you repair in the browser, one kubectl command at a time.
 - Three questions after every lesson, and a [Review](https://learn-k8s.chandubodduluri.com/review/) page that brings them back after some days.
 - [Why is my Pod stuck?](https://learn-k8s.chandubodduluri.com/stuck-pod/): paste the output of `kubectl describe pod` and see the cause, out of 30 common ones. The text never leaves the browser.
 - 241 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Progress, quiz answers and solved puzzles stay in the browser, and can be exported to a file and imported again.
-- 55 labs, each with its own page: 23 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
+- 56 labs, each with its own page: 23 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
 - Static HTML, MDX, React islands, SVG, Motion, Shiki, and Pagefind.
 
 See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [design notes](docs/DESIGN-REVIEW.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).
@@ -91,6 +90,6 @@ Copyright 2026 Chandu B. The project’s original code, lessons, diagrams, and l
 
 This independent resource is not affiliated with Kubernetes or CNCF. Educational models identify their material simplifications; local kind behavior does not establish production HA or cloud-provider guarantees.
 
-The complete technical documentation audit is recorded in [docs/CONTENT-AUDIT.md](docs/CONTENT-AUDIT.md), with per-lesson findings and primary-source coverage for the first 60 lessons of the course. All 90 lessons of the course were written or written again for Kubernetes 1.38 in December 2026, after that audit, and the lessons in Going further were written against it. Review is separate from runtime and production certification.
+The complete technical documentation audit is recorded in [docs/CONTENT-AUDIT.md](docs/CONTENT-AUDIT.md), with per-lesson findings and primary-source coverage for the first 60 lessons of the course. All 90 lessons of the course were written or written again for Kubernetes 1.38 in December 2026, after that audit, and the Kubernetes lessons of the Inference course were written against it. Review is separate from runtime and production certification.
 
 Website interaction coverage and the two hydration corrections are recorded in [docs/FUNCTIONALITY-AUDIT.md](docs/FUNCTIONALITY-AUDIT.md).

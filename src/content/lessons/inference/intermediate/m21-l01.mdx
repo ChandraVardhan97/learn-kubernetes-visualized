@@ -1,0 +1,219 @@
+---
+{
+  "lessonId": "m21-l01",
+  "title": "How a Pod gets a GPU",
+  "description": "Follow a GPU from the driver that reports it to the container that uses it, and find out why a Pod can wait while GPUs are free.",
+  "level": "intermediate",
+  "module": "m21",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": [
+    "m42-l03",
+    "m07-l02"
+  ],
+  "objectives": [
+    "Explain what the driver, the claim and the scheduler each contribute.",
+    "Choose between a device plugin and Dynamic Resource Allocation.",
+    "Find out why a Pod with a claim stays Pending."
+  ],
+  "concepts": [
+    {
+      "id": "m21-l01-allocation",
+      "title": "Allocating a device to a Pod",
+      "scene": "m21-l01-claim"
+    },
+    {
+      "id": "m21-l01-plugins-and-claims",
+      "title": "Device plugins and device claims",
+      "scene": "m21-l01-ways"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Dynamic Resource Allocation",
+      "url": "https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/"
+    },
+    {
+      "title": "Allocate devices to workloads with DRA",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/assign-resources/allocate-devices-dra/"
+    },
+    {
+      "title": "Device plugins",
+      "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/"
+    },
+    {
+      "title": "DRA example driver",
+      "url": "https://github.com/kubernetes-sigs/dra-example-driver"
+    }
+  ],
+  "lab": "m21-gpu",
+  "reviewed": "2026-12-31",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Four free GPUs, and a Pod that waits
+
+Until now you started each server by hand. If it crashed at night, it stayed down until you woke up. The Mango Tree has grown, there are several machines with GPUs, and from here on Kubernetes takes care of them. It finds a place for each server, starts it again after a crash, and gives it an address.
+
+On the first morning, it does not go well. Somebody creates a Pod for the model. The four GPUs of the cluster are free. The Pod says `Pending`, and it says so for hours.
+
+The reason is a simple one: Kubernetes only knows about processors and memory by itself. It has never heard of a GPU. Somebody must tell it that they exist, and somebody must say what the model needs. When these two do not fit together, everybody waits. This lesson shows who says what to whom.
+
+This is the first module that needs Kubernetes. If words such as Pod, scheduler or Deployment are new to you, or a while ago, read [What you need from Kubernetes](/inference/kubernetes/) first. It takes five minutes and links to the full lessons.
+
+## Understand who knows what about a GPU
+
+Think of three people who never meet, and one form between them:
+
+- The **driver** of the GPU maker runs on every machine with GPUs. It knows the hardware. It writes a list of the devices on its machine: which ones, how much memory, which model. In Kubernetes, this list is called a `ResourceSlice`.
+- The **Pod** knows what the program needs. It does not name a certain GPU. It points to a form, a `ResourceClaim`, that says: "one GPU with at least 40 GB".
+- The **scheduler** knows neither GPUs nor models. It compares the forms with the lists, picks a machine *and* a device together, and writes its choice into the claim.
+
+After that, the kubelet on the chosen machine asks the driver to prepare the device, and only then does the container start. It sees its own GPU and no other.
+
+This way is called **Dynamic Resource Allocation**, or **DRA**. It has been stable since Kubernetes 1.34. If you know storage in Kubernetes, it will look familiar: a Pod does not name a disk either. It points to a PersistentVolumeClaim, and something else finds the disk.
+
+<Scene id="m21-l01-claim" />
+
+## Ask for a device
+
+A `DeviceClass` groups devices that belong together, for example all GPUs of one driver. A claim names a class and can add conditions. The condition is a small formula in a language called CEL. This one accepts each GPU with at least 40Gi of memory:
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: model-gpu
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly:
+            deviceClassName: gpu.example.com
+            selectors:
+              - cel:
+                  expression: device.capacity['gpu.example.com'].memory.compareTo(quantity('40Gi')) >= 0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: model
+spec:
+  resourceClaims:
+    - name: gpu
+      resourceClaimTemplateName: model-gpu   # Every Pod gets a claim of its own.
+  containers:
+    - name: model
+      image: busybox:1.37.0
+      command: [sleep, "3600"]
+      resources:
+        claims:
+          - name: gpu                        # This container may use the device.
+```
+
+A template gives every Pod its own claim, and so its own GPU. That is what you want for several copies of a model server. If two Pods should share one GPU, create one `ResourceClaim` yourself, and let both of them name it.
+
+Where does the 40Gi come from? You can calculate it since the module about memory: weights, plus notes for the guests that you expect, plus some working space. For Qwen3-32B with 8 bits, the weights alone are about 33 GB, and with 40 GB in total there would be room for very few guests. So the number in a claim is not a guess. It is the result of the sum that you did before.
+
+## The older way: count
+
+A **device plugin** does something simpler. It tells the kubelet a number, and a container asks for a number:
+
+```yaml
+resources:
+  limits:
+    nvidia.com/gpu: 1
+```
+
+This is short, it works on nearly every cluster, and if all GPUs are the same, nothing is missing. But a number cannot say "one with enough memory". In a cluster with small and big cards, people help themselves with labels on the machines and a `nodeSelector`. And two containers cannot share a device through a number.
+
+| | Device plugin | DRA |
+| --- | --- | --- |
+| You say | How many | What it must be able to do |
+| Different GPUs | With labels, by hand | With a condition |
+| Sharing | Not directly | Several Pods, one claim |
+| Where you find it | Almost everywhere | Where the driver supports it |
+
+Many guides, also the ones of vLLM and KServe, still show the first way. You will meet both for years. Which one you use is decided by your driver and by whoever runs your cluster.
+
+<Scene id="m21-l01-ways" />
+
+Many small tasks do not need a complete GPU. There are three ways to divide one, and the difference matters:
+
+- **MIG** cuts some NVIDIA GPUs into fixed parts, in the hardware. Each part has its own memory and its own calculating units. Nobody disturbs the neighbour.
+- **MPS** lets several programs calculate at the same time on one GPU. There is less protection between them.
+- **Time slicing** lets them take turns. It hands out the same GPU several times, and *nobody watches the memory*. Two model servers that each reserve 90% will not fit, and the second one crashes at its start.
+
+For a model server, sharing is rarely worth it. vLLM already fills a GPU with many guests. Share GPUs for notebooks, tests and very small models.
+
+## Find out why the Pod waits
+
+First read the event, then compare the claim with the lists:
+
+```bash
+kubectl describe pod model
+kubectl get resourceclaims
+kubectl get deviceclasses
+# Which devices exist, on which machine, and how much memory they have.
+kubectl get resourceslices -o yaml
+```
+
+The event `cannot allocate all claims` means that on no machine there is a free device that passes the conditions. Three things can be behind it, and the lists tell you which one:
+
+1. **There is no list for a machine.** Its driver is not running.
+2. **There are devices, and none passes.** The condition is too strict, or simply wrong. A wish for 160Gi on cards with 80Gi will never come true, and nobody will send you a message about it.
+3. **They would pass, but they are taken.** Look at the other claims. `allocated,reserved` means that a device has been found and is kept for a Pod.
+
+Do not forget the ordinary reasons. A Pod with a perfect claim also needs enough processors and memory on the *same* machine, and it must tolerate the taint that many clusters put on their expensive machines.
+
+## Mistakes that are easy to make
+
+**Believing that a claim checks the model.** It gets you a device. If the weights do not fit, the server crashes while loading, exactly as in the lab about memory. Kubernetes starts it again, it crashes again, and you see `CrashLoopBackOff`.
+
+**Asking for two GPUs when one is too small.** The model does not split itself. You get two cards, and the server uses the first one. It must be told to use both, for example with `--tensor-parallel-size 2` in vLLM. The advanced level has a module about that.
+
+**Forgetting that a claim holds its GPU.** A Pod keeps the device as long as it exists, whether somebody asks it something or not. A forgotten test over a weekend costs as much as a busy server. [Queueing and scaling down](/inference/intermediate/m21-l03/) is about that.
+
+<RealLife title="the rehearsal room">
+A band does not write "room 7" on the form. It writes "a room with a piano, at least 30 square metres". The house has a list of its rooms, and the office puts the two together.
+
+If the house has no room with 60 square metres, the form stays in the office for ever. Nobody is lazy there. Each morning somebody looks at the form, looks at the list, and puts the form back. Only when you compare both yourself do you see that the wish cannot be met.
+</RealLife>
+
+<KeyPoints>
+- The driver lists what there is, the claim says what is needed, and the scheduler puts them together.
+- A device plugin counts GPUs. DRA describes them, so it can ask for enough memory.
+- Calculate the memory in a claim from weights, notes and working space.
+- "Cannot allocate all claims" means: no list, no fitting device, or all fitting ones are taken. Compare the claim with the ResourceSlices.
+- A claim keeps its GPU as long as the Pod exists, also when nobody asks anything.
+</KeyPoints>
+
+<MayBeAsked ask="A Pod that needs a GPU has been Pending for an hour, although the dashboard shows free GPUs. How do you go on?">
+
+Read the events of the Pod, because the scheduler says why each node was refused. If it is about devices, compare the request with what the nodes publish: with a device plugin, the allocatable number of nvidia.com/gpu on each node, with DRA the ResourceSlices and the conditions of the claim. Distinguish a missing driver, a condition that no device meets, and devices that are taken. If the devices are fine, look at the rest of the same node: CPU and memory requests, taints and tolerations, node selectors, topology rules, and quotas of the namespace. "Free" in a dashboard often means that nobody calculates at the moment. For the scheduler, a GPU is free only if no Pod holds it. At the end, say how you would see it earlier next time: an alert on Pods that are Pending for more than some minutes.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Four GPUs with 80Gi each are free. A Pod asks for one with 160Gi and stays Pending. Will it start when you add a second machine of the same kind?</summary>
+
+No. The new machine has the same GPUs, and none of them passes the condition. The request must fit on one single device. Correct the claim if the model needs less, take a machine with bigger GPUs, or split the model over several cards, which is another setup of the server and not only another number.
+
+</details>
+
+<details>
+
+<summary>A colleague turns on time slicing, so that four vLLM servers can share one GPU. Three of them crash at the start. Why?</summary>
+
+Each vLLM reserves a large part of the memory at its start, 90% or more by default. Time slicing shares the calculating time and not the memory, so only the first one finds enough. Either each server gets a smaller share, for which the models must be very small, or, better, one server with one model serves everybody.
+
+</details>
+
+You can try all of this without a GPU. The [GPU lab](/labs/m21-gpu/) uses the example driver of the Kubernetes project, which pretends that every worker has two. Now one server has its GPU. With the second copy, there is a new question: who gets which guest?

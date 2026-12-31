@@ -66,6 +66,8 @@ for (const lab of labs) {
       assert.equal(doc.errors.length, 0, path + ': ' + doc.errors.join(', '));
       const resource = doc.toJS();
       if (resource === null) continue;
+      // A patch for kubectl patch is only a part of a resource.
+      if (name.endsWith('-patch.yaml')) { assert(resource.spec, path + ': empty patch'); continue; }
       assert(resource.apiVersion && resource.kind, path + ': missing resource type');
       // kind, kustomize, kubeadm and the API server read these themselves.
       if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1' || /^(kubeadm|kubelet\.config|kubeproxy\.config)\.k8s\.io\//.test(resource.apiVersion)) continue;

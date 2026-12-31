@@ -1,0 +1,200 @@
+---
+{
+  "lessonId": "m21-l02",
+  "title": "Why model requests break ordinary load balancing",
+  "description": "See why a short question can wait behind a long one, and how a gateway that reads the queues avoids it.",
+  "level": "intermediate",
+  "module": "m21",
+  "order": 2,
+  "minutes": 20,
+  "prerequisites": [
+    "m21-l01",
+    "m06-l01",
+    "m08-l03"
+  ],
+  "objectives": [
+    "Explain why requests to a model differ so much in cost.",
+    "Name the signals that show how busy a model server is.",
+    "Describe what an InferencePool and an endpoint picker add to a Gateway."
+  ],
+  "concepts": [
+    {
+      "id": "m21-l02-uneven-requests",
+      "title": "Uneven requests and queues",
+      "scene": "m21-l02-queue"
+    },
+    {
+      "id": "m21-l02-endpoint-picker",
+      "title": "InferencePool and endpoint picker",
+      "scene": "m21-l02-picker"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Gateway API Inference Extension",
+      "url": "https://gateway-api-inference-extension.sigs.k8s.io/"
+    },
+    {
+      "title": "InferencePool",
+      "url": "https://gateway-api-inference-extension.sigs.k8s.io/api-types/inferencepool/"
+    },
+    {
+      "title": "Virtual IPs and Service proxies",
+      "url": "https://kubernetes.io/docs/reference/networking/virtual-ips/"
+    },
+    {
+      "title": "llm-d inference simulator",
+      "url": "https://github.com/llm-d/llm-d-inference-sim"
+    }
+  ],
+  "lab": "m21-models",
+  "reviewed": "2026-12-31",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Twice the servers, and still a queue
+
+One server was not enough any more, so Maya's team started a second one with the same model. A Service in front of both spreads the guests. For a web shop, that would be the end of the story.
+
+But on the first evening, a guest writes "Are you open on Sunday?" and waits 25 seconds for a "Yes". At the same moment, the second server has nothing to do at all. Each server has got the same *number* of requests. The number was simply the wrong thing to count.
+
+## Understand what makes one request heavier than another
+
+For an ordinary web program, requests are small and look alike. If a Service spreads the connections over the Pods, the work is roughly even. You know since the first level why this is different for a model:
+
+| Request | Read | Write | Time on our small server |
+| --- | --- | --- | --- |
+| "Open on Sunday?" | 20 tokens | 5 tokens | 0.5 s |
+| Summary of a contract | 8,000 tokens | 300 tokens | 30 s and more |
+| "Write a long story" | 20 tokens | 2,000 tokens | 200 s |
+
+The last column is for the simulator of our lab, which writes ten tokens per second. A real GPU is much faster, but the *relation* stays: one request can be 400 times as heavy as another one. And from outside, you cannot see it. "Write a story" is a short question.
+
+A server also works on a limited number of requests at the same time, because each needs memory for its notes. The others wait in its queue. So a short question that lands behind long ones waits, even if the server next door is empty. In front of a till in a supermarket, you would just look and change the line. The Service does not look.
+
+<Scene id="m21-l02-queue" />
+
+It *cannot* look. A Service picks a Pod at the moment when a connection is opened, more or less at random, and it knows only one thing about each Pod: ready or not. It does not see queues. And there is a second trap: many programs keep a connection open and send all their requests through it. Then the choice is made once, and one busy program stays with one server for the whole day.
+
+## Which numbers tell the truth?
+
+The model servers know very well how busy they are. You have read these metrics in the module about vLLM:
+
+```bash
+# From a Pod in the cluster, for each model server.
+wget -qO- http://m21-models-0.m21-models:8000/metrics | grep -E 'num_requests|cache_usage'
+# vllm:num_requests_running    requests it works on now
+# vllm:num_requests_waiting    requests in its queue
+# vllm:kv_cache_usage_perc     how full the memory for notes is
+```
+
+How do you turn them into a choice? Go through them in this order:
+
+1. **Is there a queue?** A server with waiting requests is full. Prefer one without.
+2. **How full is the memory for notes?** At 95%, the next long request will push somebody out, and you know what a preemption costs.
+3. **Who knows this guest already?** A server that still has the notes for the beginning of this prompt does not have to read it again.
+
+The third point works *against* the first two. Suppose that all guests share a long text with rules. If you always go to the server that knows it, everybody ends up at the same one. If you always go to the shortest queue, a conversation jumps between the servers. With four servers and a random choice, only about one in four follow-up questions meets its own old notes. A good choice weighs both: how many tokens would I have to read again here, and how long would I have to wait?
+
+The use of the processor, on the other hand, tells you nearly nothing. The work happens on the GPU. The usual number for that, "GPU utilization", does not help either: it says that *something* was running, and with one guest it already shows almost 100%.
+
+## Let the gateway choose
+
+To choose for each request, somebody must stand in the way of each request, read it, and know the servers. In Kubernetes, that is a job for a gateway. The **Gateway API Inference Extension** adds two parts:
+
+- An **`InferencePool`** is the group of Pods that serve the same model. It takes the place of a Service in the route.
+- An **endpoint picker** is a small program that watches the metrics of these Pods all the time. For every request, the gateway asks it: "Which one?"
+
+```yaml
+apiVersion: inference.networking.k8s.io/v1
+kind: InferencePool
+metadata:
+  name: practice-model
+spec:
+  selector:
+    matchLabels:
+      app: practice-model
+  targetPorts:
+    - number: 8000
+  endpointPickerRef:
+    name: practice-model-picker
+    port:
+      number: 9002
+    failureMode: FailOpen   # If the picker is down, any server will do.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: practice-model
+spec:
+  parentRefs:
+    - name: public
+  rules:
+    - backendRefs:
+        - group: inference.networking.k8s.io
+          kind: InferencePool   # In place of a Service.
+          name: practice-model
+```
+
+Look at `failureMode`. The picker now stands between all guests and all servers. If it breaks, what should happen? `FailOpen` sends the requests to any server, which is worse than usual and much better than nothing. The other choice, `FailClose`, refuses them. You decide this now, and not on the evening when it happens.
+
+The pool is a stable API, but it is not a part of Kubernetes itself. You install its definitions, a gateway that supports them, and a picker. The best-known picker comes from the project **llm-d**, and the advanced level has a complete module about it.
+
+<Scene id="m21-l02-picker" />
+
+## When is a Service enough?
+
+Do not build this because it exists. With one server, there is nothing to choose. With two servers that are rarely busy, a random choice is fine, because queues are empty anyway. The picker is worth its trouble when servers are often busy, when requests differ a lot, or when long beginnings come back, as in chats and agents.
+
+There is also a step in between. Many normal proxies can choose the server with the **fewest open requests**. This does not know how heavy the requests are, and it knows nothing about notes, but it avoids the worst: a full server next to an empty one.
+
+## Mistakes that are easy to make
+
+**Fixing a queue with retries.** When answers get slow, a client gives up after 10 seconds and asks again. The first request may still be running. Now there are two, the queue gets longer, and more clients give up. Set a time limit that fits long answers, limit the retries, and make sure that a cancelled request really stops at the server.
+
+**Adding a server and expecting relief at once.** Requests that wait in a queue stay there. A new server helps only the ones that come after it.
+
+**Measuring the average.** In our lab, most questions are quick, and a few wait 20 seconds. The average looks fine. Look at p95.
+
+<RealLife title="the tills in the supermarket">
+Three tills, and a friendly employee who sends each new customer to the next one in turn: one, two, three, one, two, three. Everybody gets the same number of customers.
+
+But at till two stands somebody with three full trolleys. An employee who looks up sees it and sends you to till three. An employee who also knows you says: "Go to till one, your things are already packed there." Counting is fair to the tills. Looking is fair to the customers.
+</RealLife>
+
+<KeyPoints>
+- Requests to a model can differ by a factor of several hundred, and you cannot see it from outside.
+- A Service picks a Pod for a connection, without knowing the queues. So a short question can wait behind a long one.
+- Look at waiting requests, at the memory for notes, and at who knows the beginning of the prompt. CPU and GPU utilization tell you little.
+- An InferencePool with an endpoint picker makes this choice for each request.
+- More retries make a queue longer.
+</KeyPoints>
+
+<MayBeAsked ask="Why is round robin a bad choice for LLM traffic, and what would you use?">
+
+Because it assumes that requests cost about the same. For a model, the cost depends on prompt length, output length and what is already cached, and the output length is unknown at the start. A few long requests fill the batch or the KV cache of one replica, and short ones queue behind them while another replica is idle. Improve in steps: least outstanding requests in the proxy, then load-aware routing by queue depth and KV cache usage, then prefix-aware routing, which trades cache hits against load. In Kubernetes, this is the Gateway API Inference Extension: an InferencePool, and an endpoint picker that the gateway consults for each request. Mention the risks as well: the picker is in the path of every request, so you need its own replicas and a decision between fail open and fail close, and its metrics are always a little old. Prove the gain with p95 TTFT and the hit rate, not with averages.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Two model servers show 15% CPU each. Users say that short questions sometimes take a minute. What do you look at before you add a third server?</summary>
+
+The number of waiting requests on each server, at the moment when it happens. If one has a queue and the other is empty, the requests are spread badly, and a third server would not change that. If both have long queues, you need more capacity, or shorter answers.
+
+</details>
+
+<details>
+
+<summary>A picker looks only at who has the beginning of the prompt in its cache. All prompts start with the same 2,000 tokens. What happens?</summary>
+
+The first request goes somewhere, and this server then knows the beginning. All others follow, because it is the only one that knows it. It is overloaded, and the others are idle. The load has to count as well. After the text has been read once on each server, all of them know it, and only the load decides.
+
+</details>
+
+In the [model server lab](/labs/m21-models/), you play the picker. You send the same short questions through a Service and to the shortest queue, and compare the times. The servers are simulators, so you need no GPU. So far, somebody has always decided how many servers there are. The next lesson is about the clock: when to start them, and when to turn them off.

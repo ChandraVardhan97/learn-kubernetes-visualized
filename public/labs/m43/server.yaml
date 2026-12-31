@@ -1,0 +1,90 @@
+# A real model server. It fetches its weights when it starts, as many servers do.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: m43-scripts
+  namespace: kv-lab
+  labels:
+    lab: m43
+data:
+  get-weights.sh: |
+    # Puts the weights into /models, unless they are already there.
+    set -euo pipefail
+    file=/models/weights.gguf
+    if [ -s "$file" ]; then echo "The weights are already there."; exit 0; fi
+    echo "Fetching the weights: 386 MB, at most 10 MB per second ..."
+    curl -fsSL --retry 3 --limit-rate 10M -o /models/part "$WEIGHTS_URL" &
+    fetch=$!
+    while kill -0 "$fetch" 2>/dev/null; do
+      sleep 5
+      echo "  $(( $(stat -c %s /models/part 2>/dev/null || echo 0) / 1000000 )) of 386 MB"
+    done
+    wait "$fetch"
+    echo "$WEIGHTS_SHA256  /models/part" | sha256sum --check --quiet
+    mv /models/part "$file"
+    echo "The weights are complete."
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m43-model
+  namespace: kv-lab
+  labels:
+    lab: m43
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: m43-model
+  template:
+    metadata:
+      labels:
+        app: m43-model
+        lab: m43
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+        - name: model
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:70418097fb0c345b461a32359a2ac0273e7bf455180037ee4ebc0952dbe220c2
+          command:
+            - bash
+            - -c
+            - bash /scripts/get-weights.sh && exec /app/llama-server -m /models/weights.gguf --host 0.0.0.0 --port 8080 --parallel 1 --ctx-size 2048 --no-webui
+          env:
+            - name: WEIGHTS_URL
+              value: https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/593b5a2e04c8f3e4ee880263f93e0bd2901ad47f/smollm2-360m-instruct-q8_0.gguf
+            - name: WEIGHTS_SHA256
+              value: 48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: models
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: m43-scripts

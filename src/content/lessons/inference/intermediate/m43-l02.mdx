@@ -1,0 +1,208 @@
+---
+{
+  "lessonId": "m43-l02",
+  "title": "Get the weights to the node",
+  "description": "Follow the minutes of a slow start, choose a place for the weights, and calculate what happens when ten servers start at once.",
+  "level": "intermediate",
+  "module": "m43",
+  "order": 2,
+  "minutes": 20,
+  "prerequisites": [
+    "m43-l01"
+  ],
+  "objectives": [
+    "Divide a slow start into parts and find the longest one.",
+    "Choose between a shared volume, a local disk, an image and object storage.",
+    "Calculate the loading time when many servers start together."
+  ],
+  "concepts": [
+    {
+      "id": "m43-l02-minutes",
+      "title": "Where the minutes go",
+      "scene": "m43-l02-start"
+    },
+    {
+      "id": "m43-l02-places",
+      "title": "Four places for the weights",
+      "scene": "m43-l02-places"
+    },
+    {
+      "id": "m43-l02-sum",
+      "title": "Ten servers at once",
+      "scene": "m43-l02-places"
+    },
+    {
+      "id": "m43-l02-engine",
+      "title": "The last part",
+      "scene": "m43-l02-start"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Persistent volumes",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
+    },
+    {
+      "title": "Use an image volume with a Pod",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/"
+    },
+    {
+      "title": "vLLM: Run:ai Model Streamer",
+      "url": "https://docs.vllm.ai/en/stable/models/extensions/runai_model_streamer/"
+    },
+    {
+      "title": "vLLM: Using Kubernetes",
+      "url": "https://docs.vllm.ai/en/stable/deployment/k8s/"
+    }
+  ],
+  "lab": "m43",
+  "reviewed": "2026-12-31",
+  "testedWith": "llama.cpp server b13849 on Kubernetes 1.37 (kind); GPU parts from the documentation of vLLM and the GPU Operator 26.7"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## From 46 seconds to 6
+
+We took the repaired server from the last lesson and deleted its Pod. The new one was ready after **46 seconds**. Then we changed where the weights come from, deleted the Pod again, and the next one was ready after **6 seconds**.
+
+The model and the machine were the same, and nothing was calculated faster. 37 of the 46 seconds had been spent on carrying the same 386 MB from the internet, as at every start before.
+
+For our small model, that is a nice improvement. For a real one, it changes what you can do. If a start takes ten minutes, you keep expensive servers running all night, just in case. If it takes one minute, you can turn them off. So the start is not a detail. It is money.
+
+## Understand where the minutes go
+
+Between "we need another server" and the first word, four things happen one after the other:
+
+1. **A machine.** If no GPU is free, the cloud has to start one. Minutes, and you can hardly influence it.
+2. **The image.** An image for vLLM has around 10 GB, because all the libraries for the GPU are inside. It is fetched and unpacked once per machine.
+3. **The weights.** 33 GB for Qwen3-32B with 8 bits. From somewhere to the machine, and from there into the memory of the GPU.
+4. **The engine.** It reserves the memory for the notes, compiles parts of the model, and warms up. One to three minutes.
+
+Look into the log and write down the times before you improve anything. vLLM prints how long the loading took and how long the preparation took. It is annoying to make the weights twice as fast and find out that they were not the slow part.
+
+<Scene id="m43-l02-start" />
+
+## Four places for the weights
+
+**1. The internet, at every start.** This is what happens if you configure nothing. It is fine for a test. In production it is slow, it costs traffic, and it makes you depend on somebody else: if Hugging Face has a problem, or limits your requests, your servers cannot start. That always happens on the evening when you need them.
+
+**2. A shared volume.** A Job fetches the weights once, and all servers read them from there:
+
+```yaml
+volumeMounts:
+  - name: models
+    mountPath: /models
+    readOnly: true
+volumes:
+  - name: models
+    persistentVolumeClaim:
+      claimName: models
+```
+
+That is the solution of our lab. One thing needs attention: a volume with the access mode `ReadWriteOnce` belongs to one machine. In our lab, the second Pod therefore had to go to the same machine as the first. For servers on several machines, you need a disk that many can read, `ReadOnlyMany` or `ReadWriteMany`, and that means a network disk.
+
+**3. The disk in the machine.** Local NVMe disks read several GB per second, and nobody else is using them. But each machine needs its own copy, and somebody must put it there: a DaemonSet that fetches the weights in the background, or a cache that comes with a platform such as KServe. When a new machine arrives, its first start is slow again.
+
+There is an elegant way to get this: an **image volume**. You pack the weights into an image of their own and mount it as a folder that can only be read:
+
+```yaml
+volumes:
+  - name: models
+    image:
+      reference: registry.example.com/models/qwen3-32b-fp8@sha256:...
+      pullPolicy: IfNotPresent
+```
+
+Kubernetes then treats weights like every other image. Each machine fetches them once and keeps them, the digest says exactly which version it is, and your registry controls who may have them. Image volumes are stable since Kubernetes 1.36 and need a recent container runtime. The first fetch is not faster than before. And watch the disk: when it gets full, the machine throws away images that nobody is using at the moment, and your 33 GB are among them.
+
+**4. Straight from object storage to the GPU.** Normally, the weights are written to a disk and then read again. A **streamer** skips the disk. It reads many pieces at the same time from a store such as S3 and passes them on to the GPU:
+
+```bash
+vllm serve s3://my-models/qwen3-32b-fp8 --load-format runai_streamer \
+  --model-loader-extra-config '{"concurrency": 16}'
+```
+
+This is good when machines come and go and their disks are always empty. It needs a fast network and storage in the same region.
+
+| Place | First start on a machine | Next start |
+| --- | --- | --- |
+| Internet | Slow | Just as slow |
+| Network disk | Medium | Medium |
+| Local disk or image | Slow once | Fast |
+| Streamed from storage | Medium to fast | The same |
+
+<Scene id="m43-l02-places" />
+
+## Ten servers at once
+
+For a single server, the sum is easy:
+
+```text
+loading time = size of the weights / speed of the slowest part of the way
+```
+
+33 GB from a network disk with 2 GB per second takes 17 seconds. That sounds good, and it is what you see in every test.
+
+Then comes the evening on which ten servers start together. They all read from the same disk, and it still has 2 GB per second *in total*. Now each of them gets 0.2 GB per second, and it takes **165 seconds**. With local disks, it would be the same few seconds for each, no matter how many there are.
+
+So always ask two questions: how fast is it for one, and what do all of them share? The narrow place can be the disk, the network, the registry, or the limit of an account at the storage provider. Test it before the big evening: scale from one to ten, and measure the slowest.
+
+## The last part
+
+When the weights are there, the engine is still not ready. vLLM compiles parts of the model for speed and prepares fixed step sizes (CUDA graphs). This is worth its time for a server that runs for days. If you start very often, look at three things:
+
+- Compiled parts can be kept. Put the cache folder of vLLM on a volume that stays, and the next start reuses it.
+- `--enforce-eager` skips a part of the preparation. We use it in the labs. The start gets faster, and the writing somewhat slower. For a server that lives for a day, that is a bad deal.
+- Do not measure the memory for the notes each time. If you give it as a fixed number, the engine has less to find out.
+
+## Mistakes that are easy to make
+
+**Weights in the image of the engine.** It looks practical: one image, everything inside. But each small update of the engine now moves 43 GB, and each model needs its own image. Keep them apart.
+
+**`emptyDir` as a store.** It lives as long as the Pod. After a restart of the *container* it is still there, after a new Pod it is empty. In our lab, this is the reason for the second long wait.
+
+**No fixed version.** If the store holds "the newest" weights, a Pod that starts tomorrow can answer differently from its neighbour. Fetch a certain revision, check its sum, as our Job does, and put a new version into a new folder.
+
+**Secrets in the wrong place.** Some models need a token from Hugging Face. It belongs in a Secret, and only the Job that fetches the weights needs it. The servers do not.
+
+<RealLife title="the flour">
+A baker who drives to the mill for every bread needs a day for each. With a storeroom behind the shop, the drive is needed once. If ten bakers share one storeroom with a narrow door, they stand in line at five in the morning. If each has a sack next to the oven, nobody waits, but there are ten sacks, and somebody must fill them.
+
+There is no perfect place for flour. There is a question: how often do you bake, how many bake together, and who fills the sacks?
+</RealLife>
+
+<KeyPoints>
+- A start has four parts: machine, image, weights and engine. Measure all of them before you improve one.
+- In our lab, a volume with the weights cut the start from 46 seconds to 6.
+- Local disks and image volumes are fast from the second start on. Network disks are simpler, but everybody shares them.
+- Calculate with the number of servers that start together, and not with one.
+- Fix the version of the weights and check it. Keep them apart from the image of the engine.
+</KeyPoints>
+
+<MayBeAsked ask="How would you bring the cold start of a model server from ten minutes to under two?">
+
+Measure the phases first: node provisioning, image pull, weight loading, engine initialization. Then attack the longest. Nodes: keep a small warm pool, or let low-priority batch work occupy the GPUs so that a node exists already. Image: pre-pull it with a DaemonSet or a node image, and keep it slim. Weights: local NVMe or an image volume that is already on the node, or streaming from object storage in the same region with high concurrency, and smaller weights through quantization, which helps here too. Engine: reuse the compile cache, fix the KV cache size, and decide consciously about eager mode. Check the case that many replicas start at once, because shared storage divides its bandwidth. Finally question the goal: if traffic is predictable, starting ten minutes earlier by schedule is cheaper than all of this.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A team packs the weights into an image volume. The first start on a new machine is as slow as before. Was it useless?</summary>
+
+No. The first fetch on a machine carries the same bytes. The gain is in all later starts there, in the exact version through the digest, and in the access control of the registry. For new machines, fetch the image in advance, for example with a DaemonSet that runs on every machine with a GPU.
+
+</details>
+
+<details>
+
+<summary>Weights of 140 GB are on a network disk with 5 GB per second. How long do one server and eight servers need, and what would you change?</summary>
+
+One needs 28 seconds. Eight share the line, so each gets 0.625 GB per second and needs 224 seconds, nearly four minutes. Copies on local disks solve it, or a storage that gets faster with more readers, such as object storage with a streamer. Starting the servers one after the other helps the first ones, but not the last.
+
+</details>
+
+In the [lab](/labs/m43/), you measure both starts yourself. Now the server is up quickly. But who has installed the driver on the machine, and how do you see that its GPU is healthy and really working?
