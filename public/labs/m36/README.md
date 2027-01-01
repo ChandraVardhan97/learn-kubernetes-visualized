@@ -73,7 +73,7 @@ No container called kv-model exists, and port 8000 on your computer is free.
    python3 measure.py disturb
    ```
 
-5. Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to five minutes. Then choose the highest number of guests that you would promise.
+5. Run the shared workload with 1, 2, 4 and 8 guests at the same time. This takes one to six minutes. Then choose the highest number of guests that you would promise.
 
    ```bash
    python3 measure.py guests

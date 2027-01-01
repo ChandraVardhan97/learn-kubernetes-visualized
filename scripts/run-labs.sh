@@ -72,7 +72,7 @@ mkdir "$KV_TEST_ROOT/backups"
 source "$KV_TEST_BUNDLE/lab-env.sh"
 k() { kubectl --context kind-kv-lab "$@"; }
 node --import tsx scripts/run-lab-steps.ts "$mode"
-if [ "$mode" = all ]; then
+if [ "$mode" = all ] || [ "$mode" = kubernetes ]; then
   # Server dry-run needs two admission prerequisites owned by this cluster.
   # Pods that name a service account are refused, even in a dry run, until the account exists.
   k -n kv-lab create serviceaccount m11-reader

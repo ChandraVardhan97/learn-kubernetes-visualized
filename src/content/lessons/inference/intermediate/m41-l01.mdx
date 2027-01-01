@@ -1,0 +1,192 @@
+---
+{
+  "lessonId": "m41-l01",
+  "title": "Prefix caching",
+  "description": "Build prompts so that the server reads each text only once, estimate how long old notes survive, and find out who breaks your cache.",
+  "level": "intermediate",
+  "module": "m41",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": [
+    "m39-l03"
+  ],
+  "objectives": [
+    "Order a prompt so that the fixed part can be used again.",
+    "Name the usual reasons for a low hit rate, and find them.",
+    "Estimate how long old notes stay in the memory of a server."
+  ],
+  "concepts": [
+    {
+      "id": "m41-l01-order",
+      "title": "The order of a prompt",
+      "scene": "m41-l01-order"
+    },
+    {
+      "id": "m41-l01-talk",
+      "title": "Long conversations",
+      "scene": "m41-l01-order"
+    },
+    {
+      "id": "m41-l01-life",
+      "title": "How long do notes live?",
+      "scene": "m41-l01-life"
+    },
+    {
+      "id": "m41-l01-measure",
+      "title": "Hit rate and money",
+      "scene": "m41-l01-life"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Automatic prefix caching",
+      "url": "https://docs.vllm.ai/en/stable/features/automatic_prefix_caching/"
+    },
+    {
+      "title": "vLLM: Design of prefix caching",
+      "url": "https://docs.vllm.ai/en/stable/design/prefix_caching/"
+    },
+    {
+      "title": "vLLM: Security",
+      "url": "https://docs.vllm.ai/en/stable/usage/security/"
+    },
+    {
+      "title": "Paper: SGLang and RadixAttention",
+      "url": "https://arxiv.org/abs/2312.07104"
+    }
+  ],
+  "lab": "m41",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Seven times faster with one moved line
+
+Maya's helper gets the same instructions with every question: the house rules and the description of the menu, about 800 tokens. Somebody had put a useful line in front of them:
+
+```text
+Visit 4f1c. The time is 19:05:07. You are the helper of the restaurant ...
+```
+
+A guest asks six questions in a row. We measured the wait for each answer, and then we moved this line to the end, next to the question:
+
+| The time stands | Reused tokens | Wait for each answer |
+| --- | --- | --- |
+| at the beginning | 0% | 0.73 s |
+| at the end | 79% | 0.10 s |
+
+The text is the same, and so are the model and the server. Nothing had to be bought. In no other place do you get so much for one moved line, and in no other place is it so easy to lose it again without noticing.
+
+You know how it works from the last modules: every full block has a fingerprint that contains the one before it. In this lesson you use that knowledge like an engineer who has to keep the hit rate high for months.
+
+## From fixed to new
+
+Think of a prompt as layers. Ask for each part: how often does it change, and for how many guests is it the same?
+
+```text
+1. Rules for the helper            the same for everybody, for weeks
+2. Tools and their descriptions    the same for everybody, for days
+3. The menu, the documents         the same for many guests, for hours
+4. The customer                    the same for one guest
+5. The conversation so far         grows at the end
+6. Time, place, new question       new every time
+```
+
+Whatever changes breaks everything after it. So sort by how rarely things change, and put the rarest changes first. Two guests share layers 1 to 3. The second question of a guest shares 1 to 5.
+
+A common objection is: "But the model must know the time from the beginning." It does not matter where it stands. The model has read the complete prompt before it writes the first word.
+
+<Scene id="m41-l01-order" />
+
+## Who breaks the cache?
+
+If the hit rate is low, look for one of these. Each of them has happened to good teams:
+
+- **A date, an ID or a user name in the first lines.** Often added by a framework, without telling you.
+- **An unstable order.** Tools or documents come out of a dictionary or a database in another order each time. The content is the same, the text is not. Sort them.
+- **JSON that is written in two ways.** One space more, or the keys in another order, and the fingerprints differ.
+- **Cutting off the oldest messages.** When a conversation gets too long, many programs remove the first question. From this place on, everything has moved, and nothing fits any more. This happens with *every* further question. It is better to cut rarely and then a lot, for example down to half, or to replace the old part with a summary once.
+- **A changed template.** A new version of the model or the engine formats the messages differently. All old notes are worthless, once.
+
+To find the place, take two complete prompts *after* the chat template, turn them into tokens, and print the first position where they differ. If it is token 31 of 3,000, you know what to do.
+
+## Conversations and agents
+
+A chat is the best case for this cache. Each new question brings along everything that was said before, and all of it was read or written a moment ago. In our test, only the new question and the last block that was not full had to be read.
+
+Without the cache, a long conversation gets more expensive with every turn. Suppose each question and answer adds 500 tokens. After 20 turns, the server has read 500 + 1,000 + ... + 10,000 = 105,000 tokens. With the cache, it is about 10,000. For **agents**, this matters even more. A program that uses tools may call the model 50 times for one task, and each time it sends the whole history. Hit rates of more than 90% are normal there, and without them such a program would hardly be affordable.
+
+## How long do old notes live?
+
+Old notes stay in free blocks until somebody needs the space. So how long is that? A small sum gives you a feeling for it:
+
+```text
+lifetime = free memory for notes / memory of the new notes per second
+```
+
+Take the H100 with Qwen3-32B again: 7.1 GB for notes, 262,144 bytes per token, so 27,000 tokens. If the server reads and writes 3,000 new tokens per second, everything has been replaced after **9 seconds**. A guest who thinks for half a minute before the next question finds nothing any more.
+
+This surprises many people. The hit rate is great in a quiet test, and poor in the evening, when you need it most. What can you do?
+
+- Make space: 8-bit weights, shorter texts, or more GPUs.
+- Put old notes into the normal memory of the machine, or on a disk. Copying them back is often faster than calculating again. vLLM can do that with connectors such as LMCache, and the advanced level has a lesson about it.
+- Send a guest to the same server again. With four servers and a random choice, three of four questions arrive at a server that does not know the guest. A router can take care of this. It is a big topic of the advanced level.
+
+<Scene id="m41-l01-life" />
+
+## Measure it
+
+vLLM counts the tokens that it has looked up and the ones that it has found:
+
+```text
+rate(vllm:prefix_cache_hits_total[5m]) / rate(vllm:prefix_cache_queries_total[5m])
+```
+
+For a single request, start the server with `--enable-prompt-tokens-details`. Then `usage.prompt_tokens_details.cached_tokens` in the answer tells you how much was reused. Write it into your logs next to the TTFT.
+
+What is a good value? That depends on the texts. Calculate what is possible: if 800 of 1,000 tokens are fixed, 80% is perfect. The distance between possible and measured is your problem, not the number itself.
+
+And do not expect wonders from it in other places. The cache shortens the **reading**. The answer is still written token by token. If your service writes long texts for short questions, a perfect hit rate changes almost nothing.
+
+<RealLife title="the regular guest">
+A waiter who has served a table for an hour does not ask again who is allergic to nuts. When the waiter changes, everything has to be explained from the beginning.
+
+On a quiet afternoon the waiter remembers all guests of the day. On Saturday evening only those of the last ten minutes. It does not help to be angry about it. Write the important things on a card, or make sure that the same waiter comes back to the same table.
+</RealLife>
+
+<KeyPoints>
+- Sort a prompt from what never changes to what always changes. One moved line made our server seven times faster.
+- Times, IDs, unstable order and cutting the first messages are the usual reasons for a low hit rate.
+- In a conversation, the cache turns a cost that grows with the square into one that grows in a straight line.
+- Old notes live as long as free memory divided by new notes per second. On a busy GPU that can be seconds.
+- The cache helps with the first token, and not with the speed of writing.
+</KeyPoints>
+
+<MayBeAsked ask="An agent makes 40 model calls per task, and the bill is much higher than expected. How do you lower it without a worse result?">
+
+Look at the prompts first. In an agent, nearly everything is history, so the hit rate should be above 90%. Check that rules and tools come first in a stable order, that nothing with a time stands before them, and that history is only added at the end and never rewritten. Print two calls that follow each other and find the first difference. Then look at tool results: a page of 20,000 tokens is carried along in all later calls, so shorten it before it goes in. Then check that all calls of a task reach the same server. If you compress the history, do it rarely, because each time breaks the cache. Only then think about a smaller model for the easy calls.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A helper gets 2,000 tokens of rules, then the name of the guest, then 3,000 tokens of menu, then the question. What do two different guests share, and how would you change it?</summary>
+
+Only the 2,000 tokens of rules. The name stands before the menu and breaks everything after it. If the name moves behind the menu, they share 5,000 tokens, and a new guest costs only a few dozen tokens to read.
+
+</details>
+
+<details>
+
+<summary>The hit rate is 85% in the morning and 20% in the evening. Nobody has changed the prompts. What is your first idea?</summary>
+
+The notes do not live long enough. In the evening, more new tokens per second need the space, so old notes are gone before the guest asks again. Compare the number of new tokens per second with the free memory. If the sum says that they live for a few seconds, you need more space for notes or a second place to keep them.
+
+</details>
+
+In the [lab of this module](/labs/m41/), you move the line yourself. Reading is now cheap. The next two lessons make the writing cheaper: with smaller weights, and with guesses.

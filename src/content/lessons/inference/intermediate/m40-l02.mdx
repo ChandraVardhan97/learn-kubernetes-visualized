@@ -1,0 +1,221 @@
+---
+{
+  "lessonId": "m40-l02",
+  "title": "Add batching",
+  "description": "Let several guests work in the same step, give each step a limit, and watch short answers overtake long ones.",
+  "level": "intermediate",
+  "module": "m40",
+  "order": 2,
+  "minutes": 21,
+  "prerequisites": [
+    "m40-l01"
+  ],
+  "objectives": [
+    "Put the tokens of several requests into one calculation.",
+    "Write a scheduler with places and a token budget.",
+    "Find the mistakes that only show when guests disturb each other."
+  ],
+  "concepts": [
+    {
+      "id": "m40-l02-row",
+      "title": "One long row in code",
+      "scene": "m40-l02-row"
+    },
+    {
+      "id": "m40-l02-plan",
+      "title": "Write the plan",
+      "scene": "m40-l02-plan"
+    },
+    {
+      "id": "m40-l02-proof",
+      "title": "Test with more than one guest",
+      "scene": "m40-l02-plan"
+    },
+    {
+      "id": "m40-l02-limit",
+      "title": "What our loop cannot do",
+      "scene": "m40-l02-row"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: Orca",
+      "url": "https://www.usenix.org/conference/osdi22/presentation/yu"
+    },
+    {
+      "title": "Paper: Sarathi-Serve",
+      "url": "https://arxiv.org/abs/2403.02310"
+    },
+    {
+      "title": "PyTorch: FlexAttention",
+      "url": "https://docs.pytorch.org/docs/stable/nn.attention.flex_attention.html"
+    },
+    {
+      "title": "nano-vllm: A small engine to read",
+      "url": "https://github.com/GeeeekExplorer/nano-vllm"
+    }
+  ],
+  "lab": "m40",
+  "reviewed": "2026-12-31",
+  "testedWith": "PyTorch 2.13 from the vLLM 0.30.0 image, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Six guests at one door
+
+The second test of the [lab](/labs/m40/) sends six guests. The first one wants a story of 40 tokens, the second one only a hello. The engine from the starter file lets one in, works until the answer is complete, and then opens the door for the next one:
+
+```text
+Finished in step: guest 1: 40, guest 2: 45, guest 3: 55, guest 4: 60, guest 5: 80, guest 6: 85
+Part 2:  22.1 s, 85 steps, 5875 tokens read by the model
+```
+
+Guest 6 wanted five tokens and has to wait for 85 steps. (The engine in this test still has no notes, so it also reads far too much.) You know the cure from the last module. Now you write it.
+
+## One long row
+
+First look at how `model.py` can calculate for several guests at the same time. The work of a step is a list. Each entry has the new tokens of one request, and its notes:
+
+```python
+work = [([271], notes_of_A), ([5021], notes_of_B), ([1, 9690, 198, ...], notes_of_C)]
+```
+
+`step` puts all tokens into one row, and remembers how many belong to whom:
+
+```python
+counts = [1, 1, 100]
+x = embedding[all 102 tokens]        # one tensor with 102 rows
+```
+
+From here on, the matrices do not care. `F.linear(h, weights)` treats each row by itself, so 102 rows from three guests are the same as 102 rows from one. This is where batching wins: the weights go through the processor once.
+
+Only attention must separate the guests:
+
+```python
+for *parts, position, notes in zip(q.split(counts), k.split(counts), v.split(counts), positions, ...):
+    seen.append(self.attention(layer, *parts, position, notes))
+```
+
+Each guest gets a turn with their own notes. After that, `torch.cat(seen)` makes one row again.
+
+<Scene id="m40-l02-row" />
+
+## Your turn: write the plan
+
+This is what `plan` does at the moment: if nobody is working, let one guest in. Replace it. You need two things.
+
+**Fill the places.** As long as somebody waits and there is a place, let them in. Do not wait until the others are finished.
+
+**Share the budget.** One step may have at most `self.budget` tokens. Give it out until it is used up. A long prompt gets what is left, and goes on in the next step.
+
+One question is left: in which order? If a long prompt comes first, it takes the whole budget, and those who are writing stand still. So begin with the short pieces. Who writes needs one token, and that is always the shortest piece. Here is one way to do it:
+
+```python
+budget, work = self.budget, []
+for request in sorted(self.running, key=lambda request: len(self.new_tokens(request))):
+    tokens = self.new_tokens(request)[:budget]
+    if tokens:
+        work.append((request, tokens))
+        budget -= len(tokens)
+return work
+```
+
+That is the complete scheduler. vLLM does the same in 900 lines, because it must also think of memory, pictures, adapters and a dozen of other things. But when you read it now, you will find these lines again.
+
+One detail is already prepared in `step`: if a prompt was read only in part, there is no next token yet. The scores belong to a word in the middle of the prompt, and they are thrown away.
+
+```python
+if len(request.notes) < len(request.tokens):
+    continue
+```
+
+## What you get
+
+```text
+Finished in step: guest 1: 41, guest 2: 5, guest 3: 14, guest 4: 6, guest 5: 25, guest 6: 11
+Part 2:   4.3 s, 41 steps, 427 tokens read by the model
+```
+
+All six are done after 41 steps. Guest 2 is finished after 5. Guest 1 pays with a single extra step, because its first step was full. Guest 6 had to wait for a free place, and got the one of guest 2 or 4.
+
+<Scene id="m40-l02-plan" />
+
+## How do you know that it is right?
+
+With several guests, there is a new kind of mistake: somebody gets the words of somebody else. That is worse than a slow server. It could show private data to strangers.
+
+So the test lets every guest work alone first, and then all together. The first four tokens must be the same. It also looks at the biggest step, because a budget that is not kept is easy to overlook.
+
+You should know why we do not compare all tokens. In a batch, the processor adds the numbers in another order, and the last digits can differ. If two words have almost the same score, the other one can win, and from there the text is different. Both texts are fine. The real engines have the same problem, and vLLM describes it in its documentation about reproducible results.
+
+## What our engine cannot do
+
+Measure the time of a step with more and more guests, and you will see it grow much faster than with vLLM:
+
+| Guests who write | Our step | vLLM |
+| --- | --- | --- |
+| 1 | about 60 ms | 58 ms |
+| 4 | about 135 ms | 64 ms |
+| 16 | about 230 ms | 70 ms |
+
+The reason is the loop in attention. The big matrices are shared, but attention goes through 32 layers for every guest, one after the other, in slow Python, with small pieces. A good engine gives the whole row to the chip together with a list: which token belongs to which text, and where are its blocks? Then one program on the chip works on all of them at once. On a GPU this makes a much bigger difference, because every small piece of work has a fixed starting cost.
+
+This is what people mean by an **attention kernel** such as FlashAttention: the same mathematics as in our function, written so that the chip never waits.
+
+And three things are missing completely:
+
+- **Limits for memory.** Our notes grow until the computer has no more space. There is no admission check and no preemption.
+- **Guests who leave.** If somebody closes the connection, our engine writes on until the end.
+- **Dice.** We always take the best word.
+
+Each of these is a good exercise. The second one is about ten lines.
+
+<RealLife title="the shared taxi">
+A taxi that carries one passenger at a time is easy to run: no lists, no mistakes. A shared taxi earns more, but the driver needs a plan. Who gets in, who gets out, and in which order?
+
+And there is a new kind of mistake. With one passenger, nobody can get the wrong suitcase. With six, somebody has to check at every stop. That is the test with the first four words.
+</RealLife>
+
+## Mistakes that are easy to make
+
+**Changing a list while you go through it.** When a request is finished, it is removed from `self.running`. If you loop over the same list at that moment, Python skips the next guest. Loop over the plan, not over the list.
+
+**Letting guests in only when the batch is empty.** It works, all tests of the words pass, and it is static batching. That is why our test looks at the step in which guest 2 is finished.
+
+**Counting guests and not tokens.** A limit of 8 guests says nothing about the length of a step. One of them can bring 4,000 tokens.
+
+<KeyPoints>
+- All tokens of a step go through the big matrices as one row. Only attention treats each guest separately.
+- A scheduler needs two rules: fill free places at once, and give out a budget of tokens, short pieces first.
+- A prompt that was read only in part does not give a next token.
+- Test a batch against the same guests alone. A mix-up between guests is the worst mistake.
+- Real engines win with kernels that do attention for all guests in one go.
+</KeyPoints>
+
+<MayBeAsked ask="Two requests give different answers when they are in a batch than when they are alone, at temperature 0. Is that a bug?">
+
+It can be, and you find out by looking at where they differ. If the first tokens are already different, or words of the other request show up, it is a bug: a wrong mask, wrong positions or mixed-up notes. If both texts are the same for a while and then part at a place where two words had almost equal scores, it is rounding. Floating-point sums depend on the order, and the order changes with the size of the batch and with the kernel. Compare the scores before that place: they should agree up to a small tolerance. If somebody needs exactly the same text each time, fix the batch, or use an engine mode made for this, and accept that it is slower.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>The budget is 64. Three guests are writing, and a new one brings a prompt of 200 tokens. In how many steps is the prompt read?</summary>
+
+Each step has 64 - 3 = 61 tokens left for it. 61 + 61 + 61 = 183, so it needs a fourth step for the last 17. After the fourth step it has its first token.
+
+</details>
+
+<details>
+
+<summary>Why does the plan begin with the short pieces, and what would go wrong with the longest first?</summary>
+
+The writers need one token each. If they come first, they always get it, and nobody stands still. With the longest first, one big prompt would take the budget of several steps in a row, and all texts would stop for that time. Short first has a price too: if many short prompts keep coming, a long one gets only what is left. vLLM goes in order of arrival inside the batch.
+
+</details>
+
+Your engine now has places for many guests. But if ten of them ask about the same menu, it reads the menu ten times. In the next lesson you teach it to remember, and you open the door to the outside.

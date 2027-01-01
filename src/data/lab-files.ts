@@ -296,5 +296,57 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "fill.py",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m38": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "load.py",
+    "metrics.py",
+    "quality.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m39": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "pressure.py",
+    "steps.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m40": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "engine.sh",
+    "model.py",
+    "engine.py",
+    "engine_solution.py",
+    "check_engine.py",
+    "server.py",
+    "load.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m41": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "jobs.py",
+    "load.py",
+    "quality.py",
+    "run.sh",
+    "cleanup.sh"
+  ],
+  "m42": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "load.py",
+    "form.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

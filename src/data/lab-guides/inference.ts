@@ -350,4 +350,257 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m38: {
+    icon: 'loop',
+    summary: 'Find the load that your server can take, the reason why it is slow, and a change that breaks its answers.',
+    intro: 'You test one healthy model server and three sick ones. The numbers on your computer will differ from ours, and the shapes will be the same.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the healthy server', steps: setup, look: 'The model server is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'Model server', '64 places', 'ready'), cache('notes', 'KV cache', '512 MB', 'ready')],
+          works('you', 'server', 'docker run'), linked('server', 'notes')),
+        caption: 'This server has enough places, enough memory and big steps.',
+      },
+      {
+        id: 'lie', name: 'Three tests', title: 'One server, three results', steps: diagnose(), look: '64 guests who come when they want',
+        picture: picture([object('one', 'One question', '0.10 s', 'ready'), object('closed', '8 who wait', 'p95 1.2 s', 'active'), object('open', '64 who just come', 'p95 7.5 s', 'failed')]),
+        caption: 'All three are true. Only the last one tells you about a busy evening.',
+      },
+      {
+        id: 'sweep', name: 'Load', title: 'Raise the load', steps: solve(0), look: 'good requests/s',
+        note: 'The promise is twice the waiting time on an empty server. To set your own, use --ttft 1 --tpot 0.1 before the word sweep.',
+        picture: picture([terminal('guests', 'More and more guests'), pod('server', 'Model server', 'Up to 120 tokens/s', 'warning'), object('good', 'Good requests', 'Best in the middle', 'ready')],
+          works('guests', 'server'), works('server', 'good')),
+        caption: 'At some load the work goes flat, and the good answers go down. The best load is before that.',
+      },
+      {
+        id: 'baseline', name: 'Baseline', title: 'Save your baseline', steps: solve(1), look: 'A smaller change means nothing.',
+        picture: picture([object('first', 'baseline', 'Three runs', 'ready'), object('second', 'again', 'Three runs', 'ready')], linked('first', 'second')),
+        caption: 'The difference between two equal runs is your noise. Remember its size.',
+      },
+      {
+        id: 'quality', name: 'Quality', title: 'Is the short menu as good?', steps: solve(2), look: 'By pure luck',
+        picture: picture([object('long', 'Long menu', '51 of 60', 'ready'), object('short', 'Short menu', '38 of 60', 'failed')]),
+        caption: 'The short menu saves 28 tokens for each question, and it costs right answers.',
+      },
+      {
+        id: 'inside', name: 'Inside', title: 'Look into the healthy server', steps: solve(3), look: 'waiting in the queue',
+        picture: picture([object('queue', 'Queue', '0.0 s', 'ready'), object('read', 'Reading', '1.0 s'), object('write', 'Writing', '3.0 s')],
+          works('queue', 'read'), works('read', 'write')),
+        caption: 'Nobody waits here. Keep this picture in mind for the next step.',
+      },
+      {
+        id: 'sick', name: 'Three sick servers', title: 'What is wrong with a, b and c?', steps: solve(4), look: 'requests in the queue',
+        note: 'All three have a queue. The lines below it tell you why: places in the batch, memory for notes, or tokens in one step.',
+        picture: picture([pod('a', 'Server a', 'Queue', 'failed'), pod('b', 'Server b', 'Queue', 'failed'), pod('c', 'Server c', 'Queue', 'failed')]),
+        caption: 'The same complaint, three reasons, and none of them needs a faster chip.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'got worse',
+        picture: picture([object('baseline', 'Baseline', 'Saved', 'ready'), object('quality', 'Quality', 'Compared', 'ready'), pod('server', 'Server c', 'At most 32 tokens per step', 'warning')]),
+        caption: 'You can now measure, explain and check. The next labs use all three.',
+      },
+    ],
+  },
+  m39: {
+    icon: 'loop',
+    summary: 'See who writes, who waits and who is pushed out, and change it with one setting at a time.',
+    intro: 'Eight guests come to a server that has room for the notes of about four. You draw what happens to each of them, and then you try two cures.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start a server that is too small', steps: setup, look: 'KV cache size: 1,536 tokens',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'Model server', '', 'ready'), cache('notes', 'KV cache', '11 blocks for guests', 'warning')],
+          works('you', 'server', 'docker run'), linked('server', 'notes')),
+        caption: 'One block holds 128 tokens. That is enough for about four long texts.',
+      },
+      {
+        id: 'crowded', name: 'Crowded', title: 'Send eight guests', steps: diagnose(), look: 'stood still for',
+        picture: picture([cache('notes', 'KV cache', '100% full', 'failed'), object('first', 'Guests 1 to 4', 'Write', 'ready'), object('last', 'Guests 5 to 7', 'Pushed out', 'failed'), object('queue', 'Guest 8', 'Waits', 'warning')],
+          linked('first', 'notes')),
+        caption: 'Who came last is pushed out first. The text goes on later, at the same place.',
+      },
+      {
+        id: 'places', name: 'Fewer places', title: 'Let only four in', steps: solve(0), look: 'Guests pushed out',
+        picture: picture([object('inside', 'Four guests', 'Write without a pause', 'ready'), object('queue', 'Four guests', 'Wait in the queue', 'warning'), cache('notes', 'KV cache', 'Never full')],
+          linked('inside', 'notes')),
+        caption: 'Nobody stands still any more. The waiting has moved to the front.',
+      },
+      {
+        id: 'memory', name: 'More memory', title: 'Double the memory', steps: solve(1), look: 'Guests pushed out',
+        picture: picture([object('inside', 'Eight guests', 'All write', 'ready'), cache('notes', 'KV cache', '24 blocks for guests', 'ready')], linked('inside', 'notes')),
+        caption: 'Everything gets better at once. In real life, this is the setting that costs money.',
+      },
+      {
+        id: 'compare', name: 'Compare', title: 'Compare the three', steps: solve(2), look: 'First token, average',
+        note: 'Your computer has noise, as you know from the last lab. Look at the big differences only, or repeat the runs.',
+        picture: picture([object('crowded', 'Crowded', 'Long pauses', 'warning'), object('places', 'Four places', 'Long wait at the start', 'warning'), object('memory', 'More memory', 'Neither', 'ready')]),
+        caption: 'The first two do not differ in how much people wait, but in where they wait.',
+      },
+      {
+        id: 'steps', name: 'One step', title: 'What does one step cost?', steps: solve(3), look: 'One step takes about',
+        picture: picture([object('fixed', 'Fixed part', 'All weights', 'active'), object('guests', 'Each guest', 'Very little', 'ready'), pod('step', 'One step', '1 to 16 tokens')],
+          works('fixed', 'step'), works('guests', 'step')),
+        caption: 'The trip through the weights is paid once for all guests. That is why batching works.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'Answers with all tokens',
+        picture: picture([object('pushed', 'Pushed out', 'Seen', 'ready'), object('tokens', 'Tokens', 'None lost', 'ready')]),
+        caption: 'A guest who is pushed out loses time, and not a single word.',
+      },
+    ],
+  },
+  m40: {
+    icon: 'file',
+    summary: 'Three gaps in a small Python file. Close them, and you have an engine with batching, a cache and an API.',
+    intro: 'This lab is optional. It needs a bit of Python. If you get stuck, our version is in the same folder, and you can go on from there.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the workshop', steps: setup, look: 'The workshop is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([object('files', 'Your files', 'engine.py', 'active'), pod('box', 'Container', 'Python and PyTorch', 'ready')], works('files', 'box', 'copied for each test')),
+        caption: 'You change the file on your computer. Each test copies it into the container.',
+      },
+      {
+        id: 'slow', name: 'Slow', title: 'Test the slow engine', steps: diagnose(), look: 'not yet',
+        picture: picture([object('one', 'Part 1', 'Reads all again', 'failed'), object('two', 'Part 2', 'One guest at a time', 'failed'), object('three', 'Part 3', 'Forgets the menu', 'failed')]),
+        caption: 'The words are right, and the way there is far too long.',
+      },
+      {
+        id: 'write', name: 'Your turn', title: 'Write the three parts', steps: solve(0),
+        picture: picture([object('one', 'new_tokens()', '1 line', 'active'), object('two', 'plan()', 'About 10 lines', 'active'), object('three', 'remember(), look_up()', 'About 12 lines', 'active')]),
+        caption: 'The lessons of this module explain each part. Take one after the other.',
+      },
+      {
+        id: 'compare', name: 'Compare', title: 'Compare with our version', steps: solve(1),
+        picture: picture([object('mine', 'engine.py', 'Yours'), object('ours', 'engine_solution.py', 'Ours')], linked('mine', 'ours')),
+        caption: 'If your tests are green, your version is as good as ours. Different code is fine.',
+      },
+      {
+        id: 'use', name: 'Our version', title: 'Go on with a complete engine', steps: solve(2), look: 'All tested parts work.',
+        note: 'You can skip this step if your own version passes all three tests.',
+        picture: picture([object('one', 'Part 1', 'Done', 'ready'), object('two', 'Part 2', 'Done', 'ready'), object('three', 'Part 3', 'Done', 'ready')]),
+        caption: 'Compare the number of tokens with the first test: 62 and not 1,212 in part 1.',
+      },
+      {
+        id: 'serve', name: 'Open', title: 'Open the door', steps: solve(3), look: '"finish_reason"',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'Your engine', 'Port 8000', 'ready')], works('you', 'server', 'curl')),
+        caption: 'The same address and the same format as vLLM. A program would not notice the difference.',
+      },
+      {
+        id: 'race', name: 'Race', title: 'Measure your engine', steps: solve(4), look: 'All tokens per second',
+        note: 'If you saved a baseline in the lab Measure honestly, compare the two numbers. Our engine reached a third of vLLM.',
+        picture: picture([pod('tiny', 'Your engine', '17 tokens/s', 'warning'), pod('vllm', 'vLLM', '51 tokens/s', 'ready')]),
+        caption: 'These are our numbers. Now you know enough to say where the difference comes from.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'All tested parts work.',
+        picture: picture([pod('engine', 'Your engine', 'Notes, batch, cache', 'ready')]),
+        caption: 'You have built an inference engine.',
+      },
+    ],
+  },
+  m41: {
+    icon: 'token',
+    summary: 'Move one line, shrink the weights, let the server guess. Which change helps, and what does it cost?',
+    intro: 'You change one thing at a time and run the same four jobs. Two of the three changes have a price, and you will find it.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the usual server', steps: setup, look: 'The server is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'vLLM', '16 bits', 'ready')], works('you', 'server', 'docker run')),
+        caption: 'This is the server that you compare all changes with.',
+      },
+      {
+        id: 'before', name: 'Before', title: 'Run the four jobs', steps: diagnose(), look: 'prompt tokens reused',
+        picture: picture([object('time', 'Time', 'New each time', 'failed'), object('rules', 'Rules and menu', 'Read again', 'warning'), pod('server', 'vLLM', 'Reads everything')],
+          linked('time', 'rules'), works('rules', 'server')),
+        caption: 'The time stands at the beginning, so no old notes fit.',
+      },
+      {
+        id: 'order', name: 'Order', title: 'Change 1: move one line', steps: solve(0), look: 'prompt tokens reused',
+        picture: picture([object('rules', 'Rules and menu', 'Found', 'ready'), object('time', 'Time', 'At the end'), pod('server', 'vLLM', 'Reads the end only', 'ready')],
+          linked('rules', 'time'), works('time', 'server')),
+        caption: 'The wait gets much shorter. The speed of writing stays the same.',
+      },
+      {
+        id: 'bits', name: 'Bits', title: 'Change 2: smaller weights', steps: solve(1), look: 'Tell a story, tokens/s',
+        note: 'These three run in llama.cpp, because it can serve small formats on a normal processor. So compare them with each other, and not with vLLM.',
+        picture: picture([object('b16', '16 bits', '726 MB'), object('b8', '8 bits', '386 MB', 'ready'), object('b4', '4 bits', '229 MB', 'warning')]),
+        caption: 'Fewer bytes to read for each token means faster writing.',
+      },
+      {
+        id: 'quality', name: 'Quality', title: 'What did it cost?', steps: solve(2), look: 'got worse',
+        picture: picture([object('b8', '8 bits', 'Same answers', 'ready'), object('b4', '4 bits', 'More wrong prices', 'failed')]),
+        caption: 'On our machine, 8 bits changed no answer, and 4 bits made 14 of 60 worse.',
+      },
+      {
+        id: 'guess', name: 'Guess', title: 'Change 3: let the server guess', steps: solve(3), look: 'Copy a menu',
+        picture: picture([object('copy', 'Menu and code', 'Easy to guess', 'ready'), object('story', 'Story', 'Nothing to copy', 'failed'), pod('server', 'vLLM', 'Checks 8 words at once')],
+          works('copy', 'server'), works('story', 'server')),
+        caption: 'The answers are the same as before. Only the time changes, in both directions.',
+      },
+      {
+        id: 'crowd', name: 'Crowd', title: 'The same with eight guests', steps: solve(4), look: 'All tokens per second',
+        picture: picture([object('guests', 'Eight guests', '', 'active'), pod('server', 'vLLM', 'No time for guesses', 'warning')], works('guests', 'server')),
+        caption: 'A change that helps one guest can hurt eight. Test at your own load.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: 'got worse',
+        picture: picture([object('order', 'Old notes', 'Free', 'ready'), object('bits', 'Fewer bits', 'Test the answers', 'warning'), object('guess', 'Guesses', 'Test your load', 'warning')]),
+        caption: 'Three tricks, three prices. Now you know how to find them.',
+      },
+    ],
+  },
+  m42: {
+    icon: 'loop',
+    summary: 'Change the engine under the same guests. Which one wins, and when? And can a program read the answers?',
+    intro: 'Two engines, one model, one test. You decide with your own numbers, and you make both engines answer in a fixed format.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the first engine', steps: setup, look: 'The server is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('server', 'vLLM', '16 bits', 'ready')], works('you', 'server', 'docker run')),
+        caption: 'The engine that you know best goes first.',
+      },
+      {
+        id: 'first', name: 'First', title: 'Measure one guest, then eight', steps: diagnose(0), look: 'All tokens per second',
+        picture: picture([object('one', 'One guest'), object('eight', 'Eight guests', '', 'active'), pod('server', 'vLLM', '', 'ready')], works('one', 'server'), works('eight', 'server')),
+        caption: 'Two loads, because the answer can be different for each.',
+      },
+      {
+        id: 'format', name: 'Format', title: 'Can a program read the answers?', steps: diagnose(1), look: 'a program can use it',
+        note: 'Look at the last guest too. That guest has ordered nothing, and gets an order in perfect JSON.',
+        picture: picture([object('asked', 'Only asked', 'Often broken', 'failed'), object('schema', 'With a schema', 'Always readable', 'ready'), object('till', 'Program', 'Needs JSON')], works('asked', 'till'), works('schema', 'till')),
+        caption: 'The schema guarantees the form. It does not guarantee the truth.',
+      },
+      {
+        id: 'second', name: 'Second', title: 'Change the engine', steps: solve(0), look: 'All tokens per second',
+        picture: picture([terminal('you', 'The same tests'), pod('server', 'llama.cpp', '16 bits', 'ready')], works('you', 'server', 'same API')),
+        caption: 'No line of the test programs changes. That is worth a lot.',
+      },
+      {
+        id: 'again', name: 'Again', title: 'The same orders again', steps: solve(1), look: 'a program can use it',
+        picture: picture([object('schema', 'The same schema'), pod('server', 'llama.cpp', 'Makes a grammar', 'ready'), object('json', 'JSON', 'Always readable', 'ready')], works('schema', 'server'), works('server', 'json')),
+        caption: 'Inside, another program does the work. The result is the same.',
+      },
+      {
+        id: 'compare', name: 'Compare', title: 'Which one is faster?', steps: solve(2), look: 'All tokens per second',
+        picture: picture([object('one', 'One guest', 'A close race'), object('eight', 'Eight guests', 'vLLM is ahead', 'active')]),
+        caption: 'This is how it was on our machine. Yours has the last word.',
+      },
+      {
+        id: 'small', name: 'Small', title: 'Let the second engine do what it does best', steps: solve(3), look: 'All tokens per second',
+        note: 'Now two things are different, the engine and the weights. That is fine for a decision, and bad for an explanation.',
+        picture: picture([object('weights', 'Weights', '8 bits', 'ready'), pod('server', 'llama.cpp', 'Fast for one guest', 'ready')], works('weights', 'server')),
+        caption: 'For one guest it is clearly ahead now.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: '24 of 24',
+        picture: picture([object('laptop', 'One guest', 'llama.cpp, 8 bits', 'ready'), object('service', 'Many guests', 'vLLM', 'ready')]),
+        caption: 'The best engine depends on the guests.',
+      },
+    ],
+  },
 };

@@ -1,0 +1,203 @@
+---
+{
+  "lessonId": "m42-l03",
+  "title": "Which engine for which job?",
+  "description": "Turn a list of names into a decision: cross out what cannot work, test the two that are left with your own guests, and keep the door open for the next change.",
+  "level": "intermediate",
+  "module": "m42",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": [
+    "m42-l02"
+  ],
+  "objectives": [
+    "Write down what an engine must be able to do, and cross out the others.",
+    "Compare two engines fairly, and know which differences are not about the engine.",
+    "Plan a change of the engine that you can take back."
+  ],
+  "concepts": [
+    {
+      "id": "m42-l03-must",
+      "title": "First what it must do",
+      "scene": "m42-l03-choose"
+    },
+    {
+      "id": "m42-l03-test",
+      "title": "A fair test",
+      "scene": "m42-l03-choose"
+    },
+    {
+      "id": "m42-l03-night",
+      "title": "The night shift decides too",
+      "scene": "m42-l03-choose"
+    },
+    {
+      "id": "m42-l03-swap",
+      "title": "Keep the door open",
+      "scene": "m42-l03-swap"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Benchmark tools",
+      "url": "https://docs.vllm.ai/en/stable/benchmarking/cli/"
+    },
+    {
+      "title": "vLLM: Supported models",
+      "url": "https://docs.vllm.ai/en/stable/models/supported_models/"
+    },
+    {
+      "title": "SGLang: Documentation",
+      "url": "https://docs.sglang.io/"
+    },
+    {
+      "title": "llama.cpp: HTTP server",
+      "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md"
+    }
+  ],
+  "lab": "m42",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Two engines, two winners
+
+We served the same model on the same machine with two engines, and sent the shared workload of this course to both. All tokens per second:
+
+| Engine and weights | One guest | Eight guests |
+| --- | --- | --- |
+| vLLM, 16 bits | 19 | 93 |
+| llama.cpp, 16 bits | 20 | 30 |
+| llama.cpp, 8 bits | 41 | 51 |
+
+Which engine is the best? With one guest, llama.cpp with 8 bits writes twice as much as vLLM. With eight guests, vLLM is ahead, although its weights are twice as big. And if you compare the lines with 16 bits, vLLM with eight guests does three times the work of llama.cpp.
+
+So a blog could write "llama.cpp beats vLLM", another one "vLLM beats llama.cpp", and both would show honest numbers from the same machine. The question "Which engine is the best?" has no answer. "Which one is best for *this* job?" has one, and this lesson shows how to find it.
+
+## First what it must do
+
+Do not begin with speed. Begin with the things without which nothing works. Write them down before you look at any engine:
+
+1. **The model.** Is it supported, in the format that you want, and not only "it loads somehow"? New kinds of models often arrive in vLLM and SGLang first.
+2. **The chip.** All of your chips, also the ones that you will get next year.
+3. **What you need from it**: schemas, tool calls, pictures, small trained additions to a model (LoRA), a certain API.
+4. **The load.** One person, or 300 at the same time?
+5. **The rules.** License, support, where the image comes from, and whether security problems are repaired quickly.
+
+A "no" on one of these ends it, and no speed can repair that. After this step, two or three names are left, and often it is the same two for most services with many guests: vLLM and SGLang.
+
+<Scene id="m42-l03-choose" />
+
+## A fair test
+
+You know how to measure since the first module of this level. When you compare two *engines*, there are extra traps, because so many things change together:
+
+- **The same weights.** Same format, same revision. Our table breaks this rule in the last line on purpose. If you want to *decide*, you may compare the best setup of each. If you want to *explain*, change one thing only.
+- **The same number of written tokens.** If one engine stops earlier, it looks faster. Fix the length for the speed test, and test the content separately.
+- **The same text at the entrance.** The chat template can differ. Compare the number of prompt tokens in the answers.
+- **The same memory for notes.** The option has another meaning in each engine. Read at the start how many tokens really fit.
+- **Prefix caching on or off in both.** Many surprising benchmarks are only that.
+- **Each engine tuned by somebody who likes it.** An hour of work on engine A and default values on engine B measures your love, not the engine.
+- **The same moment.** Our cloud machine changes its speed by a factor of two between hours. Go back and forth: A, B, A, B.
+
+Take the load that you expect, plus one level above and one below. At which load are both still inside your promise, for example a TTFT p95 below one second? The highest load that keeps the promise is the number you can turn into money: it tells you how many GPUs you must buy.
+
+### Why the results look as they do
+
+Try to explain the result before you believe it. In ours, llama.cpp with 16 bits falls back with eight guests. The TTFT shows where: half of the guests wait more than 6.9 seconds for the first word, and with vLLM it is 0.7 seconds. So it is slow at **reading**. This processor has special circuits for sums with whole tables of numbers in the format bfloat16. The model is stored in this format, and vLLM uses a library from Intel that is made for such circuits. In our GGUF file, the numbers are stored as float16, another format with 16 bits. We think that this is the main reason, but we have not proved it.
+
+One test speaks for it. We repeated the lab on a laptop with an AMD Ryzen 7 5800H, which does not have these circuits. vLLM calculates with 32 bits there, because bfloat16 would be even slower. All tokens per second:
+
+| Ryzen laptop | One guest | Eight guests |
+| --- | --- | --- |
+| vLLM, 32 bits | 10 | 25 |
+| llama.cpp, 16 bits | 27 | 46 |
+| llama.cpp, 8 bits | 36 | 48 |
+
+Now llama.cpp wins both columns. The engines, the model and the guests are the same, and only the computer is another one. So a result from somebody else's machine is a reason to test, not a decision.
+
+A result that you can explain tells you when it will change. A result that you cannot explain is only a photo of one evening.
+
+## The night shift decides too
+
+Suppose that two engines are equally fast, within the noise. That happens often, because they learn from each other. What decides then?
+
+- **Who gets it running again at three in the morning?** An engine that your team knows is worth more than 5% of speed.
+- **What can you see?** Good metrics, clear logs, a health check that tells the truth.
+- **How long does a start take?** This matters each time you add a server or repair one.
+- **How do updates feel?** Read the release notes of the last six months. How often did an option disappear?
+- **What works with it?** Tools for Kubernetes, such as the ones in the advanced level, support some engines better than others.
+
+Put the result on one page: the musts, the two candidates, the numbers with their noise, the decision, and one sentence that says *what would change your mind*. In a year, somebody will ask why. Perhaps it will be you.
+
+## Keep the door open
+
+You will change the engine one day, or at least its version, which is nearly the same work. Make it cheap now:
+
+- **Use the common API.** Then a change of the engine is a change of the address. You did exactly this in the lab: all test programs worked without a single new line.
+- **Give the model your own name.** If the programs ask for `support-chat` and not for `Qwen/Qwen3-32B-FP8`, you can change what is behind it. In vLLM, the option is called `--served-model-name`, and in llama.cpp `--alias`.
+- **Keep special options in one place.** Each engine has fields that the others do not know. Some servers refuse an unknown field, and others ignore it silently, which is worse.
+- **Keep your tests.** Workload, quality questions and accepted limits belong into the same repository as the settings.
+
+So the program knows three things, and none of them says which engine is running:
+
+```bash
+ENGINE_URL=http://chat-engine:8000/v1
+ENGINE_MODEL=support-chat
+ENGINE_TIMEOUT_SECONDS=60
+```
+
+Then a change looks like every careful release: the new one next to the old one, 5% of the guests, compare speed and quality, and then all. The old one stays ready until you are sure.
+
+<Scene id="m42-l03-swap" />
+
+<RealLife title="the test for a new oven">
+Maya needs an oven. The salesperson talks about 450 degrees. Maya has a list: it must fit through the door, it needs normal power, and it must bake 40 breads per hour. Two ovens are left.
+
+Both get the same dough on the same morning. One is a little quicker, but nobody in town can repair it. Maya buys the other one, and writes on the back of the bill: "Look again if we need more than 60 breads per hour."
+</RealLife>
+
+## Mistakes that are easy to make
+
+**Changing the engine to solve another problem.** If your hit rate is 0% because of a time in the prompt, each engine will be slow. First repair what you know from the last modules. It often brings more than any change of the engine.
+
+**Choosing for the biggest day.** Three users today and perhaps 10,000 next year: start with what is easy, keep the door open, and test again at 100.
+
+**Taking a benchmark from a project about itself.** It is rarely a lie, and always a choice. Look for the model, the load and the version of the *other* engine. That one is often older.
+
+<KeyPoints>
+- There is no best engine, only one for a model, a chip and a load. On our machine, the winner changed between one guest and eight.
+- First cross out what cannot do the job. Then test two, with your own texts and at your own load.
+- Same weights, same length, same memory, both well tuned, back and forth. Otherwise you compare something else.
+- If the speed is equal within the noise, take the one that your team can run at night.
+- The common API, your own model name and good tests make the next change cheap.
+</KeyPoints>
+
+<MayBeAsked ask="How would you choose between vLLM and SGLang for a new service?">
+
+Say first that both are good defaults, and that the answer depends on the workload. List the musts: model and format, chips, tool calls, schema, LoRA, and support from the platform that will run it. If both pass, describe the traffic: many calls with long shared beginnings and branches speak for testing SGLang carefully, a wide mix of models and hardware speaks for vLLM. Then test both with recorded traffic, same weights and same memory for notes, at the expected load and at the edge of the promise, several runs in turns. Look at goodput under the SLO and not at the peak throughput. If the difference is below the noise, choose by operations: knowledge in the team, metrics, start time, and integration. And keep the OpenAI API as the border, so that the decision can be changed.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A colleague shows that engine B is 30% faster. Its average answer has 180 tokens, and with engine A it has 240. What do you say?</summary>
+
+The guests got different work. Shorter answers finish earlier and look faster, even if each token takes the same time. Compare tokens per second and TPOT, repeat the test with a fixed number of tokens, and find out why the lengths differ. Perhaps the template or the stop rule is not the same, and then the quality can differ too.
+
+</details>
+
+<details>
+
+<summary>With one guest, engine A is faster, and with 100 guests, it is engine B. Your service has 5 guests on average and 60 in the evening. What do you test?</summary>
+
+Test at 5, at 60 and a bit above, because that is when you need the most GPUs and when guests are most likely to wait. At 5, both are probably fast enough, and then the difference does not matter. Choose the one that keeps the promise at 60 with fewer servers.
+
+</details>
+
+You have measured, tuned, built and compared engines. In all labs, there was one server on one machine, and you started it by hand. In the [lab](/labs/m42/), you do this one more time. After that, Kubernetes takes over: it finds a place for the server, starts it again after a crash, and sends the guests to the right one.

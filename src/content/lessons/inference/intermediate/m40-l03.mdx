@@ -1,0 +1,200 @@
+---
+{
+  "lessonId": "m40-l03",
+  "title": "Add a prefix cache and an API",
+  "description": "Teach your engine to use old notes again, give it the same door as vLLM, and let the two race.",
+  "level": "intermediate",
+  "module": "m40",
+  "order": 3,
+  "minutes": 22,
+  "prerequisites": [
+    "m40-l02"
+  ],
+  "objectives": [
+    "Store notes by fingerprint, and find the longest known beginning.",
+    "Connect an engine that works in steps with guests who come at any time.",
+    "Explain where a real engine is faster than yours, and why."
+  ],
+  "concepts": [
+    {
+      "id": "m40-l03-book",
+      "title": "The book of fingerprints",
+      "scene": "m40-l03-book"
+    },
+    {
+      "id": "m40-l03-find",
+      "title": "Look up a beginning",
+      "scene": "m40-l03-book"
+    },
+    {
+      "id": "m40-l03-door",
+      "title": "The door",
+      "scene": "m40-l03-door"
+    },
+    {
+      "id": "m40-l03-race",
+      "title": "The race against vLLM",
+      "scene": "m40-l03-door"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Automatic prefix caching",
+      "url": "https://docs.vllm.ai/en/stable/design/prefix_caching/"
+    },
+    {
+      "title": "OpenAI: Chat completions API",
+      "url": "https://platform.openai.com/docs/api-reference/chat"
+    },
+    {
+      "title": "MDN: Server-sent events",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+    },
+    {
+      "title": "vLLM: Architecture",
+      "url": "https://docs.vllm.ai/en/stable/design/arch_overview/"
+    }
+  ],
+  "lab": "m40",
+  "reviewed": "2026-12-31",
+  "testedWith": "PyTorch 2.13 from the vLLM 0.30.0 image, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The same menu, again
+
+The third test sends two guests with the same menu and different questions, and a third one with another word at the start. The engine reads 375 tokens for each of them, and needs the same time for all three.
+
+You know from the last module how to do better: cut the text into blocks, give each full block a fingerprint, and keep the notes in a book. The function for the fingerprints is already there:
+
+```python
+def fingerprints(tokens):
+    before, result = b"", []
+    for start in range(0, len(tokens) - BLOCK + 1, BLOCK):
+        before = hashlib.sha256(before + repr(tokens[start:start + BLOCK]).encode()).digest()
+        result.append(before)
+    return result
+```
+
+Look at `before`. It goes into the next hash, and this makes the chain. Look also at the end of `range`: a block that is not full does not get a fingerprint.
+
+## Your turn: remember
+
+When a request is finished, the engine calls `remember`. Go through the fingerprints of its text. For each one that is not in the book yet, cut out the notes of this block:
+
+```python
+self.book[fingerprint] = request.notes.piece(number * BLOCK, (number + 1) * BLOCK)
+```
+
+One question needs a second of thinking: *which* text? The request has the tokens of the prompt and of the answer. But the last token of the answer was chosen and never read, so it has no notes. Take only the tokens that are in the notes, and you are safe.
+
+Then keep the book small. `self.book` is an ordered dictionary with the oldest entry first. If there are more than `self.blocks` entries, throw away the first one. And when an entry is used, move it to the end. Together, that is LRU in two lines:
+
+```python
+self.book.move_to_end(fingerprint)       # somebody has used it
+self.book.popitem(last=False)            # the oldest one goes
+```
+
+## Your turn: look up
+
+Before a guest starts, the engine calls `look_up`. Go through the fingerprints of the prompt, collect the pieces from the book, and **stop at the first one that is missing**. Then join the pieces, and the request starts with these notes.
+
+The clever part is that nothing else has to change. `new_tokens` returns everything that is not in the notes. If 352 of 375 tokens are there already, it returns 23. You wrote this line two lessons ago, and it works for a case that you had not thought of. Good engines are built in this way: one idea, "read what is not in the notes", covers prompts, answers, pieces and old notes.
+
+There is a trap at the end. What if the *whole* prompt is in the book? Then there is nothing to read, so there are no scores, and the engine would wait for ever. That is why `look_up` must leave out the last token.
+
+```text
+new text          375 tokens,    0 reused,  1.63 s
+same beginning    375 tokens,  352 reused,  0.69 s
+other beginning   373 tokens,   16 reused,  1.59 s
+```
+
+The time is for the prompt and eight tokens of the answer. The third line shows 16 reused tokens, although the guest changed the first word. Can you guess why? Before the question stands the chat template, with the same first sentence for everybody: "You are a helpful AI assistant ...". One block of it is equal for all.
+
+<Scene id="m40-l03-book" />
+
+## The door
+
+An engine without a door is a program for one person. `server.py` gives it the same address as vLLM: `/v1/chat/completions`. There is one real difficulty. The engine works in steps, one after the other. Guests come at any time, and each of them wants an open connection.
+
+The usual solution has two sides:
+
+- **One thread for the engine.** Only this one touches the scheduler and the notes. It repeats: take new requests from the inbox, do a step.
+- **One thread for each guest.** It cuts the text into tokens, puts the request into the inbox, and then waits for its tokens in a small queue of its own.
+
+Because only one thread touches the engine, nobody needs locks, and nobody can see half-finished lists. vLLM does the same on a bigger scale: the API runs in one process and the engine in another, and they send each other messages.
+
+Two details in the door come from real life. Some signs, such as an emoji, consist of several tokens. If you send each token as text at once, the guest sees broken letters. So the door always turns *all* tokens into text and sends only what is new and complete. And while the engine has nothing to do, it waits at the inbox and does not run in circles. A loop without this would heat a processor core all night.
+
+<Scene id="m40-l03-door" />
+
+## The race
+
+`load.py` from the measuring module does not know whom it talks to. It sends the shared workload to port 8000. So you can test your engine with the same tool as vLLM. This is the result on our machine, with four guests:
+
+| | Tiny engine | vLLM |
+| --- | --- | --- |
+| Tokens per second | 17 | 51 |
+| Time per token, p50 | 0.20 s | 0.07 s |
+| First token, p95 | 7.9 s | 2.1 s |
+
+A third of the speed, with less than 500 lines that you understand completely. Not bad. But now compare the hard test, with 64 guests who come when they want. The average wait for the first token was 53 seconds with our engine, and 2 to 4 seconds with vLLM. An engine that is three times slower on average has already collapsed when the other one is still fine.
+
+Where does the rest come from? You know most of it already:
+
+1. Reading with 16 bits and special instructions of the chip: about 10 times faster for prompts.
+2. Attention for all guests in one go, and not in a Python loop.
+3. Blocks that are written in place. Ours are copied for every token.
+4. Text and tokens are handled in other processes. In ours, Python does only one thing at a time.
+
+Nothing on this list is magic. It is years of work by many people on the slowest line of the moment. And you now know how to find that line.
+
+<RealLife title="the first own restaurant">
+Maya's first kitchen had one stove and a window to the street. Everything that a restaurant needs was there: orders, a queue, a cook, plates. The big restaurant next door was faster in every way.
+
+But she knew each step in her kitchen, and when she later hired ten cooks, she knew what to ask them. You do not build a small one because it is better. You build it so that the big one is no longer a mystery.
+</RealLife>
+
+## Mistakes that are easy to make
+
+**Keeping a view and not a copy.** `keys[:, 0:16]` in PyTorch is only a window into the big tensor. If you put it into the book, the whole text stays in memory, although you wanted to keep 16 tokens. That is why `piece` calls `.clone()`.
+
+**A hash that is too simple.** Python's own `hash()` is short and made for speed. If two different texts get the same fingerprint, one guest gets the notes of another one. Use SHA-256, or compare the tokens as well.
+
+**Opening the door to the world.** The server has no login and no limits. Our start script publishes the port on 127.0.0.1 only, so nobody else can reach it. Keep it that way.
+
+<KeyPoints>
+- The book maps the fingerprint of a block to its notes. The oldest entries go first.
+- Look up from the beginning and stop at the first miss. The last token must always be read.
+- One thread owns the engine. Guests talk to it through an inbox, and each has a queue for the answer.
+- With the same API, the same measuring tool works for every engine.
+- Real engines win with better number formats, kernels, memory in place and separate processes.
+</KeyPoints>
+
+<MayBeAsked ask="Design the inside of a model server: one GPU, many clients, streamed answers.">
+
+Draw three parts. First the front: it accepts HTTP, checks the request, applies the chat template and makes tokens, and it can run in several processes. Then a queue to a single engine loop, which owns the scheduler, the KV cache and the GPU, and works in steps. Then the way back: each step gives new tokens, which go to the right client through a queue for each request, are turned into text piece by piece and sent as server-sent events. Then name the hard cases before you are asked: a client who disconnects must free the place, a slow client must not stop the loop, the queue needs a limit, and one bad request must not kill the engine for all others.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A prompt has 64 tokens, the block size is 16, and the same prompt was served a minute ago. How many tokens does your engine read, and why not 1?</summary>
+
+16. The fingerprints are made from the first 63 tokens, because the last one must be read. That gives 3 full blocks, or 48 tokens. The remaining 16 are read again. vLLM has the same effect: it usually calculates a whole block again, only to get the scores of the last token.
+
+</details>
+
+<details>
+
+<summary>A guest closes the browser in the middle of an answer. What happens in your engine, and what would you change?</summary>
+
+It writes until the end for nobody, and the place stays taken. The thread of the guest gets an error when it tries to send. Catch this error there, mark the request as cancelled, and let the engine remove it from the list before the next plan. Do not remove it from the thread of the guest, because only one thread may touch the engine.
+
+</details>
+
+If you have done all three parts, you have built an inference engine. The [lab](/labs/m40/) checks it and lets you talk to it. From now on, we use the big ones again. The next module asks how to make them do less work for the same answer.

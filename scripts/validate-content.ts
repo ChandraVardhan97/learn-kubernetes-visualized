@@ -25,8 +25,6 @@ for(const scene of scenes){
   for(const m of frame.metrics??[])if(m.max<=0||m.value<0||m.value>m.max)errors.push(`${scene.id}: invalid metric scale`);
  }
 }
-// Going further keeps its own shorter format.
-const storyLevels=new Set(['foundations','intermediate','advanced']);
 const lessonIds=new Set<string>();const conceptIds=new Set<string>();
 for(const {data:d,text,file} of lessons){
  if(lessonIds.has(d.lessonId))errors.push(`Duplicate lesson ID: ${d.lessonId}`);lessonIds.add(d.lessonId);
@@ -38,7 +36,7 @@ for(const {data:d,text,file} of lessons){
  if(/\b(lorem ipsum|TODO|coming soon|TBD)\b/i.test(text))errors.push(`${file}: placeholder content`);
  if(!/## .*?(mental|model|understand)/i.test(text))errors.push(`${file}: mental-model section missing`);
  const course=modules.find(m=>m.id===d.module)?.course??'kubernetes';
- if(storyLevels.has(d.level))for(const part of ['<RealLife','<KeyPoints',course==='inference'?'<MayBeAsked ask=':'<ExamTip for='])if(!text.includes(part))errors.push(`${file}: ${part.slice(1)} note missing`);
+ for(const part of ['<RealLife','<KeyPoints',course==='inference'?'<MayBeAsked ask=':'<ExamTip for='])if(!text.includes(part))errors.push(`${file}: ${part.slice(1)} note missing`);
  if(!text.includes('<details>')||!text.includes('```'))errors.push(`${file}: prediction question or code example missing`);
  if(!labPages.some(page=>page.module.id===d.module&&text.includes(`/labs/${page.id}/`)))errors.push(`${file}: lab reference missing`);
 }

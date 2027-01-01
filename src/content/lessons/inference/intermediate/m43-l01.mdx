@@ -1,0 +1,265 @@
+---
+{
+  "lessonId": "m43-l01",
+  "title": "Probes, shared memory and slow starts",
+  "description": "Find out why Kubernetes stops a healthy model server again and again, and write a Deployment that gives it time without hiding real problems.",
+  "level": "intermediate",
+  "module": "m43",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": [
+    "m21-l03",
+    "m05-l03"
+  ],
+  "objectives": [
+    "Give each of the three probes the right question.",
+    "Calculate how much patience a startup probe needs.",
+    "Name the settings that every Pod with vLLM needs."
+  ],
+  "concepts": [
+    {
+      "id": "m43-l01-killed",
+      "title": "A healthy server is stopped",
+      "scene": "m43-l01-probes"
+    },
+    {
+      "id": "m43-l01-probes",
+      "title": "Three probes, three questions",
+      "scene": "m43-l01-probes"
+    },
+    {
+      "id": "m43-l01-shm",
+      "title": "Shared memory",
+      "scene": "m43-l01-shm"
+    },
+    {
+      "id": "m43-l01-stop",
+      "title": "A calm end",
+      "scene": "m43-l01-probes"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Configure liveness, readiness and startup probes",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    },
+    {
+      "title": "vLLM: Using Kubernetes",
+      "url": "https://docs.vllm.ai/en/stable/deployment/k8s/"
+    },
+    {
+      "title": "Volumes: emptyDir",
+      "url": "https://kubernetes.io/docs/concepts/storage/volumes/#emptydir"
+    },
+    {
+      "title": "Pod lifecycle: Termination",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination"
+    }
+  ],
+  "lab": "m43",
+  "reviewed": "2026-12-31",
+  "testedWith": "llama.cpp server b13849 on Kubernetes 1.37 (kind); GPU parts from the documentation of vLLM and the GPU Operator 26.7"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Never ready
+
+A model server runs well when you start it by hand. In the cluster, it looks like this:
+
+```text
+NAME                        READY   STATUS    RESTARTS     AGE
+m43-model-fd694c89d-h4g96   0/1     Running   2 (9s ago)   62s
+```
+
+The log has no error. It ends in the middle of the work, as if somebody had pulled the plug:
+
+```text
+Fetching the weights: 386 MB, at most 10 MB per second ...
+  53 of 386 MB
+  110 of 386 MB
+  162 of 386 MB
+  214 of 386 MB
+```
+
+Somebody did pull the plug. The events of the Pod say who: `Container model failed liveness probe, will be restarted`. The server needs 45 seconds to start, and Kubernetes waited for 25. So it began again, was stopped again, and would go on like this for ever. Everybody did the job as ordered, and nothing works.
+
+This is the most common problem with model servers on Kubernetes, because they break a silent assumption: that programs start in a few seconds. A model with 33 GB can need five or ten minutes.
+
+## Understand the three questions
+
+Kubernetes can ask a container three questions, again and again. Each has another consequence:
+
+| Probe | The question | If the answer is no |
+| --- | --- | --- |
+| Startup | Have you finished starting? | Ask again, up to a limit |
+| Readiness | Can you take guests now? | No new guests |
+| Liveness | Are you still alive? | Restart the container |
+
+In our example, there were only the last two. The liveness probe asked a server that was still fetching its weights. No answer, no answer, no answer, restart.
+
+The repair is a startup probe. As long as it has not passed *once*, the other two are not asked at all:
+
+```yaml
+startupProbe:
+  httpGet: { path: /health, port: 8000 }
+  periodSeconds: 5
+  failureThreshold: 120    # 120 times 5 seconds: at most 10 minutes.
+readinessProbe:
+  httpGet: { path: /health, port: 8000 }
+  periodSeconds: 5
+livenessProbe:
+  httpGet: { path: /health, port: 8000 }
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6      # One minute without an answer, and it is restarted.
+```
+
+Why not simply write `initialDelaySeconds: 600` into the liveness probe? Because then nobody would look for ten minutes, even if the start took only one. The startup probe looks every five seconds, and is done at the first yes.
+
+How much patience is right? Measure a start in the worst case: a new machine, no image, no weights. Then double it. If the start takes four minutes, allow ten. Too much patience has a small price, a broken server is noticed a bit later. Too little has a big one: it never starts.
+
+<Scene id="m43-l01-probes" />
+
+## A yes that is not true
+
+`/health` of vLLM says that its processes are alive. It does not say that the GPU can still calculate. In rare cases, an engine hangs and still says yes. Newer versions of vLLM have a second address, `/health_generate`, that really lets the model write something. The documentation recommends it for the **readiness** probe, and not for liveness: a full server can answer it slowly, and to restart a server because it is busy would make everything worse.
+
+This is a rule for all probes. **Liveness must never depend on load.** Imagine four busy servers. One is too slow for its probe and is restarted. Its guests go to the other three, which now become too slow as well. Within two minutes, all of them are starting at the same time, and nobody answers. The probe was meant to help, and it has turned a slow evening into a dark one.
+
+## A table that is too small
+
+With one GPU, everything runs. Then somebody sets `--tensor-parallel-size 2`, and vLLM crashes at the start with a message about shared memory, or it simply hangs.
+
+With several GPUs, vLLM starts one process for each. These processes work on the same step and have to exchange data all the time. For that, they use a piece of memory that both can see: `/dev/shm`. A container gets 64 MB of it, no matter how big the machine is:
+
+```text
+Filesystem      Size  Used Avail Use% Mounted on
+shm              64M     0   64M   0% /dev/shm
+```
+
+In Docker, you have solved this with `--shm-size 1g` in every lab. In Kubernetes, there is no such option. You put a volume there that lives in memory:
+
+```yaml
+volumeMounts:
+  - name: shm
+    mountPath: /dev/shm
+volumes:
+  - name: shm
+    emptyDir:
+      medium: Memory
+      sizeLimit: 2Gi       # It counts towards the memory limit of the container.
+```
+
+Look at the last line. What is written there counts as memory of the Pod. If the limit of the container is too tight, it is stopped with `OOMKilled`, and the reason is easy to miss.
+
+<Scene id="m43-l01-shm" />
+
+## A calm end
+
+A server also has to stop, for example at an update. Kubernetes sends it a signal, waits, and then switches it off hard. The usual time is 30 seconds. A long answer of a language model can take two minutes, and then it ends in the middle of a word.
+
+Three settings help:
+
+```yaml
+terminationGracePeriodSeconds: 180
+containers:
+  - name: model
+    lifecycle:
+      preStop:
+        sleep: { seconds: 10 }   # Time for the gateway to learn that this Pod is leaving.
+```
+
+The third one is an option of the engine. vLLM can be told with `--shutdown-timeout` how long it may finish its running requests after the signal. Its normal value is 0, which means: stop at once. Test it: ask for a long story, delete the Pod, and see whether the story comes to its end.
+
+And one more trap at updates: with a normal rolling update, the new server is started *before* the old one goes. For this it needs a second free GPU. If there is none, the new Pod stays `Pending` for ever, and the update hangs. Either keep a GPU free, or choose `maxSurge: 0` and accept that you have one server less for some minutes.
+
+## All together
+
+This is a Deployment for vLLM, as we would write it today. We could not run it here, because our test machine has no GPU. Each single part is explained above or in the last module:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-chat
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+  selector:
+    matchLabels: { app: support-chat }
+  template:
+    metadata:
+      labels: { app: support-chat }
+    spec:
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.36.0        # Better still, with its digest.
+          args: [Qwen/Qwen3-32B-FP8, --served-model-name=support-chat, --max-model-len=16384, --shutdown-timeout=120]
+          ports: [{ containerPort: 8000 }]
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 240
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "8", memory: 48Gi }
+            limits: { memory: 64Gi, nvidia.com/gpu: 1 }
+          volumeMounts:
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 2Gi }
+```
+
+One thing is missing on purpose: the place for the weights. As it is, each start fetches 33 GB from the internet. That is the next lesson.
+
+<RealLife title="the new cook">
+On the first day, a new cook needs an hour to unpack the knives, heat the oven and read the recipes. If the boss looks in after five minutes, sees no food, and sends the cook home, the next one begins at zero. In the evening, twelve cooks have been there, and nobody has eaten.
+
+"Are you ready?" is a good question in the first hour. "Do you still breathe?" is a good question later. And nobody should be sent home because the kitchen is full of orders.
+</RealLife>
+
+<KeyPoints>
+- A server that is restarted again and again without an error in its log has usually lost against the liveness probe. The events tell you.
+- A startup probe holds the other probes back until the first yes. Allow twice the time of the slowest start.
+- Readiness decides about new guests, liveness about a restart. Liveness must not depend on load.
+- With several GPUs, vLLM needs a bigger /dev/shm. It counts towards the memory limit.
+- Give running answers time to finish, and think of the GPU that a rolling update needs.
+</KeyPoints>
+
+<MayBeAsked ask="A vLLM Pod is in CrashLoopBackOff. How do you find the reason?">
+
+Separate "it stops itself" from "somebody stops it". Look at the last state of the container: exit code, reason, and the time between start and stop. Read the log of the previous container. If it ends with an error, it is the engine: not enough GPU memory for weights or KV cache, a wrong option, missing access to a gated model, or shared memory with several GPUs. If the log simply ends, look at the events: a failed liveness or startup probe means that it was too slow, and OOMKilled means that the normal memory was too small, often while loading or because /dev/shm counts too. Then test the idea with one change, for example more patience, and measure how long each phase of the start takes. Finish with prevention: a startup probe from a measured cold start, and weights that are already near.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server starts in 3 minutes on a machine that already has the image, and in 7 minutes on a new one. The startup probe has periodSeconds 10 and failureThreshold 30. What happens?</summary>
+
+It allows 300 seconds. On a known machine, all is fine. On a new one, the image is fetched before the container starts, and this part does not count for the probe. If the extra four minutes are only the image, it still works. If the weights are fetched by the server itself, they do count, and the server is stopped after five minutes. Measure which part it is, and allow more.
+
+</details>
+
+<details>
+
+<summary>On busy evenings, all model servers restart within a few minutes. The liveness probe has a timeout of 1 second. What do you think?</summary>
+
+The servers are slow because they are full, the probe takes that for death, and each restart sends more guests to the others. Give the probe a longer timeout and more tries, make sure that it asks something that does not depend on the load, and let readiness do the work of sending guests elsewhere. Then look at why the servers are full.
+
+</details>
+
+In the [lab of this module](/labs/m43/), you meet exactly the server from the beginning of this lesson, with a real model, and repair it. With enough patience it starts. But 45 seconds for a tiny model is a lot, so the next lesson looks for the time.

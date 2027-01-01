@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 105 lessons, 334 concepts, 205 scenes.
+Generated from the validated curriculum: 129 lessons, 430 concepts, 253 scenes.
 
 ## m23: Start here
 
@@ -432,17 +432,6 @@ Generated from the validated curriculum: 105 lessons, 334 concepts, 205 scenes.
 | m20-l03: Final exercise 3: your own small platform | GitOps owns intention; operator owns implementation | m20-l03-platform-ownership |
 | m20-l03: Final exercise 3: your own small platform | Repeat, repair, then collect owned children | m20-l03-platform-recovery |
 
-## m21: Running models on Kubernetes
-
-| Lesson | Concept | Scene |
-| --- | --- | --- |
-| m21-l01: How a Pod gets a GPU | Allocating a device to a Pod | m21-l01-claim |
-| m21-l01: How a Pod gets a GPU | Device plugins and device claims | m21-l01-ways |
-| m21-l02: Why model requests break ordinary load balancing | Uneven requests and queues | m21-l02-queue |
-| m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
-| m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
-| m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
-
 ## m32: Meet the model
 
 | Lesson | Concept | Scene |
@@ -510,3 +499,150 @@ Generated from the validated curriculum: 105 lessons, 334 concepts, 205 scenes.
 | m35-l03: 2-bit and 1-bit models | 1.58 bits | m35-l03-born |
 | m35-l03: 2-bit and 1-bit models | Training with small weights | m35-l03-born |
 | m35-l03: 2-bit and 1-bit models | What a 1-bit model needs from an engine | m35-l03-cliff |
+
+## m36: Life of a request
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m36-l01: Prefill and decode in slow motion | The stations of a request | m36-l01-stations |
+| m36-l01: Prefill and decode in slow motion | Two very different speeds | m36-l01-stations |
+| m36-l01: Prefill and decode in slow motion | A long prompt stops the others | m36-l01-stall |
+| m36-l01: Prefill and decode in slow motion | Chunked prefill | m36-l01-stall |
+| m36-l02: The KV cache at work | Life without notes | m36-l02-growth |
+| m36-l02: The KV cache at work | Blocks come and go | m36-l02-blocks |
+| m36-l02: The KV cache at work | Using old notes again | m36-l02-growth |
+| m36-l02: The KV cache at work | When the counter is full | m36-l02-blocks |
+| m36-l03: What people feel: the four numbers | Four numbers | m36-l03-four |
+| m36-l03: What people feel: the four numbers | Percentiles | m36-l03-four |
+| m36-l03: What people feel: the four numbers | Fast for one or cheap for all | m36-l03-batching |
+| m36-l03: What people feel: the four numbers | Goodput and promises | m36-l03-batching |
+
+## m37: The GPU
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m37-l01: Why a GPU and not a CPU | Few strong workers or many simple ones | m37-l01-wide |
+| m37-l01: Why a GPU and not a CPU | Two numbers, two limits | m37-l01-limits |
+| m37-l01: Why a GPU and not a CPU | How big should the batch be? | m37-l01-limits |
+| m37-l01: Why a GPU and not a CPU | What utilization does not say | m37-l01-wide |
+| m37-l02: Will it fit? | The sum | m37-l02-sum |
+| m37-l02: Will it fit? | What one token costs | m37-l02-calculator |
+| m37-l02: Will it fit? | What you can change | m37-l02-calculator |
+| m37-l02: Will it fit? | Three ways to run out of memory | m37-l02-sum |
+| m37-l03: Drivers, CUDA and other chips | The layers | m37-l03-layers |
+| m37-l03: Drivers, CUDA and other chips | Which driver for which image? | m37-l03-mismatch |
+| m37-l03: Drivers, CUDA and other chips | From the node to the Pod | m37-l03-layers |
+| m37-l03: Drivers, CUDA and other chips | Other chips | m37-l03-mismatch |
+
+## m38: Measure honestly
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m38-l01: Load tests that do not lie | Closed and open tests | m38-l01-loops |
+| m38-l01: Load tests that do not lie | Little’s law | m38-l01-loops |
+| m38-l01: Load tests that do not lie | The load curve | m38-l01-curve |
+| m38-l01: Load tests that do not lie | Noise and repeated runs | m38-l01-curve |
+| m38-l02: Find the bottleneck | Where the time goes | m38-l02-clock |
+| m38-l02: Find the bottleneck | The metrics of vLLM | m38-l02-clock |
+| m38-l02: Find the bottleneck | Four limits | m38-l02-limits |
+| m38-l02: Find the bottleneck | One change at a time | m38-l02-limits |
+| m38-l03: Is the answer still good? | A test set of your own | m38-l03-gate |
+| m38-l03: Is the answer still good? | How sure is a score? | m38-l03-coin |
+| m38-l03: Is the answer still good? | Compare in pairs | m38-l03-coin |
+| m38-l03: Is the answer still good? | People and models as judges | m38-l03-gate |
+
+## m39: Inside vLLM
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m39-l01: Continuous batching | The loop of the engine | m39-l01-loop |
+| m39-l01: Continuous batching | One batch without filling | m39-l01-flat |
+| m39-l01: Continuous batching | What a step costs | m39-l01-flat |
+| m39-l01: Continuous batching | How many guests at once? | m39-l01-loop |
+| m39-l02: Paged memory for the KV cache | Blocks and their table | m39-l02-table |
+| m39-l02: Paged memory for the KV cache | The life of a block | m39-l02-table |
+| m39-l02: Paged memory for the KV cache | A chain of fingerprints | m39-l02-hash |
+| m39-l02: Paged memory for the KV cache | Who has to go first? | m39-l02-hash |
+| m39-l03: The scheduler, chunked prefill and preemption | The order of the plan | m39-l03-plan |
+| m39-l03: The scheduler, chunked prefill and preemption | The token budget | m39-l03-plan |
+| m39-l03: The scheduler, chunked prefill and preemption | Preemption | m39-l03-push |
+| m39-l03: The scheduler, chunked prefill and preemption | Settings and their price | m39-l03-push |
+
+## m40: Build a tiny engine
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m40-l01: Build a tiny engine | The file with the weights | m40-l01-model |
+| m40-l01: Build a tiny engine | One trip through the model | m40-l01-model |
+| m40-l01: Build a tiny engine | The loop that writes | m40-l01-loop |
+| m40-l01: Build a tiny engine | Keep the notes | m40-l01-loop |
+| m40-l02: Add batching | One long row in code | m40-l02-row |
+| m40-l02: Add batching | Write the plan | m40-l02-plan |
+| m40-l02: Add batching | Test with more than one guest | m40-l02-plan |
+| m40-l02: Add batching | What our loop cannot do | m40-l02-row |
+| m40-l03: Add a prefix cache and an API | The book of fingerprints | m40-l03-book |
+| m40-l03: Add a prefix cache and an API | Look up a beginning | m40-l03-book |
+| m40-l03: Add a prefix cache and an API | The door | m40-l03-door |
+| m40-l03: Add a prefix cache and an API | The race against vLLM | m40-l03-door |
+
+## m41: Do less work
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m41-l01: Prefix caching | The order of a prompt | m41-l01-order |
+| m41-l01: Prefix caching | Long conversations | m41-l01-order |
+| m41-l01: Prefix caching | How long do notes live? | m41-l01-life |
+| m41-l01: Prefix caching | Hit rate and money | m41-l01-life |
+| m41-l02: Quantization in practice | What gets faster, and why | m41-l02-gain |
+| m41-l02: Quantization in practice | Which format for which chip? | m41-l02-choose |
+| m41-l02: Quantization in practice | Find or make the model | m41-l02-choose |
+| m41-l02: Quantization in practice | Accept or reject | m41-l02-gain |
+| m41-l03: Speculative decoding | Guess and check | m41-l03-guess |
+| m41-l03: Speculative decoding | What a right guess is worth | m41-l03-sum |
+| m41-l03: Speculative decoding | Who does the guessing? | m41-l03-guess |
+| m41-l03: Speculative decoding | When it hurts | m41-l03-sum |
+
+## m42: Choose an engine
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m42-l01: SGLang and structured output | Cross out what is not allowed | m42-l01-mask |
+| m42-l01: SGLang and structured output | What a schema cannot do | m42-l01-mask |
+| m42-l01: SGLang and structured output | SGLang and its tree | m42-l01-tree |
+| m42-l01: SGLang and structured output | Why agents like it | m42-l01-tree |
+| m42-l02: TensorRT-LLM, llama.cpp and Ollama | TensorRT-LLM | m42-l02-map |
+| m42-l02: TensorRT-LLM, llama.cpp and Ollama | llama.cpp and GGUF | m42-l02-map |
+| m42-l02: TensorRT-LLM, llama.cpp and Ollama | Ollama | m42-l02-seats |
+| m42-l02: TensorRT-LLM, llama.cpp and Ollama | Old guides | m42-l02-map |
+| m42-l03: Which engine for which job? | First what it must do | m42-l03-choose |
+| m42-l03: Which engine for which job? | A fair test | m42-l03-choose |
+| m42-l03: Which engine for which job? | The night shift decides too | m42-l03-choose |
+| m42-l03: Which engine for which job? | Keep the door open | m42-l03-swap |
+
+## m21: Running models on Kubernetes
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m21-l01: How a Pod gets a GPU | Allocating a device to a Pod | m21-l01-claim |
+| m21-l01: How a Pod gets a GPU | Device plugins and device claims | m21-l01-ways |
+| m21-l02: Why model requests break ordinary load balancing | Uneven requests and queues | m21-l02-queue |
+| m21-l02: Why model requests break ordinary load balancing | InferencePool and endpoint picker | m21-l02-picker |
+| m21-l03: Queueing, starting together, and scaling down | Queues and gang scheduling | m21-l03-gang |
+| m21-l03: Queueing, starting together, and scaling down | Scaling a model server from zero | m21-l03-scale |
+
+## m43: A model server on Kubernetes
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m43-l01: Probes, shared memory and slow starts | A healthy server is stopped | m43-l01-probes |
+| m43-l01: Probes, shared memory and slow starts | Three probes, three questions | m43-l01-probes |
+| m43-l01: Probes, shared memory and slow starts | Shared memory | m43-l01-shm |
+| m43-l01: Probes, shared memory and slow starts | A calm end | m43-l01-probes |
+| m43-l02: Get the weights to the node | Where the minutes go | m43-l02-start |
+| m43-l02: Get the weights to the node | Four places for the weights | m43-l02-places |
+| m43-l02: Get the weights to the node | Ten servers at once | m43-l02-places |
+| m43-l02: Get the weights to the node | The last part | m43-l02-start |
+| m43-l03: GPU Operator, DRA and GPU metrics | What a bare machine is missing | m43-l03-operator |
+| m43-l03: GPU Operator, DRA and GPU metrics | The GPU Operator | m43-l03-operator |
+| m43-l03: GPU Operator, DRA and GPU metrics | The number that lies | m43-l03-busy |
+| m43-l03: GPU Operator, DRA and GPU metrics | What to watch | m43-l03-busy |

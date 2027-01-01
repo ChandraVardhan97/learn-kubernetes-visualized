@@ -1,0 +1,194 @@
+---
+{
+  "lessonId": "m41-l02",
+  "title": "Quantization in practice",
+  "description": "Choose a number format for your chip and your load, get or make the smaller model, and prove that its answers are still good enough.",
+  "level": "intermediate",
+  "module": "m41",
+  "order": 2,
+  "minutes": 22,
+  "prerequisites": [
+    "m41-l01"
+  ],
+  "objectives": [
+    "Choose between 8 and 4 bits for a given chip and load.",
+    "Say what a recipe for quantization contains, and when it needs example texts.",
+    "Decide with speed, memory and a paired quality test, and not with one of them."
+  ],
+  "concepts": [
+    {
+      "id": "m41-l02-why",
+      "title": "What gets faster, and why",
+      "scene": "m41-l02-gain"
+    },
+    {
+      "id": "m41-l02-choose",
+      "title": "Which format for which chip?",
+      "scene": "m41-l02-choose"
+    },
+    {
+      "id": "m41-l02-make",
+      "title": "Find or make the model",
+      "scene": "m41-l02-choose"
+    },
+    {
+      "id": "m41-l02-accept",
+      "title": "Accept or reject",
+      "scene": "m41-l02-gain"
+    }
+  ],
+  "sources": [
+    {
+      "title": "LLM Compressor: Choosing a scheme",
+      "url": "https://docs.vllm.ai/projects/llm-compressor/en/stable/steps/choosing-scheme/"
+    },
+    {
+      "title": "LLM Compressor: Compression schemes",
+      "url": "https://docs.vllm.ai/projects/llm-compressor/en/stable/guides/compression_schemes/"
+    },
+    {
+      "title": "vLLM: Quantization",
+      "url": "https://docs.vllm.ai/en/stable/features/quantization/"
+    },
+    {
+      "title": "llama.cpp: Quantize",
+      "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md"
+    }
+  ],
+  "lab": "m41",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Five times faster, with ten more wrong prices
+
+In the first level you learned how numbers are made smaller. Now we do what you would do at work: take a model, make an 8-bit and a 4-bit version, serve all three with the same engine, and compare. The engine is llama.cpp, because it can run small formats on a normal processor.
+
+| Weights | File | A story, tokens/s | Right prices |
+| --- | --- | --- | --- |
+| 16 bits | 726 MB | 35 | 50 of 60 |
+| 8 bits | 386 MB | 83 | 50 of 60 |
+| 4 bits | 229 MB | 171 | 40 of 60 |
+
+The 8-bit version writes more than twice as fast. In our quality test it gives *exactly* the same 60 results as the original: 0 better, 0 worse. The 4-bit version is almost five times as fast, and 14 questions got worse, while 4 got better. With the coin from the module about measuring, that happens by luck in 3% of all cases.
+
+So the decision here is easy: 8 bits, at once. And 4 bits only if somebody finds the wrong prices acceptable. A bigger model would lose less with 4 bits, because it has more numbers that can make up for each other. That is exactly why you test *your* model with *your* questions.
+
+## Where does the speed come from?
+
+Two different things get faster, and they matter at different times.
+
+**Less to carry.** To write one token, the chip reads all weights from its memory. Half the bytes means half the time. This helps always, and most of all when few guests are there. It needs only small **weights**. The chip turns them back into 16 bits right before the calculation.
+
+**Quicker sums.** Many chips have circuits that multiply 8-bit numbers twice as fast as 16-bit ones. To use them, both sides must be small: the weights *and* the numbers that flow through the model, the **activations**. This helps when the chip is busy with calculating: for long prompts and big batches.
+
+That explains two names that you will meet everywhere:
+
+- **W4A16** has weights with 4 bits, and calculates with 16. It saves the most memory. It is good for few guests and for older GPUs.
+- **W8A8**, for example **FP8**, has 8 bits on both sides. It is good for full servers on newer GPUs.
+
+And there is a third gain, which the table does not show: **more room for notes**. With Qwen3-32B on an H100, 8 bits took us from 6 to 37 guests. On a full server, this is often worth more than the speed.
+
+<Scene id="m41-l02-gain" />
+
+## Which format for which chip?
+
+A format is only fast if the chip has circuits for it. Otherwise, it saves memory and nothing else. The documentation of LLM Compressor, the tool of the vLLM project, sorts it by the generation of the GPU:
+
+| NVIDIA generation | For speed | For memory |
+| --- | --- | --- |
+| Blackwell (B200) | FP8 or MXFP8 | NVFP4, MXFP4 |
+| Hopper (H100, H200) | FP8 | W4AFP8, W4A16 |
+| Ampere (A100) | INT8 | W4A16 |
+| Laptop, processor | GGUF, 8 bits | GGUF, 4 or 5 bits |
+
+A file with NVFP4 also runs on an older GPU. You get the smaller size there, but not the quick 4-bit sums. For chips from other companies, look into their list in the documentation of vLLM. If you have an H100 and no special reason, begin with FP8.
+
+One part is usually left alone: the last layer (`lm_head`), which gives the scores for all words. It is small, and mistakes there go directly into the choice of the word. In models with experts, the small layer that chooses the experts stays as it is, too.
+
+<Scene id="m41-l02-choose" />
+
+## Find it or make it
+
+**Look first.** For most known models, somebody has already published an FP8 or 4-bit version. Take one from the maker of the model or from a source that you trust, read which recipe was used, and write down the revision. vLLM recognizes the format from the config file. You just give it the name of the model.
+
+**Or make it yourself.** You need this for a model that you have trained further. A recipe says three things: *which layers*, *which format*, and *which method*. With LLM Compressor it looks like this:
+
+```python
+from transformers import AutoModelForCausalLM
+from llmcompressor import oneshot
+from llmcompressor.modifiers.quantization import QuantizationModifier
+
+model = AutoModelForCausalLM.from_pretrained("my-model")
+recipe = QuantizationModifier(targets="Linear", scheme="FP8_BLOCK", ignore=["lm_head"])
+oneshot(model=model, recipe=recipe)
+model.save_pretrained("my-model-FP8")
+```
+
+This recipe just rounds. For FP8 that is usually good enough, and it needs no example texts. (We could not run this one in our test machine, because it has no GPU. The code follows the example of the project.)
+
+With 4 bits, plain rounding loses too much. Methods such as **GPTQ** and **AWQ** look at how the model reacts, and round in such a way that the mistakes cancel each other out. For that they need **calibration data**: a few hundred example texts. Take texts that look like your real ones. A model for support in Hindi should not be calibrated with English news.
+
+**The notes can shrink too.** Engines can keep the KV cache with 8 bits. That doubles the number of tokens that fit, and it is independent of the weights. It needs its own quality test, because its mistakes show up in long texts first.
+
+## Accept or reject
+
+A smaller model is a new model. Treat it like one:
+
+1. **Speed and room**: the shared workload against the baseline, at the load that you expect. Not only one guest.
+2. **Quality in pairs**: your own questions on both versions.
+3. **The hard cases**: long prompts, small languages, exact formats, long chains of thought. Small mistakes add up there, because each token builds on the ones before.
+4. **Watch it live**, with a small share of the traffic.
+
+Write down before the test what you will accept. "At most one point worse, with 2,000 questions" is a rule. "It looks fine" is a feeling, and after a week of work, the feeling is always good.
+
+<RealLife title="photos for the menu">
+A photo from a good camera has 40 megabytes. For the printed menu, Maya's designer saves it with 2, and nobody sees a difference. The page loads faster, and more photos fit on the phone.
+
+With 100 kilobytes it is quicker still, but the noodles look like carpet. How far you can go depends on the picture and on its use. Nobody decides this with a table. You put both next to each other and look.
+</RealLife>
+
+## Mistakes that are easy to make
+
+**Comparing two engines when you wanted to compare two formats.** Our 16-bit version runs at 35 tokens per second in llama.cpp and at about 22 in vLLM on this processor. If you put vLLM with 16 bits next to llama.cpp with 4 bits, you measure two changes at once.
+
+**Testing speed with one guest only.** W4A16 often wins there, and FP8 wins with a full batch. Test at your own load.
+
+**Quantizing twice.** A file with 4 bits that was made from a file with 8 bits has both kinds of mistakes. Always begin with the original.
+
+<KeyPoints>
+- Small weights save the way through the memory. Small activations as well make the sums faster.
+- 8 bits were free in our test: more than twice the speed and the same answers. 4 bits cost ten right answers of 50.
+- A format is fast only if the chip has circuits for it. On an H100, start with FP8.
+- Plain rounding is often enough for 8 bits. 4 bits need a better method and example texts from your own field.
+- Decide with speed at your load, memory and a paired quality test.
+</KeyPoints>
+
+<MayBeAsked ask="When would you choose 4-bit weights, and when FP8?">
+
+Begin with the limit. If the model does not fit, or if few users need the lowest price, 4-bit weights with 16-bit calculation are attractive: one token needs a quarter of the memory traffic. If the server is full, the calculation limits you, and unpacking 4-bit weights does not make it faster. Then FP8 on both sides is better on Hopper and newer. On Blackwell, NVFP4 brings 4-bit calculation as well, so the answer changes with the hardware. Then speak about quality: FP8 is usually safe without calibration, 4 bits need GPTQ or AWQ with suitable data, and small models suffer more. End with the test in pairs, because no general table knows your task.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A service has 200 guests at the same time on an H100 and is limited by calculation. A colleague suggests W4A16, because 4 bits are half of 8. What do you answer?</summary>
+
+It saves memory, but the sums are still done with 16 bits, and the weights have to be unpacked first. In a full batch, the way through the memory is shared by 200 guests, so it is not the limit. FP8 makes the sums themselves faster on this chip. Test both at 200 guests, not with one.
+
+</details>
+
+<details>
+
+<summary>The 4-bit version is as good as the original on a public test, and your users complain about broken JSON. How can both be true?</summary>
+
+The public test asks for something else, perhaps the right letter among four. Strict formats need every single token to be right, and small mistakes add up over long outputs. Add your own cases with JSON to the paired test, and compare both versions there. Often FP8, or a format with fewer changed layers, solves it.
+
+</details>
+
+In the [lab](/labs/m41/), you serve all three sizes and run the quality test. There is one more trick to write faster, and it does not change a single number in the model: let somebody guess.

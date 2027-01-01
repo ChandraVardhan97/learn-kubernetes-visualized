@@ -1,0 +1,50 @@
+# A volume that outlives the Pods, and a Job that fills it once.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: m43-models
+  namespace: kv-lab
+  labels:
+    lab: m43
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: m43-fetch
+  namespace: kv-lab
+  labels:
+    lab: m43
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        lab: m43
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: fetch
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:70418097fb0c345b461a32359a2ac0273e7bf455180037ee4ebc0952dbe220c2
+          command: [bash, /scripts/get-weights.sh]
+          env:
+            - name: WEIGHTS_URL
+              value: https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/593b5a2e04c8f3e4ee880263f93e0bd2901ad47f/smollm2-360m-instruct-q8_0.gguf
+            - name: WEIGHTS_SHA256
+              value: 48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: m43-models
+        - name: scripts
+          configMap:
+            name: m43-scripts

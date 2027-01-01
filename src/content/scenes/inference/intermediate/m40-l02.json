@@ -1,0 +1,449 @@
+[
+  {
+    "id": "m40-l02-row",
+    "title": "Three guests in one tensor",
+    "kind": "flow",
+    "description": "See what model.step does with the list of work.",
+    "assumption": "Real rows have 960 numbers each.",
+    "frames": [
+      {
+        "title": "The list",
+        "narration": "Each entry has new tokens and the notes of one guest.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "A: 1 token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "B: 1 token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "C: 100 tokens",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Put them together",
+        "narration": "All 102 tokens stand in one tensor. A small list says how many belong to whom.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "One tensor",
+            "type": "pod",
+            "state": "active",
+            "detail": "102 rows"
+          },
+          {
+            "id": "l",
+            "label": "counts",
+            "type": "object",
+            "state": "active",
+            "detail": "1, 1, 100"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Matrices together",
+        "narration": "The weights are read once for all rows.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "102 rows",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Once"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Attention one by one",
+        "narration": "The rows are split again. Each guest looks only at their own notes.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Rows of A",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "ka",
+            "label": "Notes of A",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Rows of C",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "kc",
+            "label": "Notes of C",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "ka",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "kc",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A mix-up",
+        "description": "A mistake in the split gives a row to the wrong guest.",
+        "frames": [
+          {
+            "title": "One row too far",
+            "narration": "counts says 1, 1, 100, but the code splits after 2.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "counts",
+                "type": "object",
+                "state": "warning",
+                "detail": "Used wrongly"
+              },
+              {
+                "id": "a",
+                "label": "Rows of A",
+                "type": "token",
+                "state": "failed",
+                "detail": "Has one of B"
+              }
+            ],
+            "edges": [
+              {
+                "from": "l",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Words of strangers",
+            "narration": "A gets a text that belongs to the question of B. Nothing crashes.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Guest A",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Reads the text of B"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "ready",
+                "detail": "No error"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The test finds it",
+            "narration": "Each guest works alone first, and then with the others. The first words must be equal.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "Alone",
+                "type": "token",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "Together",
+                "type": "token",
+                "state": "failed",
+                "detail": "Different"
+              },
+              {
+                "id": "t",
+                "label": "Test",
+                "type": "control",
+                "state": "ready",
+                "detail": "Stops you"
+              }
+            ],
+            "edges": [
+              {
+                "from": "x",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "y",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m40-l02-plan",
+    "title": "Write the plan",
+    "kind": "flow",
+    "description": "The budget is 64 tokens, and there are 4 places.",
+    "assumption": "Short pieces come first, so nobody who writes has to stop.",
+    "frames": [
+      {
+        "title": "Fill the places",
+        "narration": "Four guests come in at once. Two wait.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "active",
+            "detail": "5 and 6"
+          },
+          {
+            "id": "r",
+            "label": "Inside",
+            "type": "pod",
+            "state": "ready",
+            "detail": "1, 2, 3 and 4"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Short pieces first",
+        "narration": "Guests 1, 2 and 4 are writing. They get 3 tokens.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "1, 2 and 4",
+            "type": "actor",
+            "state": "ready",
+            "detail": "3 tokens"
+          },
+          {
+            "id": "b",
+            "label": "Budget",
+            "type": "object",
+            "state": "active",
+            "detail": "61 left"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The rest for the long prompt",
+        "narration": "Guest 3 gets a piece of 61 tokens, and goes on in the next step.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest 3",
+            "type": "actor",
+            "state": "active",
+            "detail": "61 of 193"
+          },
+          {
+            "id": "b",
+            "label": "Budget",
+            "type": "object",
+            "state": "ready",
+            "detail": "0 left"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A place is free",
+        "narration": "Guest 2 is finished in step 5. Guest 5 comes in for step 6.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Guest 2",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Finished"
+          },
+          {
+            "id": "q",
+            "label": "Queue",
+            "type": "control",
+            "state": "active",
+            "detail": "6"
+          },
+          {
+            "id": "n",
+            "label": "Guest 5",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Comes in"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The one after the other",
+        "description": "The starter file lets a guest in only when nobody is working.",
+        "frames": [
+          {
+            "title": "Guest 1 works",
+            "narration": "40 steps for a story. All others wait.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Guest 1",
+                "type": "actor",
+                "state": "active",
+                "detail": "40 steps"
+              },
+              {
+                "id": "q",
+                "label": "Queue",
+                "type": "control",
+                "state": "warning",
+                "detail": "5 guests"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Guest 6",
+            "narration": "Five tokens were wanted. They come after step 85.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest 6",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Done at step 85"
+              },
+              {
+                "id": "p",
+                "label": "Places",
+                "type": "pod",
+                "state": "warning",
+                "detail": "3 of 4 never used"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "With a plan",
+            "narration": "The same six guests are done after 41 steps, and guest 6 after 11.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guest 6",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Done at step 11"
+              },
+              {
+                "id": "p",
+                "label": "Places",
+                "type": "pod",
+                "state": "ready",
+                "detail": "All used"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  }
+]

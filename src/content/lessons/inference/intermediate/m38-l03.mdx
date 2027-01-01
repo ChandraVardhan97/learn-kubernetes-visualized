@@ -1,0 +1,218 @@
+---
+{
+  "lessonId": "m38-l03",
+  "title": "Is the answer still good?",
+  "description": "Every trick that makes a server faster can make its answers worse. Build a small test that notices it, and learn when a difference is only luck.",
+  "level": "intermediate",
+  "module": "m38",
+  "order": 3,
+  "minutes": 21,
+  "prerequisites": [
+    "m38-l02"
+  ],
+  "objectives": [
+    "Build a test set with answers that a program can check.",
+    "Say how sure a result is, and how many questions you need.",
+    "Compare two versions on the same questions, and separate a real change from luck."
+  ],
+  "concepts": [
+    {
+      "id": "m38-l03-set",
+      "title": "A test set of your own",
+      "scene": "m38-l03-gate"
+    },
+    {
+      "id": "m38-l03-range",
+      "title": "How sure is a score?",
+      "scene": "m38-l03-coin"
+    },
+    {
+      "id": "m38-l03-pairs",
+      "title": "Compare in pairs",
+      "scene": "m38-l03-coin"
+    },
+    {
+      "id": "m38-l03-judge",
+      "title": "People and models as judges",
+      "scene": "m38-l03-gate"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: Adding Error Bars to Evals",
+      "url": "https://arxiv.org/abs/2411.00640"
+    },
+    {
+      "title": "Paper: Judging LLM-as-a-judge",
+      "url": "https://arxiv.org/abs/2306.05685"
+    },
+    {
+      "title": "EleutherAI: Language Model Evaluation Harness",
+      "url": "https://github.com/EleutherAI/lm-evaluation-harness"
+    },
+    {
+      "title": "vLLM: Reproducibility",
+      "url": "https://docs.vllm.ai/en/stable/usage/reproducibility/"
+    }
+  ],
+  "lab": "m38",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Faster, cheaper, and wrong
+
+Every question to Maya's helper brings the menu along. In full sentences, that costs 136 tokens on average for a menu with ten dishes. A clever colleague writes it shorter:
+
+```text
+long:   The lentil soup costs 12 dollars. The mango curry costs 7 dollars. ...
+short:  Menu: lentil soup 12, mango curry 7, ...
+```
+
+Now it is 108 tokens. The first token comes earlier, the notes need less memory, and more guests fit. All numbers of the last two lessons get better. Would you switch it on?
+
+We asked our small model 60 questions about prices, once with each menu:
+
+```text
+long:  51 of 60 right
+short: 38 of 60 right
+```
+
+The faster version gives 13 more wrong prices. No metric of the server shows this. The status is 200, the tokens flow, and the dashboard is greener than before.
+
+## What can change the answers?
+
+More things than you would think:
+
+- a smaller number format for weights or notes,
+- a new version of the model, of the engine or of the chat template,
+- shorter prompts, or a limit that cuts long texts off,
+- other sampling values, also when only a default has changed,
+- another chip, because it adds up decimal numbers in another order.
+
+The last one usually changes a word here and there, and not the quality. But you only know if you test. So a change is finished when two tests have passed: one for speed and one for answers.
+
+## Build a test that a program can check
+
+The best test is boring: a question, the right answer, and a rule that needs no opinion. In our test, the prices are random numbers, so the model cannot know them from its training. The rule is strict: the answer must contain exactly one number, and it must be the right one.
+
+Collect such questions from your real work. Good sources are complaints, cases that were difficult, and everything that went wrong once. Different tasks need different rules:
+
+| Task | A rule for a program |
+| --- | --- |
+| Find a fact in a text | The right number or name is in the answer |
+| Choose a category | Exactly the same word |
+| Fill in a form | Valid JSON, and all fields are right |
+| Write code | The tests of the code pass |
+
+Keep the test set secret from everybody who writes prompts or trains models. If they tune until the test is green, it measures only how well they know the test. And look at the wrong answers with your own eyes. In our test, many of them came from one kind of question: "I would like the lemon cake. How much do I pay?" That is something you can fix.
+
+## How sure is 51 of 60?
+
+51 of 60 is 85%. If you had asked 60 other questions, would it be 85% again? Probably not exactly. A test set is a sample, like an opinion poll. With some mathematics you get a range that contains the true value with 95% certainty. Here it goes **from 74% to 92%**. That is wide.
+
+A rule of thumb for the range is one divided by the square root of the number of questions:
+
+| Questions | About |
+| --- | --- |
+| 100 | plus or minus 10 points |
+| 400 | plus or minus 5 points |
+| 2,500 | plus or minus 2 points |
+
+To make the range half as wide, you need four times as many questions. So a table that says "model A 71.3%, model B 70.8%" with 200 questions says nothing about which one is better.
+
+<Scene id="m38-l03-coin" />
+
+## Compare in pairs
+
+There is a much sharper method when you compare two versions. Ask both the *same* questions, and look only at the questions where they differ:
+
+```text
+The same result for 41 questions, 16 got worse, 3 got better.
+```
+
+The 41 equal ones say nothing about the difference. What about the other 19? If the short menu made no difference, better and worse would be like the two sides of a coin. How often does a fair coin that is thrown 19 times land on the same side 16 times or more? In less than 1% of all cases. So we can believe it: the short menu is worse for this model.
+
+Now the same test in the other direction. We asked with the same long menu twice, at temperature 1:
+
+```text
+run 1: 31 right.   run 2: 27 right.   run 3: 33 right.
+12 got worse, 8 got better.
+```
+
+Nothing was changed between the runs. Even so, the score jumped between 27 and 33. With a coin, 12 against 8 or worse happens in 50% of all cases. Somebody who changes a prompt between run 2 and run 3 sees "10 points better!" and is happy about nothing.
+
+Notice another thing: at temperature 1, the same model gets about 30 right, and at temperature 0 it gets 51. For facts, the setting matters more than many expensive improvements.
+
+At temperature 0, two runs gave 51 and 51, but one question got better and one got worse. The server had put the requests together in other batches, and tiny differences in the sums were enough. So even here, do not expect zero changes. Expect few, and in both directions.
+
+## When no program can judge
+
+"Is this answer friendly?" "Is this summary complete?" There is no rule for that. You have two choices.
+
+**People.** Show both answers side by side without names, in random order, and ask which one is better. Let two people judge the same pairs and see how often they agree. If they do not agree, your question is unclear, and more pairs do not help.
+
+**Another model.** A strong model reads both answers and chooses. This is called **LLM as a judge**. It is quick and cheap, and it agrees with people surprisingly often. But it has known weaknesses. It prefers the first answer, or the second, depending on the model. It likes long answers. And it likes its own style. So ask twice with the order swapped, and count only results that stay the same. Give it a clear list of criteria. And check a sample by hand, again and again, because nobody else judges the judge.
+
+## Three layers
+
+You do not have to run everything all the time:
+
+1. **At every start: ten questions.** Is this the right model with the right template? That takes seconds, and it finds the worst mistakes.
+2. **At every change: your own test set**, a few hundred questions, in pairs against the version that is live.
+3. **Before a new model: the wide view.** Public tests with a standard tool such as the Evaluation Harness, long prompts, other languages, attacks, and people who read the answers.
+
+<Scene id="m38-l03-gate" />
+
+And after the change, watch the real use. The length of the answers, the share with `finish_reason: length`, thumbs down and repeated questions often move first.
+
+<RealLife title="the new recipe">
+Maya finds a cheaper rice, and the kitchen is ten minutes faster. She does not ask one friend whether it tastes good. She puts two small bowls in front of forty guests, without saying which one is new, and asks which is better.
+
+If 22 choose the old one and 18 the new one, she knows nothing, except that the difference is small. If it is 33 to 7, she keeps the old rice. The bowls are the pairs, and the hidden names are what keeps her friends honest.
+</RealLife>
+
+## Mistakes that are easy to make
+
+**"The answers look fine to me."** You read five of them, and you like the new version, because you built it. The 13 wrong prices of our example would have been easy to miss.
+
+**"The public test did not change."** Our short menu would not have changed any public test, because it is our prompt. Test your complete path, from the question of the guest to the finished answer.
+
+**"One percent worse does not matter."** Maybe. At 100,000 questions a day, it is 1,000 more wrong answers. Say what a wrong answer costs, then decide.
+
+<KeyPoints>
+- Speed metrics never show a wrong answer. Each change needs a test for quality as well.
+- Take your own cases, with rules that a program can check, and read the wrong answers.
+- The range is about one divided by the square root of the number of questions.
+- Compare two versions on the same questions, and count only what got better and what got worse.
+- A judge that is a model needs swapped orders, clear criteria and checks by people.
+</KeyPoints>
+
+<MayBeAsked ask="You want to move a service from BF16 to FP8. How do you prove that the quality is still good enough?">
+
+Say first what "good enough" means, for example at most one point worse on our own test set. Take cases from real traffic, including the hard ones: long prompts, rare languages, strict formats. Run both versions with the same prompts at temperature 0 and compare in pairs. Give the number of questions with it, because it limits what you can see: for a difference of one point you need thousands. For open answers, add blind comparisons by people or by a judge with swapped orders. Then send a small share of real traffic to the new version, watch complaints and lengths, and keep the old one ready.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Version B gets 88% and version A gets 84%, each on 100 questions. In pairs, B was better on 7 questions and worse on 3. Do you switch?</summary>
+
+Not because of this result. Seven heads and three tails, or something more uneven, happens with a fair coin in 34% of all cases. Ask more questions. If B is also cheaper, you can turn the question around and ask whether you can be sure enough that it is not much worse.
+
+</details>
+
+<details>
+
+<summary>A judge model prefers the new version in 70% of the pairs. The new answers are also twice as long. What do you do before you believe it?</summary>
+
+Judges like long answers. Swap the order, tell the judge that length does not count, and compare pairs of similar length. Then let people look at a sample. If the advantage is gone, you have measured the length. Also remember what twice the length means for your server: about twice the time to write.
+
+</details>
+
+In the [lab of this module](/labs/m38/), you ask the 60 questions with both menus. You now have what every later module needs: a workload, a baseline, a way to find the bottleneck and a test for quality. The next module opens the engine itself and shows how it decides who may work in the next step.

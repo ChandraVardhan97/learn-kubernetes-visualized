@@ -1,0 +1,197 @@
+---
+{
+  "lessonId": "m41-l03",
+  "title": "Speculative decoding",
+  "description": "Let something cheap guess the next words, and let the model check many of them in one step. Find out when this makes a server four times faster, and when it makes it slower.",
+  "level": "intermediate",
+  "module": "m41",
+  "order": 3,
+  "minutes": 22,
+  "prerequisites": [
+    "m41-l02"
+  ],
+  "objectives": [
+    "Explain why checking five words costs almost the same as writing one.",
+    "Calculate the gain from the share of right guesses.",
+    "Decide by task and load whether to switch it on."
+  ],
+  "concepts": [
+    {
+      "id": "m41-l03-check",
+      "title": "Guess and check",
+      "scene": "m41-l03-guess"
+    },
+    {
+      "id": "m41-l03-gain",
+      "title": "What a right guess is worth",
+      "scene": "m41-l03-sum"
+    },
+    {
+      "id": "m41-l03-who",
+      "title": "Who does the guessing?",
+      "scene": "m41-l03-guess"
+    },
+    {
+      "id": "m41-l03-when",
+      "title": "When it hurts",
+      "scene": "m41-l03-sum"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Speculative decoding",
+      "url": "https://docs.vllm.ai/en/stable/features/speculative_decoding/"
+    },
+    {
+      "title": "Paper: Fast inference via speculative decoding",
+      "url": "https://arxiv.org/abs/2211.17192"
+    },
+    {
+      "title": "Paper: EAGLE-3",
+      "url": "https://arxiv.org/abs/2503.01840"
+    },
+    {
+      "title": "vLLM: N-gram",
+      "url": "https://docs.vllm.ai/en/stable/features/speculative_decoding/n_gram/"
+    }
+  ],
+  "lab": "m41",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 and llama.cpp b13810 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Four times faster, or half as fast
+
+We gave our server one more option and asked for three things:
+
+| Job | Normal | With guesses |
+| --- | --- | --- |
+| Write the menu again | 22 tokens/s | 89 tokens/s |
+| Rename a variable in some code | 17 tokens/s | 83 tokens/s |
+| Tell a story | 19 tokens/s | 10 tokens/s |
+
+The answers were the same, word for word. Nobody has changed the model. The first two jobs got four to five times faster, and the third one *half as fast*. After this lesson you can explain all three lines, and you can say in advance which one your own service will look like.
+
+## The idea
+
+Writing is slow because each token needs its own trip through the weights. Reading is quick because many tokens share one trip. You have used this since the first level. So here is a daring thought: can we turn writing into reading?
+
+If we knew the next five tokens, we could give them all to the model in one step, like a piece of a prompt. We do not know them. But we can **guess**, and let the model check:
+
+1. Something cheap proposes the next words: "warm bread, 12 dollars".
+2. The model reads all of them in **one** step. For each place, it calculates what it would have written there itself.
+3. The engine compares from left to right. As long as the guess is what the model wanted, it is accepted.
+4. At the first wrong word it stops. The rest is thrown away. But the model has just calculated the right word for this place, so even a bad guess brings one correct token.
+
+The result is exactly what the model would have written alone. With temperature 0, this is easy to see. With a higher temperature, a small rule with dice decides about each guess: words that the model likes less than the guesser are refused with the right probability. The paper proves that the result then follows the same distribution. So this trick costs no quality. It costs work.
+
+<Scene id="m41-l03-guess" />
+
+## What is a right guess worth?
+
+Let `p` be the chance that a guess is accepted, and let us guess `k` words. On average, one step then brings this many tokens:
+
+```text
+tokens per step = 1 + p + p² + ... + p^k
+```
+
+The 1 is the token that you always get. The second guess counts only if the first was right, so its share is p², and so on. For four guesses:
+
+| Chance p | Tokens per step |
+| --- | --- |
+| 30% | 1.4 |
+| 50% | 1.9 |
+| 70% | 2.8 |
+| 90% | 4.1 |
+
+In our menu job, the server guessed 80 words in 10 rounds, and 69 were right: 86%. The code job had 67 of 72. In the story, there were only 7 rounds, and 1 of 51 words was right.
+
+Now the costs. A step with guesses is longer, because more tokens are checked. On our machine a step has 58 ms of fixed costs and 0.4 ms for each token that is read, so eight guesses add 3 ms. That is almost nothing. And this is the point of the whole trick: **a guess is nearly free as long as the chip is waiting for its memory.**
+
+## Who does the guessing?
+
+**The text itself.** This is what we used. It is called **n-gram** or **prompt lookup**. The engine takes the last two to four tokens and looks for the same ones earlier in the text. If it finds them, it proposes what came after them. There is no second model and no extra memory. It is great when the answer repeats the question: changing code, summaries with quotes, filling in forms, extracting data. In a story, there is nothing to copy.
+
+**A small model.** A **draft model** from the same family guesses, for example one with 1 billion parameters for one with 70. It must use the same tokens. It costs memory, and its steps take time too.
+
+**A small head on the big model.** Methods such as **EAGLE** train a small extra part that looks at the inner numbers of the big model. It knows much more than a separate small model, so it guesses better. **MTP**, multi-token prediction, is similar, but the makers of the model train it together with the model. If your model comes with such a part, try this first.
+
+| Guesser | Extra needed | Best for |
+| --- | --- | --- |
+| N-gram | Nothing | Copying and changing text |
+| Draft model | A second, small model | When a good small one exists |
+| EAGLE, MTP | A trained extra part | All kinds of text |
+
+## When it hurts
+
+Why was the story half as fast? One part is easy: wrong guesses are work for nothing. But there were only seven of them. The bigger part was that *all* steps got slower, also those without a guess. With this option, the engine takes another path through its code, on every step. We tried to find a single reason and did not succeed. That is an honest result, and it happens often: measure it and decide, even if you cannot explain everything.
+
+Then we sent our shared workload with eight guests at the same time:
+
+```text
+normal          80 tokens per second
+with guesses    45 tokens per second
+```
+
+This is the second lesson, and it is true for every chip. Guesses use calculating power that is left over. With one guest, there is plenty of it. In a full batch, the chip is busy, and each wrong guess takes the place of somebody's real token. That is why the documentation of vLLM recommends the method for **medium and low load**, when the memory is the limit.
+
+<Scene id="m41-l03-sum" />
+
+So before you switch it on, ask three questions:
+
+1. **Can somebody guess my texts?** Code and forms: yes. Poems at a high temperature: hardly.
+2. **Is the chip bored?** If the batch is usually full, you gain little or lose.
+3. **Do my guests feel the writing speed?** For answers with ten tokens, only the first one counts, and guesses do not help it.
+
+## Watch it
+
+```text
+rate(vllm:spec_decode_num_accepted_tokens_total[5m]) / rate(vllm:spec_decode_num_draft_tokens_total[5m])
+```
+
+This is the share of accepted guesses. If it falls after a change of the prompts or of the traffic, the trick may have turned into a brake. The number of guesses, `num_speculative_tokens`, is the lever: with a low share, guess fewer words. Some newer methods change the number by themselves.
+
+One more trap: tokens now arrive in groups. The gaps between them are uneven, with three words at once and then a pause. Compare TPOT, or the complete time, and not the gap between two pieces of the stream.
+
+<RealLife title="the sentence that your friend finishes">
+You tell an old friend a story, and the friend finishes your sentences. If it is a story that you both know, you only have to nod, and you are through in no time.
+
+If the story is new, the friend guesses wrong all the time, and you have to say "no, not that" after every half sentence. Now it takes longer than without help. The friend is the same. The story decides.
+</RealLife>
+
+<KeyPoints>
+- The model checks several guessed words in one step. Accepted words are exactly what it would have written itself.
+- The gain depends on the share of right guesses. With 70% and four guesses, a step brings 2.8 tokens.
+- N-grams cost nothing and are good for copying. EAGLE and MTP guess better in all texts, and need a trained part.
+- It helps with few guests and hurts in a full batch. Our server lost almost half of its throughput with eight.
+- Watch the share of accepted guesses, and switch it off if it is low.
+</KeyPoints>
+
+<MayBeAsked ask="Speculative decoding makes a benchmark three times faster. Would you turn it on for a busy chat service?">
+
+Not because of this benchmark. Ask how many requests ran at the same time: the gain is biggest with one, because then the chip waits for memory and has free calculating power. In a busy service, large batches use that power already. Ask for the texts: code editing accepts far more guesses than free conversation. Ask which method, because a trained head keeps more of its gain under load than a simple one. Then test with your own traffic at normal and at peak load, and compare TPOT, throughput and the share of accepted tokens. A good solution can also be mixed: on for the servers with code completion, off for the rest, or switched by load.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Half of all guesses are right, and you guess four words each time. A step with guesses takes 1.3 times as long as a normal one. How much faster is the writing?</summary>
+
+One step brings 1 + 0.5 + 0.25 + 0.125 + 0.0625 = 1.94 tokens. Divided by 1.3, that is about 1.5 times as fast.
+
+</details>
+
+<details>
+
+<summary>Would eight guesses be better than four in the case above?</summary>
+
+Hardly. The fifth to eighth guess count only if all before them were right, and together they add 0.06 tokens per step. But each of them must be checked. With a chance of 90%, the picture is different: four guesses bring 4.1 tokens, and eight bring 6.1.
+
+</details>
+
+In the [lab of this module](/labs/m41/), you try all three changes on your own machine: the moved line, the smaller weights and the guesses. You have used two engines for that. In the next module we compare them properly, and look at the others.

@@ -3,7 +3,8 @@ import { labs } from '../labs';
 import { courseOf, getModule, type Course } from '../modules';
 import { advancedGuides } from './advanced';
 import type { LabGuides } from './format';
-import { furtherGuides } from './further';
+import { inferenceClusterGuides } from './inference-cluster';
+import { operationsGuides } from './operations';
 import { foundationGuides } from './foundations';
 import { inferenceGuides } from './inference';
 import { intermediateGuides } from './intermediate';
@@ -11,7 +12,7 @@ import { practiceGuides } from './practice';
 
 export type { GuideStep, LabGuide } from './format';
 
-export const labGuides: LabGuides = { ...foundationGuides, ...intermediateGuides, ...advancedGuides, ...practiceGuides, ...furtherGuides, ...inferenceGuides };
+export const labGuides: LabGuides = { ...foundationGuides, ...intermediateGuides, ...advancedGuides, ...practiceGuides, ...operationsGuides, ...inferenceClusterGuides, ...inferenceGuides };
 
 /** Every exercise, in course order, with the lab folder it lives in. */
 export const labPages = labs.flatMap(lab => lab.exercises.map((exercise: Exercise, index) => ({

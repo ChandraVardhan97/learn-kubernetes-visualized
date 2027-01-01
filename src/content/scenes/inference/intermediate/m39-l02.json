@@ -1,0 +1,481 @@
+[
+  {
+    "id": "m39-l02-table",
+    "title": "Follow a block",
+    "kind": "flow",
+    "description": "See how blocks are given out, shared and given back.",
+    "assumption": "Our blocks hold 4 tokens, so that the picture stays small. vLLM uses 16 on a GPU.",
+    "frames": [
+      {
+        "title": "A guest needs three blocks",
+        "narration": "They are taken from the front of the free list. They do not lie next to each other.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "Free list",
+            "type": "object",
+            "state": "active",
+            "detail": "7, 2, 5, 1, 3"
+          },
+          {
+            "id": "a",
+            "label": "Guest A",
+            "type": "actor",
+            "state": "active",
+            "detail": "11 tokens"
+          },
+          {
+            "id": "t",
+            "label": "Table of A",
+            "type": "object",
+            "state": "ready",
+            "detail": "7, 2, 5"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A second guest",
+        "narration": "B begins with the same 8 tokens. Two blocks are shared, and only one is new.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Table of A",
+            "type": "object",
+            "state": "active",
+            "detail": "7, 2, 5"
+          },
+          {
+            "id": "k",
+            "label": "Blocks 7 and 2",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Used by 2"
+          },
+          {
+            "id": "b",
+            "label": "Table of B",
+            "type": "object",
+            "state": "active",
+            "detail": "7, 2, 1"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A leaves",
+        "narration": "Block 5 is free. 7 and 2 stay, because B still needs them.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Blocks 7 and 2",
+            "type": "cache",
+            "state": "active",
+            "detail": "Used by 1"
+          },
+          {
+            "id": "b",
+            "label": "Table of B",
+            "type": "object",
+            "state": "active",
+            "detail": "7, 2, 1"
+          },
+          {
+            "id": "f",
+            "label": "Free list",
+            "type": "object",
+            "state": "active",
+            "detail": "5, 3"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "B leaves too",
+        "narration": "The blocks go to the end of the list. Their notes stay in them until somebody needs the space.",
+        "nodes": [
+          {
+            "id": "f",
+            "label": "Free list",
+            "type": "object",
+            "state": "active",
+            "detail": "1, 5, 3, 2, 7"
+          },
+          {
+            "id": "k",
+            "label": "Blocks 7 and 2",
+            "type": "cache",
+            "state": "idle",
+            "detail": "Free, but not empty"
+          }
+        ],
+        "edges": [
+          {
+            "from": "f",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A place for the longest answer",
+        "description": "A server reserves room for 4,096 tokens for each guest, all in one piece.",
+        "frames": [
+          {
+            "title": "Reserved",
+            "narration": "Three guests come, and the memory is full.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Guest A",
+                "type": "cache",
+                "state": "warning",
+                "detail": "4,096 reserved"
+              },
+              {
+                "id": "b",
+                "label": "Guest B",
+                "type": "cache",
+                "state": "warning",
+                "detail": "4,096 reserved"
+              },
+              {
+                "id": "c",
+                "label": "Guest C",
+                "type": "cache",
+                "state": "warning",
+                "detail": "4,096 reserved"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Really used",
+            "narration": "Each one needs only about 500 tokens.",
+            "nodes": [
+              {
+                "id": "u",
+                "label": "Used",
+                "type": "cache",
+                "state": "active",
+                "detail": "12%"
+              },
+              {
+                "id": "e",
+                "label": "Empty and locked",
+                "type": "cache",
+                "state": "failed",
+                "detail": "88%"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Sent away",
+            "narration": "The fourth guest has to wait in front of a memory that is almost empty.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Guest D",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Must wait"
+              },
+              {
+                "id": "e",
+                "label": "Empty and locked",
+                "type": "cache",
+                "state": "failed",
+                "detail": "88%"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "e",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m39-l02-hash",
+    "title": "A chain of fingerprints",
+    "kind": "flow",
+    "description": "Find out how much of a new prompt is already known.",
+    "assumption": "The fingerprints are shortened to two letters. Real ones have 32 bytes.",
+    "frames": [
+      {
+        "title": "The first block",
+        "narration": "The fingerprint is made of the tokens in the block.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Tokens 0 to 15",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "h",
+            "label": "Fingerprint",
+            "type": "object",
+            "state": "ready",
+            "detail": "a7"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "h",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The next blocks",
+        "narration": "The fingerprint before goes in. So it stands for the whole text up to here.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Block 1",
+            "type": "object",
+            "state": "active",
+            "detail": "a7"
+          },
+          {
+            "id": "b",
+            "label": "Block 2",
+            "type": "object",
+            "state": "active",
+            "detail": "c1, from a7"
+          },
+          {
+            "id": "c",
+            "label": "Block 3",
+            "type": "object",
+            "state": "active",
+            "detail": "9e, from c1"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A new prompt",
+        "narration": "The engine looks up one block after the other.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Block 1",
+            "type": "object",
+            "state": "ready",
+            "detail": "a7 found"
+          },
+          {
+            "id": "b",
+            "label": "Block 2",
+            "type": "object",
+            "state": "ready",
+            "detail": "c1 found"
+          },
+          {
+            "id": "c",
+            "label": "Block 3",
+            "type": "object",
+            "state": "warning",
+            "detail": "44 not known"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Calculate only the rest",
+        "narration": "Two blocks are used again. The model starts at token 32.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Blocks 1 and 2",
+            "type": "cache",
+            "state": "ready",
+            "detail": "32 tokens saved"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": "Reads the rest"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The time in the first line",
+        "description": "Every prompt begins with the date and the time, in seconds.",
+        "frames": [
+          {
+            "title": "Another first block",
+            "narration": "One token is different, so the first fingerprint is different.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Block 1",
+                "type": "object",
+                "state": "failed",
+                "detail": "b3, not a7"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The whole chain breaks",
+            "narration": "All later blocks contain it. None is found, although their text is the same.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Block 1",
+                "type": "object",
+                "state": "failed",
+                "detail": "b3"
+              },
+              {
+                "id": "b",
+                "label": "Block 2",
+                "type": "object",
+                "state": "failed",
+                "detail": "5d, from b3"
+              },
+              {
+                "id": "c",
+                "label": "Block 3",
+                "type": "object",
+                "state": "failed",
+                "detail": "02, from 5d"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Repair",
+            "narration": "Put the time at the end. The long beginning is equal again for everybody.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Rules and menu",
+                "type": "object",
+                "state": "ready",
+                "detail": "Found"
+              },
+              {
+                "id": "t",
+                "label": "Time and question",
+                "type": "object",
+                "state": "active",
+                "detail": "New"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

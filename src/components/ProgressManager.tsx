@@ -5,7 +5,7 @@ import { dueQuestions, readAnswers } from '../lib/quiz-progress';
 import { emptyProgress, nextLesson, readProgress, type Progress } from '../lib/progress';
 import type { Course } from '../data/modules';
 
-interface Lesson { id: string; title: string; href: string; core: boolean; course: Course }
+interface Lesson { id: string; title: string; href: string; course: Course }
 interface LabEntry { id: string; course: Course }
 
 export default function ProgressManager({ course, lessons: allLessons, labs: allLabs, puzzles }: {
@@ -39,8 +39,7 @@ export default function ProgressManager({ course, lessons: allLessons, labs: all
   }, []);
 
   const next = nextLesson(progress, lessons, course);
-  const core = lessons.filter(lesson => lesson.core);
-  const completed = core.filter(lesson => progress.completed.includes(lesson.id)).length;
+  const completed = lessons.filter(lesson => progress.completed.includes(lesson.id)).length;
   const bookmarks = lessons.filter(lesson => progress.bookmarks.includes(lesson.id));
 
   function download() {
@@ -69,9 +68,9 @@ export default function ProgressManager({ course, lessons: allLessons, labs: all
     <section className="progress-panel" aria-labelledby="progress-title">
       <div>
         <h2 id="progress-title">Your progress</h2>
-        <p><strong>{completed}</strong> of {core.length} lessons{course === 'kubernetes' && <>, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles</>} and <strong>{labsDone}</strong> of {labs.length} {labs.length === 1 ? 'lab' : 'labs'} done. Saved in this browser.</p>
-        <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={core.length} aria-valuenow={completed}>
-          <span style={{ width: `${completed / core.length * 100}%` }} />
+        <p><strong>{completed}</strong> of {lessons.length} lessons{course === 'kubernetes' && <>, <strong>{puzzlesDone}</strong> of {puzzles.length} puzzles</>} and <strong>{labsDone}</strong> of {labs.length} {labs.length === 1 ? 'lab' : 'labs'} done. Saved in this browser.</p>
+        <div className="learning-meter" role="progressbar" aria-label="Lessons completed" aria-valuemin={0} aria-valuemax={lessons.length} aria-valuenow={completed}>
+          <span style={{ width: `${completed / lessons.length * 100}%` }} />
         </div>
         <p className="progress-links">{next && <a className="text-link" href={next.href}>Continue: {next.title}</a>}{due > 0 && <a className="text-link" href="/review/">Review {due} {due === 1 ? 'question' : 'questions'}</a>}</p>
       </div>

@@ -1,0 +1,479 @@
+[
+  {
+    "id": "m42-l03-choose",
+    "title": "From five names to one",
+    "kind": "flow",
+    "description": "Follow the decision for a support chat.",
+    "assumption": "The points and limits are examples. Write down your own.",
+    "frames": [
+      {
+        "title": "What must it be able to do?",
+        "narration": "The company has AMD and NVIDIA GPUs, 200 guests, and needs a schema.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "vLLM",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "SGLang",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "TensorRT-LLM",
+            "type": "pod",
+            "state": "failed",
+            "detail": "No AMD"
+          },
+          {
+            "id": "l",
+            "label": "llama.cpp",
+            "type": "pod",
+            "state": "failed",
+            "detail": "200 guests"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Two are left",
+        "narration": "Only these two are worth a test. That saves weeks.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "vLLM",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "SGLang",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Test with your own guests",
+        "narration": "The same model, format and chip, the same texts, and the load that you expect.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Your workload",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "v",
+            "label": "vLLM",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "SGLang",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "v",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "w",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Decide",
+        "narration": "If they are equally fast, the engine that your team can run at night wins.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Results",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Team",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Decision",
+            "type": "control",
+            "state": "ready",
+            "detail": "Written down"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "d",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The table from the internet",
+        "description": "A blog says that engine B is 40% faster.",
+        "frames": [
+          {
+            "title": "Look closer",
+            "narration": "Another model, another GPU, prompts without a common beginning.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Blog",
+                "type": "object",
+                "state": "warning",
+                "detail": "+40%"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Your test",
+            "narration": "With your rules and your menu, both reuse most of the text. The difference is 3%.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Your workload",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Result",
+                "type": "object",
+                "state": "ready",
+                "detail": "+3%"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "r",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "And the noise?",
+            "narration": "Two runs of the same engine differ by 5%. So there is no winner in speed.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Difference",
+                "type": "object",
+                "state": "idle",
+                "detail": "3%"
+              },
+              {
+                "id": "n",
+                "label": "Noise",
+                "type": "object",
+                "state": "warning",
+                "detail": "5%"
+              }
+            ],
+            "edges": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m42-l03-swap",
+    "title": "Change the engine without a bad night",
+    "kind": "flow",
+    "description": "The common API stands between your program and the engine.",
+    "assumption": "The gateway can be a simple proxy.",
+    "frames": [
+      {
+        "title": "One address",
+        "narration": "The program knows only the address and the name of the model.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Program",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Gateway",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Old engine",
+            "type": "pod",
+            "state": "ready",
+            "detail": "100%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A small share",
+        "narration": "5% of the guests get the new engine. You compare speed, errors and answers.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Program",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Gateway",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Old engine",
+            "type": "pod",
+            "state": "ready",
+            "detail": "95%"
+          },
+          {
+            "id": "b",
+            "label": "New engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "5%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "All guests",
+        "narration": "The old one stays ready for a while, in case you want to go back.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Program",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "Gateway",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Old engine",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Ready"
+          },
+          {
+            "id": "b",
+            "label": "New engine",
+            "type": "pod",
+            "state": "ready",
+            "detail": "100%"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Special options everywhere",
+        "description": "The program uses an option that only the old engine knows.",
+        "frames": [
+          {
+            "title": "It was so practical",
+            "narration": "Twelve places in the code use this option.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Program",
+                "type": "actor",
+                "state": "warning",
+                "detail": "12 places"
+              },
+              {
+                "id": "a",
+                "label": "Old engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The new engine is silent",
+            "narration": "It ignores the unknown option. No error, and wrong answers.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Program",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "New engine",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Ignores it"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "One place",
+            "narration": "All special options live in one small part of the code, with a test.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Program",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "One module",
+                "type": "control",
+                "state": "ready",
+                "detail": "With a test"
+              },
+              {
+                "id": "b",
+                "label": "New engine",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "x",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

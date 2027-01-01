@@ -1,0 +1,193 @@
+---
+{
+  "lessonId": "m39-l02",
+  "title": "Paged memory for the KV cache",
+  "description": "Open the drawer with the blocks: a list of free ones, a table for each guest, a counter for sharing and a fingerprint that finds old notes again.",
+  "level": "intermediate",
+  "module": "m39",
+  "order": 2,
+  "minutes": 22,
+  "prerequisites": [
+    "m39-l01"
+  ],
+  "objectives": [
+    "Follow a block from the free list to a guest and back.",
+    "Explain how a chain of fingerprints finds a shared beginning.",
+    "Say which notes are thrown away first, and why."
+  ],
+  "concepts": [
+    {
+      "id": "m39-l02-table",
+      "title": "Blocks and their table",
+      "scene": "m39-l02-table"
+    },
+    {
+      "id": "m39-l02-life",
+      "title": "The life of a block",
+      "scene": "m39-l02-table"
+    },
+    {
+      "id": "m39-l02-hash",
+      "title": "A chain of fingerprints",
+      "scene": "m39-l02-hash"
+    },
+    {
+      "id": "m39-l02-evict",
+      "title": "Who has to go first?",
+      "scene": "m39-l02-hash"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: PagedAttention",
+      "url": "https://arxiv.org/abs/2309.06180"
+    },
+    {
+      "title": "vLLM: Automatic prefix caching",
+      "url": "https://docs.vllm.ai/en/stable/design/prefix_caching/"
+    },
+    {
+      "title": "vLLM blog: Anatomy of vLLM",
+      "url": "https://vllm.ai/blog/2025-09-05-anatomy-of-vllm"
+    },
+    {
+      "title": "vLLM source: block_pool.py",
+      "url": "https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/v1/core/block_pool.py"
+    }
+  ],
+  "lab": "m39",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A drawer that was never tidy
+
+Maya keeps the notes of the guests in a long drawer. At first, each guest gets a section with room for 40 cards, to be safe. Most of them need five. After an hour the drawer is full of empty space, and new guests are sent away.
+
+Then she tries sections that fit exactly. Now guests leave, and holes of different sizes stay behind: 3 cards here, 7 there. A guest with 10 cards comes. There are 30 free places in the drawer, but not 10 in a row.
+
+Every program that hands out memory knows these two problems. The first is waste **inside** the reserved space, the second waste **between** the spaces. In this lesson you see how an engine avoids both, down to the lists that it keeps.
+
+## Cut everything into equal blocks
+
+The solution is the one that operating systems have used since the 1960s. The memory for notes is cut into blocks of equal size once, at the start. Every block has a number. A guest gets blocks from anywhere, and a small **table** says which ones and in which order:
+
+```text
+Guest A, 11 tokens, blocks with 4 tokens:
+  tokens 0-3    -> block 7
+  tokens 4-7    -> block 2
+  tokens 8-10   -> block 5     (one place is still free)
+```
+
+The waste between spaces is gone, because every hole has the right size for everybody. The waste inside is less than one block for each guest.
+
+The attention of the model has to play along. It must collect the keys and values of a text from different places. That is the "attention" in the name **PagedAttention**: the calculation reads the table first, and then the blocks.
+
+How big should a block be? vLLM takes 16 tokens on a GPU, and 128 on a processor. With small blocks, less is wasted, and more beginnings can be shared. With big ones, there are fewer entries in the tables, and the chip can read longer pieces at once. For Qwen3-32B, a token costs 262,144 bytes, so a block with 16 tokens has 4.2 MB. In the 7.1 GB of the example from the last level there are about 1,700 blocks.
+
+<Scene id="m39-l02-table" />
+
+## Three things the engine keeps
+
+The part of vLLM that looks after the blocks is called the **block pool**. It is less than 1,000 lines long, and it is mostly these three things:
+
+1. **A list of free blocks**, in the order in which they will be used.
+2. **A counter for each block**: how many guests are using it now?
+3. **A dictionary** from the fingerprint of a text to the block that holds its notes.
+
+Follow one block through a day. At the start, it is in the free list, and its counter is 0. A guest needs space, and takes the block from the **front** of the list. The counter goes to 1. The model fills it with notes, and when it is full, its fingerprint goes into the dictionary. A second guest comes with the same beginning. The engine finds the block, does not calculate anything, and the counter goes to 2. The first guest leaves: 1. The second one leaves: 0.
+
+Now comes the clever part. The block goes to the **end** of the free list, and its notes *stay in it*. The entry in the dictionary stays too. It is free and useful at the same time. If a third guest comes with the same beginning, the block is taken out of the middle of the free list and lives again. Only when it reaches the front and somebody takes it for another text, the entry is removed.
+
+So a cache of old notes costs nothing. It uses only the space that is free anyway. That is why the metric `vllm:kv_cache_usage_perc` can say 0% although the memory is full of useful notes: it counts only blocks that somebody is using.
+
+## The fingerprint
+
+How does the engine find out that two texts begin in the same way? It does not compare the texts. For every full block it calculates a **hash**, a short fingerprint. Equal input gives an equal fingerprint. The important thing is what goes into it:
+
+```text
+fingerprint of block 3 = hash( fingerprint of block 2,
+                               the tokens in block 3,
+                               extra keys )
+```
+
+The first line makes it a **chain**. The notes of a token depend on everything before it. The words "costs 7 dollars" have other notes after "the soup" than after "the cake". Because the fingerprint of the block before goes in, an equal fingerprint means: everything up to here is equal.
+
+This also makes the search quick. The engine goes through the blocks of a new prompt from the beginning, and looks up each one. At the first miss it stops, because then no later block can match either.
+
+The **extra keys** are things that change the notes but are not in the tokens: the picture that belongs to the text, the small add-on model (LoRA) that is active, and the cache salt that you know. Two customers with different salts have different fingerprints from the very first block, so they never meet.
+
+Three rules follow, and you will need them in the next module:
+
+- **Only full blocks** go into the chain. With blocks of 16 tokens, 100 equal tokens give 6 shared blocks, which is 96.
+- **The last token is always calculated**, even if everything is known. The notes say what the model has read. To choose the next token, the model must make at least one small trip.
+- **Answers count too.** The blocks with the text that the model wrote get a fingerprint. In a conversation, the next question brings the whole history along, with this answer in it.
+
+<Scene id="m39-l02-hash" />
+
+## Who goes first?
+
+The free list decides which old notes survive. What was freed longest ago is at the front, and goes first. This rule is called **LRU**, least recently used.
+
+But a guest with 50 blocks gives them all back at the same moment. In which order should they go on the list? vLLM puts the **last** block of the text first. So the end of the conversation is thrown away before the beginning.
+
+There are two good reasons. The beginning is more useful: many guests share the same first 10 blocks, and nobody shares the last one. And because of the chain, a block without the ones before it is worthless. If the engine threw away the first block, nobody could ever find the other 49.
+
+Blocks that were not full have no fingerprint. Nobody can find them again, so they go right to the front and are used next.
+
+## One block that nobody gets
+
+In the last level, our sum said that three guests fit, and only two did. In the code you can see why. When the block pool starts, it takes the first block and calls it the **null block**. It stands in for places where a model needs no notes. Some models look back only a few thousand tokens, and their older notes can go. The table still needs an entry there, and it points to the null block.
+
+This is a pattern worth learning. When a calculation is almost right, the missing piece is often in a line that somebody has written for a good reason. vLLM is open. You can read it.
+
+<RealLife title="the library">
+A library does not reserve a shelf for each reader. Books stand wherever there is a place, and the catalog knows where. When you bring a book back, it does not go into the shredder. It goes on a table near the door. If somebody wants it an hour later, it is still there, and nobody has to print it again.
+
+Only when the table is full, the book that has been lying there longest is taken away. And if five people read the same newspaper on five screens, the library needs it once.
+</RealLife>
+
+## Three wrong pictures
+
+**"The cache is at 95%, so old notes are pushing out guests."** Old notes never push anybody out. Free blocks with old notes count as free. 95% means that active guests use 95% of the blocks.
+
+**"A hit rate of 60% means that 60% of the requests were found."** vLLM counts **tokens**. One long document that is found again can hide a hundred short prompts that were not.
+
+**"Shared blocks are dangerous, because one guest could change them."** A full block is never changed. A new token goes into a new block, which belongs to one guest.
+
+<KeyPoints>
+- Blocks of equal size and a table for each guest remove almost all waste.
+- A counter tells how many guests use a block. At 0 it is free, but its notes stay until somebody needs the space.
+- Each fingerprint contains the one before it. Equal fingerprint means equal from the first token on.
+- Old notes go in the order in which they were freed, and the end of a text goes before its beginning.
+- Old notes never take space from active guests.
+</KeyPoints>
+
+<MayBeAsked ask="How would you design a cache that lets requests share the KV cache of a common prefix?">
+
+Cut the notes into fixed blocks, and give each full block a hash of the hash before it, its tokens and everything else that changes the notes, such as adapter, image or tenant. Keep a map from hash to block and a reference count for each block. For a new request, walk through its blocks until the first miss, raise the counts, and calculate the rest. When a count falls to zero, put the block on a free list but keep its content, and evict in LRU order with the tail of a sequence first. Then talk about the price: a hash that is not safe against attackers could mix up two texts, so use a strong one if customers share a server. And say what changes with several servers: the map is local, so the router has to know who has what.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Blocks hold 16 tokens. Guest A has a prompt of 70 tokens. Guest B has the same first 50 tokens, and then other ones. How many tokens can B use again?</summary>
+
+48. The first 50 tokens are equal, and that contains 3 full blocks. The fourth block has 2 equal tokens and 14 others, so its fingerprint is different. B calculates everything from token 49 on.
+
+</details>
+
+<details>
+
+<summary>Nobody is using the server. The dashboard says 0% cache usage. A guest sends the same long prompt as an hour ago, and the first token comes at once. How does this fit together?</summary>
+
+The blocks were free but not empty. They stood on the free list with their old notes, and nobody had needed the space since. Usage counts only blocks with a counter above 0. If you want to see whether old notes help, look at the hit rate and not at the usage.
+
+</details>
+
+You will use the fingerprints in the next module to make prompts cheaper. Before that, there is one question left. The list of free blocks can be empty, and then somebody must decide who works and who waits. The [lab](/labs/m39/) shows it, and the next lesson explains the rules.

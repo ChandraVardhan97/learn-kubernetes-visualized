@@ -1,0 +1,191 @@
+---
+{
+  "lessonId": "m21-l03",
+  "title": "Queueing, starting together, and scaling down",
+  "description": "Share expensive machines between jobs, start all Pods of a training job at once, and turn off what nobody uses.",
+  "level": "intermediate",
+  "module": "m21",
+  "order": 3,
+  "minutes": 19,
+  "prerequisites": [
+    "m21-l01",
+    "m10-l02",
+    "m17-l02"
+  ],
+  "objectives": [
+    "Explain why a half-placed training job wastes GPUs.",
+    "Tell a queue with quotas apart from gang scheduling.",
+    "Judge whether a model server can scale to zero."
+  ],
+  "concepts": [
+    {
+      "id": "m21-l03-all-or-nothing",
+      "title": "Queues and gang scheduling",
+      "scene": "m21-l03-gang"
+    },
+    {
+      "id": "m21-l03-scale-from-zero",
+      "title": "Scaling a model server from zero",
+      "scene": "m21-l03-scale"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Gang scheduling",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/gang-scheduling/"
+    },
+    {
+      "title": "Workload-aware scheduling in Kubernetes 1.38",
+      "url": "https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/"
+    },
+    {
+      "title": "Kueue overview",
+      "url": "https://kueue.sigs.k8s.io/docs/overview/"
+    },
+    {
+      "title": "Scaling to and from zero",
+      "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#scaling-to-and-from-zero"
+    }
+  ],
+  "lab": "m21-models",
+  "reviewed": "2026-12-31",
+  "kubernetesVersion": "1.38"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The most expensive silence
+
+It is three in the morning. The Mango Tree has been closed for hours. In the machine room, eight GPUs are warm, loaded and waiting. Nobody asks anything. At 3 dollars per hour for each, a night of eight hours costs 192 dollars, and nothing was produced.
+
+At the same time, a training job is in the cluster that would love to have these GPUs. It needs eight, and it has got five. It has been holding these five since yesterday evening, and it does nothing either, because it cannot begin without the other three.
+
+Both problems are about **time**: who may start when, and who must go. An ordinary web program has them too, but its machines cost cents. Here, they are the biggest line on the bill.
+
+## Understand why half a job is worse than none
+
+Training a large model often takes several Pods that work together, each with its own GPUs. After every step they exchange results, so the work can only begin when all of them are running. The same is true for a very large model that is served by several machines together.
+
+The scheduler of Kubernetes normally places Pods one at a time. If a job needs four GPUs and two are free, two Pods start and wait for the others. They hold their GPUs and do nothing. If a second job does the same with other GPUs, both can wait for each other for ever.
+
+<Scene id="m21-l03-gang" />
+
+There are two tools against this, and they work at different moments.
+
+A **queue** decides when a job may *begin* at all. **Kueue** is a common add-on for it. Each team gets a quota, for example eight GPUs. A new job is held back until the quota has room for the whole job. While it waits, it has no Pods, so it blocks nothing. Unused quota can be lent to other teams and taken back.
+
+**Gang scheduling** decides whether the Pods can be *placed*. The scheduler looks for room for the whole group and places all of them or none. Kubernetes has its own version, which is beta since 1.37. It is off by default, also in 1.38, and needs the `GenericWorkload` feature gate and the `scheduling.k8s.io/v1beta1` API. Other schedulers, such as Volcano, have offered it for longer.
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: training
+  labels:
+    kueue.x-k8s.io/queue-name: team-a   # Kueue holds the job until team-a has quota.
+spec:
+  parallelism: 4
+  completions: 4
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: worker
+          image: registry.example.com/training:1.0
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+```
+
+Do you need both? A quota is only a sum. It says that four GPUs are free *somewhere*. It does not say that each Pod finds a place next to one of them, with enough processors and memory. So a job can have its quota and still be placed by half.
+
+```bash
+kubectl get workloads,localqueues -n team-a      # Needs Kueue.
+kubectl get job training -n team-a -o jsonpath='{.spec.suspend}{"\n"}'
+kubectl get pods -n team-a -l batch.kubernetes.io/job-name=training -o wide
+kubectl get events -n team-a --field-selector reason=FailedScheduling
+```
+
+A job that is suspended waits for its quota. A job that runs with some Pods in `Pending` has its quota, and waits for a place.
+
+## How many servers right now?
+
+A model server is no job. It should be there when guests come. But how many of them?
+
+An HPA, the autoscaler of Kubernetes, adds and removes Pods by a number. For web programs, this is the use of the processor. For a model server, you know from the last lesson that this number says nothing. Better ones are:
+
+- **Requests that wait**, as an average for each server. Simple, but it reacts when guests are already waiting.
+- **Requests that run**, compared with the number at which your promise is still kept. You have measured this number in the module about load. It reacts earlier.
+- **The memory for notes.** Useful when long texts are your limit.
+
+And then there is the difference that matters most: *a new server needs minutes*. An HPA that adds a web Pod helps after five seconds. An HPA that adds a model server helps after five minutes, and until then, the queue grows. So start earlier, at perhaps 70% of what a server can carry, and shrink slowly, so that you do not throw away a server that you need again ten minutes later. If your day always looks the same, a plan by the clock is even better: more servers at 11:30, before the guests arrive.
+
+## Turn off what nobody uses
+
+Can it go down to zero at night? An HPA can do it if it has a number that exists *without* Pods, such as the length of a queue in front of the servers. If the number comes from the servers themselves, there is nobody left to report it, and they would never wake up. [Autoscaling without nasty surprises](/learn/advanced/m17-l02/) shows how.
+
+What you save at night, you pay for in the morning. The first request has to wait for all of this:
+
+| Step | Typical time in a cloud |
+| --- | --- |
+| A new machine with a GPU | 2 to 10 minutes, if one is free at all |
+| The image, about 10 GB | 1 to 3 minutes |
+| The weights, 33 GB for Qwen3-32B with 8 bits | Half a minute to 5 minutes |
+| Preparing the engine | 1 to 3 minutes |
+
+These are rough values, and you should measure your own. But the order is right: it is minutes, and not seconds. And look at the first line again. A GPU that you give back in the evening can be somebody else's in the morning.
+
+<Scene id="m21-l03-scale" />
+
+For work that can wait, such as summaries of the documents of a day, this is perfect: collect the work in a queue, start the servers, do everything in one go with full batches, and turn them off. For a chat window, keep at least one server, or shorten the way. The next module shows what makes a start slow, and how to shorten it.
+
+There is also a third idea between "on" and "off": give the night to somebody else. The chat has a high priority and training a low one. When the guests come back in the morning, Kubernetes removes the training Pods, and the chat gets its GPUs. The training must save its progress regularly for that. Then nothing is ever idle, and nobody has to give a GPU back to the cloud.
+
+## Mistakes that are easy to make
+
+**Scaling on the processor.** The most common one, because it is the example in every guide. Your servers will stay at one copy while the queue grows.
+
+**A minimum of zero for a chat.** The first guest of each morning waits ten minutes. This guest is often the boss.
+
+**Forgetting the running answers.** When a Pod is removed, its guests lose an answer in the middle of a sentence. Give it time: `terminationGracePeriodSeconds` must be longer than your longest normal answer, and the default of 30 seconds often is not.
+
+<RealLife title="the coach trip">
+A coach for a trip leaves when all 40 have arrived. If 25 people sit in it and wait, the coach is taken, and nobody travels. A good travel office lets the group in only when all 40 have said that they are there. That is the queue. And before that, it looks for a coach with 40 seats, and not for four taxis and half a bus. That is the gang.
+
+And at night? The driver turns the motor off. In the morning, it takes a while until it is warm inside. For a trip at nine, that is fine if somebody starts at half past eight. For an ambulance, it is not.
+</RealLife>
+
+<KeyPoints>
+- Pods that work together must start together. Half a job holds GPUs and does nothing.
+- A queue with quotas decides when a job may begin. Gang scheduling makes sure that all its Pods get a place.
+- Scale model servers on running or waiting requests, start early, and shrink slowly, because a new one needs minutes.
+- Zero servers are fine for work that can wait in a queue, and wrong for a chat.
+- Give a server enough time to finish its answers before it is removed.
+</KeyPoints>
+
+<MayBeAsked ask="How would you autoscale an LLM service, and would you let it scale to zero?">
+
+Choose a metric that follows the load of the engine: running requests per replica compared with the measured capacity at the SLO, or queue length, perhaps with KV cache usage as a second signal. Say why CPU and GPU utilization are misleading. Then talk about the delay: node, image, weights and warm-up take minutes, so scale before the limit, keep a buffer, use a schedule for daily patterns, and shorten the start with cached images and weights. Use a long stabilization window for scaling down, and a grace period that lets streams finish. Zero is possible if a component outside the Pods holds the request and gives the metric, and it makes sense for batch work and rarely used internal models. For interactive use, calculate it: the cost of one idle GPU at night against ten minutes of waiting for the first user. Often the better answer is to share the GPUs with low-priority batch work.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A training job with eight Pods has seven Running and one Pending. The dashboards show seven busy GPUs, but no progress. What happened, and what would have prevented it?</summary>
+
+The seven Pods hold their GPUs and wait for the eighth. A queue with a quota makes this less likely, but it does not look at single machines. Gang scheduling would have placed all eight or none, and left the GPUs to somebody else in the meantime.
+
+</details>
+
+<details>
+
+<summary>An HPA scales a chat on waiting requests, with a target of 5 for each server. Every day at noon, guests wait for six minutes, and then it is fine. What would you change?</summary>
+
+The HPA reacts when the queue already exists, and a new server needs minutes. Scale on running requests with a target below the measured limit, or start more servers by the clock at 11:45, because noon comes every day. Then shorten the start itself.
+
+</details>
+
+You need real training jobs to see a queue and a gang at work, so this lesson has no lab of its own. The [model server lab](/labs/m21-models/) shows how to read a queue, which is where each of these decisions begins. One question is left in this level: why does a model server need so long until it is ready, and what happens when Kubernetes loses its patience?

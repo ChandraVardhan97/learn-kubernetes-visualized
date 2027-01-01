@@ -1,0 +1,466 @@
+[
+  {
+    "id": "m43-l01-probes",
+    "title": "Asked too early",
+    "kind": "flow",
+    "description": "A server needs 45 seconds to start. Watch who asks what, and when.",
+    "assumption": "Times from our lab. A real model needs minutes.",
+    "frames": [
+      {
+        "title": "The server loads",
+        "narration": "It is fetching its weights. The door is still closed.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "kubelet",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "pending",
+            "detail": "Loading"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Asked too early",
+        "narration": "The liveness probe asks after 10 seconds, and then every 5. Nobody answers.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "kubelet",
+            "type": "control",
+            "state": "warning",
+            "detail": "Are you alive?"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "No answer yet"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Another first question",
+        "narration": "A startup probe asks instead: have you finished? It may ask 120 times.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "Startup probe"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "pending",
+            "detail": "Loading"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The first yes",
+        "narration": "Only now do the other two probes begin. The guests may come in.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "kubelet",
+            "type": "control",
+            "state": "ready",
+            "detail": "Readiness, liveness"
+          },
+          {
+            "id": "s",
+            "label": "Model server",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Ready after 45 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "g",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Four busy servers",
+        "description": "The liveness probe has a timeout of one second.",
+        "frames": [
+          {
+            "title": "One is too slow",
+            "narration": "It is full of work and answers after two seconds. The probe takes that for death.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Server 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Restarted"
+              },
+              {
+                "id": "b",
+                "label": "Servers 2, 3, 4",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Busy"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The guests move",
+            "narration": "The other three get its guests, and become too slow as well.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guests",
+                "type": "actor",
+                "state": "warning",
+                "detail": "All of them"
+              },
+              {
+                "id": "b",
+                "label": "Servers 2, 3, 4",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Too slow"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "All at once",
+            "narration": "Now everybody is starting, and nobody answers. Liveness must not depend on load.",
+            "nodes": [
+              {
+                "id": "g",
+                "label": "Guests",
+                "type": "actor",
+                "state": "failed",
+                "detail": "No answer"
+              },
+              {
+                "id": "b",
+                "label": "Servers 1 to 4",
+                "type": "pod",
+                "state": "pending",
+                "detail": "Loading"
+              }
+            ],
+            "edges": [
+              {
+                "from": "g",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m43-l01-shm",
+    "title": "A table for two",
+    "kind": "flow",
+    "description": "vLLM runs with two GPUs. Each has its own process.",
+    "assumption": "Both GPUs are in the same machine.",
+    "frames": [
+      {
+        "title": "Two processes",
+        "narration": "Each one holds half of the model. After each layer, they need a result from the other.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Process 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "GPU 0"
+          },
+          {
+            "id": "b",
+            "label": "Process 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "GPU 1"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A small table",
+        "narration": "They exchange data in /dev/shm. A container gets 64 MB there.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Process 1",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "/dev/shm",
+            "type": "cache",
+            "state": "failed",
+            "detail": "64 MB: full"
+          },
+          {
+            "id": "b",
+            "label": "Process 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A bigger table",
+        "narration": "A volume in memory at the same place gives them 2 GB.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Process 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "/dev/shm",
+            "type": "cache",
+            "state": "ready",
+            "detail": "2 GB"
+          },
+          {
+            "id": "b",
+            "label": "Process 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The table counts, too",
+        "description": "The container has a tight limit for its memory.",
+        "frames": [
+          {
+            "title": "A tight limit",
+            "narration": "The server uses 30 GB, and the limit is 31 GB.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "active",
+                "detail": "30 GB"
+              },
+              {
+                "id": "l",
+                "label": "Limit",
+                "type": "object",
+                "state": "warning",
+                "detail": "31 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Data on the table",
+            "narration": "2 GB in /dev/shm belong to the Pod as well. Together, that is 32 GB.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "failed",
+                "detail": "OOMKilled"
+              },
+              {
+                "id": "t",
+                "label": "/dev/shm",
+                "type": "cache",
+                "state": "warning",
+                "detail": "2 GB"
+              },
+              {
+                "id": "l",
+                "label": "Limit",
+                "type": "object",
+                "state": "failed",
+                "detail": "31 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "t",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Add it to the limit",
+            "narration": "Plan the table when you set the limit.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Model server",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "/dev/shm",
+                "type": "cache",
+                "state": "active",
+                "detail": "2 GB"
+              },
+              {
+                "id": "l",
+                "label": "Limit",
+                "type": "object",
+                "state": "ready",
+                "detail": "40 GB"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "t",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

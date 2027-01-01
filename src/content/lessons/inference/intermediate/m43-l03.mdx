@@ -1,0 +1,190 @@
+---
+{
+  "lessonId": "m43-l03",
+  "title": "GPU Operator, DRA and GPU metrics",
+  "description": "See what turns a bare machine into one that can serve models, and learn which numbers of a GPU you can trust.",
+  "level": "intermediate",
+  "module": "m43",
+  "order": 3,
+  "minutes": 19,
+  "prerequisites": [
+    "m43-l02"
+  ],
+  "objectives": [
+    "Name the layers between a GPU and your container.",
+    "Decide between the device plugin and DRA with the GPU Operator.",
+    "Read GPU metrics without falling for the utilization number."
+  ],
+  "concepts": [
+    {
+      "id": "m43-l03-layers",
+      "title": "What a bare machine is missing",
+      "scene": "m43-l03-operator"
+    },
+    {
+      "id": "m43-l03-operator",
+      "title": "The GPU Operator",
+      "scene": "m43-l03-operator"
+    },
+    {
+      "id": "m43-l03-util",
+      "title": "The number that lies",
+      "scene": "m43-l03-busy"
+    },
+    {
+      "id": "m43-l03-watch",
+      "title": "What to watch",
+      "scene": "m43-l03-busy"
+    }
+  ],
+  "sources": [
+    {
+      "title": "NVIDIA GPU Operator",
+      "url": "https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/index.html"
+    },
+    {
+      "title": "GPU Operator: DRA driver",
+      "url": "https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html"
+    },
+    {
+      "title": "DCGM Exporter: Metrics",
+      "url": "https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-exporter-metrics.html"
+    },
+    {
+      "title": "vLLM: Production metrics",
+      "url": "https://docs.vllm.ai/en/stable/usage/metrics/"
+    }
+  ],
+  "lab": "m43",
+  "reviewed": "2026-12-31",
+  "testedWith": "llama.cpp server b13849 on Kubernetes 1.37 (kind); GPU parts from the documentation of vLLM and the GPU Operator 26.7"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## 98% busy, with one guest
+
+The finance team looks at the dashboard. "GPU utilization: 98%." Clearly, the servers are full, and a second machine must be ordered. It costs 25,000 dollars a year.
+
+The kitchen knows better. At the moment of this number, *one* guest was writing with the model. We have learned that a server can take care of dozens of guests on the same GPU. So the machine was far from full, and the dashboard still told the truth, in its own way. It was asked another question than everybody believed.
+
+This lesson is about the ground under your servers: what has to be on a machine before a Pod can use its GPU, and how you find out how that GPU is doing. We have no GPU in our test machine, so the commands here follow the documentation, and the outputs are described and not shown.
+
+## Understand what a bare machine is missing
+
+A machine with a new GPU and a fresh Linux can do nothing with it. From the card to your container, there are five layers:
+
+1. **The driver.** It lets Linux talk to the card. Its version must fit the card and the CUDA version inside your image.
+2. **The container toolkit.** A container is separated from its machine. This part passes the device and the libraries of the driver into it.
+3. **Somebody who tells Kubernetes.** The device plugin or the DRA driver from the last module.
+4. **Labels.** A small program looks at the card and writes its model, memory and driver version as labels on the machine.
+5. **Metrics.** An exporter reads the sensors of the card and offers them to Prometheus.
+
+If you install this by hand on 40 machines, you will have three different versions after half a year. And a driver update means: empty the machine, unload the old driver, load the new one, test, bring it back.
+
+## The GPU Operator
+
+You know the idea of an **operator**: you write down what you want, and a program in the cluster works until it is true. The **NVIDIA GPU Operator** does this for all five layers. It finds the machines with GPUs, installs what is missing as Pods, checks the result, and does updates machine by machine.
+
+It can tell Kubernetes about the GPUs in both ways that you know, and here you have to decide. The documentation is clear: a cluster has *either* the device plugin *or* DRA from this operator, and not both. A move between them in a running cluster is not supported. For a new cluster with DRA, version 26.7 is installed like this:
+
+```bash
+helm repo add nvidia https://helm.ngc.nvidia.com/nvidia && helm repo update
+helm upgrade --install gpu-operator nvidia/gpu-operator \
+  --version=v26.7.2 --namespace gpu-operator --create-namespace \
+  --set clusterPolicy.deployCR=false \
+  --set gpuCluster.deployCR=true \
+  --set driver.nvidiaDriverCRD.enabled=true
+```
+
+Complete GPUs and fixed parts of them (MIG) are generally available with DRA. Sharing with time slicing or MPS through DRA was still alpha when we wrote this. How do you choose?
+
+- **A new cluster, different GPUs, exact wishes**: DRA. In the claims, the class is called `gpu.nvidia.com`.
+- **An existing cluster that works, or tools that ask for `nvidia.com/gpu`**: stay with the device plugin. Many charts and guides still expect it.
+
+In a cloud, look first at what is already there. Many managed clusters bring their own driver and their own plugin, and two that both feel responsible will fight. The operator can leave out single parts for this reason.
+
+For other makers there are similar projects, for example the AMD GPU Operator. The layers are the same, and the names are different.
+
+<Scene id="m43-l03-operator" />
+
+## The number that lies
+
+Now to the 98%. The old and famous number, `DCGM_FI_DEV_GPU_UTIL`, is the same one that `nvidia-smi` shows. It means: in which share of the time was *at least one* program part running on the card? It does not ask how much of the card was used.
+
+Imagine a kitchen with 80 stoves. If one stove is on all evening, this number says 100%. And one guest is enough for that, because the model writes one token after the other without a break. So the number is good for a single question: is anybody using this card at all? A 0% for days is a card that you pay for in vain.
+
+DCGM, the tool of NVIDIA for its server cards, has better numbers:
+
+| Metric | It tells you | High when |
+| --- | --- | --- |
+| `..._PROF_PIPE_TENSOR_ACTIVE` | How busy the units for big sums are | Long prompts, big batches |
+| `..._PROF_DRAM_ACTIVE` | How busy the way to the memory is | Writing, few guests |
+| `..._DEV_FB_USED` | Memory that is reserved | Always, with vLLM |
+| `..._DEV_XID_ERRORS` | The last error of the card | Something is wrong |
+
+The first two show what you have learned since the first level. While a server *writes* for few guests, the way to the memory is busy and the units are bored. With a full batch or long prompts, the units get to work. A server at "98% utilization" with 10% in the units has a lot of room.
+
+The third one is the next trap. vLLM reserves its memory at the start, about 90% of the card, whether guests are there or not. So this number is always high and says nothing about the load. Ask vLLM itself: `vllm:kv_cache_usage_perc` tells you how much of the notes is in use.
+
+<Scene id="m43-l03-busy" />
+
+## What to watch
+
+For the load of a server, look at the *engine*, as always. For the health of the card, look at the *card*:
+
+- **Xid errors.** The driver reports problems with a number. Some come from a program, others mean that the hardware is broken. Xid 79, for example, says that the card is no longer reachable, "fallen off the bus". The list of NVIDIA explains each number. For a number that points to the hardware, take the machine out of service with `kubectl cordon`, move the servers, and have it checked.
+- **Temperature and clock.** A card that gets too hot slows itself down. The server still works, only slower, and nobody knows why. If one of four equal servers is slower than the others, compare these first.
+- **Power.** A useful sign for real work: under full load, a card comes close to its limit. It is also a part of your bill.
+- **Which Pod is it?** The exporter can add the name of the Pod to each number. Only then can you put the card and the engine next to each other.
+
+A good dashboard for one server has two rows. At the top is what the guest feels: TTFT, TPOT, waiting requests. Below is why: notes in use, units, way to the memory, clock. If the top is fine, nobody needs to look at the bottom.
+
+## Mistakes that are easy to make
+
+**Scaling on GPU utilization.** With one guest, it already says "full". You would order machines without end.
+
+**An image that is newer than the driver.** A new version of CUDA inside the image can ask for a newer driver on the machine. The server then stops with a message about the driver version. Before you update the engine, look at the driver.
+
+**Updating all drivers at the same time.** Each machine must be emptied for it. Let the operator do one after the other, and test your model on the first one before it goes on.
+
+<RealLife title="the light in the kitchen">
+From the street, you see that the light in the kitchen is on. That tells you that somebody is there. It does not tell you whether one cook is boiling an egg or twenty are cooking for a wedding.
+
+To know that, you count the pots on the stoves. To know whether the guests are happy, you do not look into the kitchen at all. You look at the tables.
+</RealLife>
+
+<KeyPoints>
+- Between a card and a container are the driver, the container toolkit, the part that tells Kubernetes, the labels and the metrics.
+- The GPU Operator installs and updates all of them. Decide between the device plugin and DRA before you begin, because it does not support both.
+- GPU utilization only says that something was running. One guest can bring it to almost 100%.
+- Tensor activity and memory activity show what the card is really doing. For the load, ask the engine.
+- Watch Xid errors, temperature and clock, and compare equal servers with each other.
+</KeyPoints>
+
+<MayBeAsked ask="GPU utilization is at 95%, but you suspect that the GPUs are badly used. How do you prove it?">
+
+Explain the metric first: it is the share of time with at least one kernel running, so a single stream of tokens gives nearly 100%. Then show better evidence. From the engine: running requests compared with the capacity that you measured, KV cache usage, batch size, and tokens per second compared with a load test. From DCGM: tensor pipe activity and DRAM activity. High DRAM and low tensor activity means small batches in decode. Then find the cause: too many replicas for the traffic, uneven routing, a small max-num-seqs, or limits on the KV cache. The proof is an experiment: remove one of the replicas and watch whether p95 TTFT and TPOT stay inside the SLO. Report the result as cost per million tokens, because that is a number that finance understands.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A card shows 97% utilization, 8% tensor activity, 60% memory activity, and one waiting request per hour. Do you need a second one?</summary>
+
+No. Somebody is nearly always using the card, but the units for the sums are almost unused, and nobody waits. This is what writing for a few guests looks like. The server can take many more at the same time, because they share the way through the memory.
+
+</details>
+
+<details>
+
+<summary>One of four equal servers has a TPOT that is twice as high as the others, with the same number of guests. What do you compare?</summary>
+
+The cards: temperature, clock, power and Xid errors. A card that is too hot runs slower. Then the machine around it: does another Pod use the processor or the same GPU? Then the traffic: the same number of guests can still mean longer texts. If it is the card, take the machine out of service and have it looked at.
+
+</details>
+
+This was the last lesson of the Intermediate level. You can now measure a server without fooling yourself, explain what an engine does in each step and even build a small one, make it do less work, choose an engine, and run it on Kubernetes so that it starts, stays up and tells you how it is doing. If you have not done it yet, finish with the [lab of this module](/labs/m43/).

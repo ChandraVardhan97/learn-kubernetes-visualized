@@ -1,12 +1,13 @@
 import { advancedLabs, buildLabs, intruderLab, lockLabs, recoveryLab } from './advanced-labs';
 import { capstoneLabs } from './capstone-labs';
-import { furtherLabs, operationsLab } from './further-labs';
 import { foundationLabs } from './foundation-labs';
+import { inferenceClusterLabs } from './inference-cluster-labs';
 import { inferenceLabs } from './inference-labs';
 import { intermediateLabs } from './intermediate-labs';
 import { moduleLabFiles } from './lab-files';
 import type { Lab } from './lab-format';
 import { modules } from './modules';
+import { operationsLab } from './operations-labs';
 import { practiceLabs } from './practice-labs';
 import { serviceLab } from './service-lab';
 
@@ -28,8 +29,9 @@ export const moduleLabs: Lab[] = [
   { id: 'm30', moduleId: 'm30', files: moduleLabFiles.m30, exercises: [intruderLab] },
   { id: 'm20', moduleId: 'm20', files: moduleLabFiles.m20, exercises: capstoneLabs },
   ...inferenceLabs.map(exercise => ({ id: exercise.id, moduleId: exercise.id, files: moduleLabFiles[exercise.id], exercises: [exercise], dockerOnly: true as const })),
+  ...inferenceClusterLabs,
 ].sort((a, b) => position(a) - position(b));
-const all = [...moduleLabs, ...practiceLabs, ...furtherLabs];
+const all = [...moduleLabs, ...practiceLabs];
 
 /** These two end with everything deleted, so a check could not tell "done" from "never started". */
 const leavesNothing = new Set(['m14', 'm20-platform']);

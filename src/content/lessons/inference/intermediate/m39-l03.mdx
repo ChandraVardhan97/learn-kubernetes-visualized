@@ -1,0 +1,207 @@
+---
+{
+  "lessonId": "m39-l03",
+  "title": "The scheduler, chunked prefill and preemption",
+  "description": "Learn the rules by which an engine decides who may work in the next step, who waits, and who is sent back. Then change them for your guests.",
+  "level": "intermediate",
+  "module": "m39",
+  "order": 3,
+  "minutes": 23,
+  "prerequisites": [
+    "m39-l02"
+  ],
+  "objectives": [
+    "State the order in which the scheduler gives out tokens and blocks.",
+    "Read a picture of a crowded server, and say which rule caused it.",
+    "Choose between more places, fewer places and more memory with numbers."
+  ],
+  "concepts": [
+    {
+      "id": "m39-l03-order",
+      "title": "The order of the plan",
+      "scene": "m39-l03-plan"
+    },
+    {
+      "id": "m39-l03-chunk",
+      "title": "The token budget",
+      "scene": "m39-l03-plan"
+    },
+    {
+      "id": "m39-l03-push",
+      "title": "Preemption",
+      "scene": "m39-l03-push"
+    },
+    {
+      "id": "m39-l03-settings",
+      "title": "Settings and their price",
+      "scene": "m39-l03-push"
+    }
+  ],
+  "sources": [
+    {
+      "title": "Paper: Sarathi-Serve",
+      "url": "https://arxiv.org/abs/2403.02310"
+    },
+    {
+      "title": "vLLM: Optimization and tuning",
+      "url": "https://docs.vllm.ai/en/stable/configuration/optimization/"
+    },
+    {
+      "title": "vLLM: Engine arguments",
+      "url": "https://docs.vllm.ai/en/stable/configuration/engine_args/"
+    },
+    {
+      "title": "vLLM source: scheduler.py",
+      "url": "https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/v1/core/sched/scheduler.py"
+    }
+  ],
+  "lab": "m39",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## A picture of a bad evening
+
+We gave our server memory for only 1,408 tokens of notes, and sent eight guests, one every 0.3 seconds. Each line is one guest. Time goes from left to right:
+
+```text
+guest                                                       21 s
+  1   ###################################
+  2   .###########################
+  3    .##############################
+  4     #################################
+  5      #######################--###
+  6       #######--------------------##################
+  7        ###-----------------------#############################
+  8         ............................###################
+
+      . waits for the first token   # writes   - stands still
+```
+
+Guest 7 got only a few words: "far away, there lived a gardener named Gus". Then nothing for 8.3 seconds. Then the story went on: "Gus was a kind and gentle soul". Guest 8 saw nothing at all for almost ten seconds. Guests 1 to 4 did not notice anything.
+
+Nobody has chosen this result. It follows from a handful of rules. If you know them, you can read such a picture like a story. We read them in the source code of vLLM 0.30, so they are not guesses.
+
+## Rule 1: who is inside goes first
+
+For every step, the scheduler has a **budget** of tokens, `--max-num-batched-tokens`. It hands it out in this order:
+
+1. **Everybody who is already in the batch**, in the order in which they came. A guest who writes needs one token. A guest whose prompt is not read completely gets as much as is left.
+2. **Then the queue**, from the front, as long as there is budget, a place and memory.
+
+So writers cannot be blocked by newcomers. If a long prompt comes, it gets only the rest of the budget, and is read in pieces over several steps. This is the **chunked prefill** that you know. The paper behind it, Sarathi-Serve, calls the goal *stall-free*: new guests come in, and nobody who is writing has to stop.
+
+What is a good budget? Take the formula from the first lesson. With 58 ms fixed and 0.4 ms for each token of a prompt, a budget of 256 tokens makes the longest step about 160 ms. A budget of 2,048 makes it 880 ms. On a big GPU, a token costs far less, so budgets of 8,000 or 16,000 are normal. The documentation of vLLM says it like this: small values such as 2,048 are better for the gaps between tokens, and big ones for the first token and the total work.
+
+One more option helps when a few prompts are huge. `--long-prefill-token-threshold` limits how much *one* prompt may take from a step, so that short prompts can be read next to it.
+
+<Scene id="m39-l03-plan" />
+
+## Rule 2: the queue does not overtake
+
+The queue is strict: first come, first served. If the first guest in the queue does not fit, the scheduler **stops**. It does not look whether the second one would fit.
+
+This seems stupid, and it is fair. If small requests could always overtake, a guest with a long document would wait for ever on a busy day. The price is that one big request at the front holds up many small ones behind it. It is called **head-of-line blocking**, and you know it from the checkout in the supermarket.
+
+And when does a guest fit? There must be free blocks for the **complete prompt**, not only for the first piece. What the scheduler does *not* check is the answer. It cannot know how long it will be. It lets the guest in and hopes. This hope is the reason for the next rule.
+
+If some guests are more important, use `--scheduling-policy priority`. Then each request can bring a number with it, and a lower number goes first. Without it, the number is not allowed.
+
+## Rule 3: the last one in is the first one out
+
+A guest who writes needs a new block from time to time. If no block is free, the scheduler **preempts** somebody: it takes the guest who came into the batch last, frees all blocks, and puts the request at the **front** of the queue. If this is not enough, the next one goes. In the worst case, the guest who needs the block has to go too.
+
+Why the last one? The guests who came first have the most work behind them. If they can finish, they give back all their blocks. If everybody were pushed out in turn, nobody would finish.
+
+And in a step in which somebody was pushed out, nobody new is let in. That would only make things worse.
+
+What happens to the text of the pushed-out guest? Nothing is lost. The engine still has all tokens, those of the prompt and those of the answer. When the guest comes back, all of them are read again as if they were one long prompt, and then the writing goes on. Reading is cheap. For Gus and the garden, about 60 tokens were read again, and that is a fraction of a second. The 8.3 seconds were **waiting**, not work.
+
+Now read the picture again. Guests 5, 6 and 7 were pushed out, the last one first. Guest 8 never got in, because the queue does not overtake. When guest 2 was finished, there were free blocks, and guest 5 came back.
+
+<Scene id="m39-l03-push" />
+
+## What helps? We tried it
+
+The same eight guests came again, with another setting each time:
+
+| Setting | Pushed out | All done | First token |
+| --- | --- | --- | --- |
+| As it was | 3 | 20.7 s | 1.3 s |
+| At most 4 guests | 0 | 25.7 s | 4.9 s |
+| At most 3 guests | 0 | 38.4 s | 11.1 s |
+| Twice the memory | 0 | 19.5 s | 0.1 s |
+
+And this is what the guests felt in the middle of a text:
+
+| Setting | Longest pause |
+| --- | --- |
+| As it was | 8.3 s |
+| At most 4 guests | 0.4 s |
+| At most 3 guests | 0.4 s |
+| Twice the memory | 0.2 s |
+
+Look at the first two lines of both tables. With at most four guests, nobody is pushed out. Every dashboard would be green. But all the work together takes 24% *longer*. The memory is not full any more, because the server keeps places free for texts that are not there yet.
+
+So preemption is not a mistake. It is the price for using the memory completely. A few of them per hour are fine. What you choose is **where people wait**. With fewer places they wait before the first token, and then the text flows. With more places they start sooner, and sometimes a text stands still. For a chat, most people prefer the first. For a job at night nobody watches, and the second is cheaper.
+
+Three guests are simply too few: the same quiet, and twice the time. And only more memory makes everything better at once. In real life, that means shorter texts, fewer bits, or a bigger GPU.
+
+There is also a setting in between. `--watermark 0.05` keeps 5% of the blocks free when somebody new wants to come in. This is a reserve for the guests who are writing. On our tiny cache it did not help: with 0.2 we still had two pushed out, and it was slower. With thousands of blocks it can make the difference. Test it with your own texts.
+
+## When the queue itself is the problem
+
+The queue in vLLM has no end. If more guests come than the server can handle, it grows for minutes. Everybody waits, and most of them have left before their turn. With `--max-num-queued-reqs`, the server says no with the error 503 when too many requests are inside. A router can then try another server at once. A quick no is often kinder than a slow yes.
+
+<RealLife title="the waiting room">
+A doctor calls patients in the order in which they came. Nobody overtakes, although the next one only needs a signature. The doctor does not know how long each one will take.
+
+Now imagine that people already in treatment suddenly need a second room, and there is none. The one who came in last is asked to go back to the waiting room, with all findings in the file. They will be next. This is annoying for them, but better than four people in treatment who can never be finished.
+</RealLife>
+
+## A recipe
+
+1. Look at `vllm:num_preemptions_total` and at the queue time, in the same period.
+2. **Many pushed out, no queue**: too many guests come in. Lower `--max-num-seqs` a little, or set a watermark.
+3. **A queue, and the notes are not full**: places or the token budget are too small.
+4. **A queue, and the notes are full**: the memory is used up. No setting creates more of it. Shorter texts, fewer bits, more GPUs.
+5. **Neither, but short pauses**: long prompts. Make the token budget smaller.
+
+Change one thing, run the same guests, and compare. That is the lab.
+
+<KeyPoints>
+- Guests in the batch get their tokens first. Then comes the queue, strictly in order.
+- A newcomer needs free blocks for the whole prompt. Nobody checks if the answer will fit.
+- If no block is free, the guest who came in last goes back to the front of the queue. The text is read again and goes on.
+- Fewer places prevent this, and they can make the total work slower. You choose where people wait.
+- Only more memory, or fewer notes, improves both.
+</KeyPoints>
+
+<MayBeAsked ask="Your vLLM server shows 200 preemptions per hour. Is that bad, and what do you do?">
+
+It depends on the traffic: 200 of 100,000 requests are nothing, and 200 of 400 are a disaster. So put it in relation, and look at what guests feel: the p99 of the gaps between tokens. Explain what a preemption costs: the tokens are calculated again, but the long pause comes from waiting for free blocks. Then compare: what happens to TTFT and to throughput with fewer places? If most requests ask for a very long maximum and write little, that is no problem, because vLLM does not reserve for it. If the texts are really long, no setting helps for long, and you need to save notes: shorter context, quantization, prefix sharing, or more GPUs.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>10 blocks are free. The first guest in the queue needs 14 for the prompt, the second one needs 2. The batch has free places. What happens in the next step?</summary>
+
+Nobody comes in. The first one does not fit, and then the scheduler stops looking. The second one waits too, although there is room. When active guests are done, both come in. If this happens often, send long and short requests to different servers.
+
+</details>
+
+<details>
+
+<summary>A colleague wants to avoid preemption at any price and sets --max-num-seqs so low that every guest could write the longest possible answer. What will you see?</summary>
+
+No preemptions, a long queue, and a cache usage that is far below 100%, because almost nobody writes the longest answer. You pay for memory that stays empty. This is what static reservation did before PagedAttention. Raise the number until a few guests are pushed out in the busiest hour.
+
+</details>
+
+In the [lab of this module](/labs/m39/), you see the picture from the beginning on your own screen, and you try to make it better. You now know the inside of an engine. The next module is optional: you build one yourself, in a few hundred lines of Python.

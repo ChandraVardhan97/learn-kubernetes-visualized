@@ -1,0 +1,214 @@
+---
+{
+  "lessonId": "m38-l02",
+  "title": "Find the bottleneck",
+  "description": "Read the numbers that a model server reports about itself, and name the one thing that holds it back.",
+  "level": "intermediate",
+  "module": "m38",
+  "order": 2,
+  "minutes": 21,
+  "prerequisites": [
+    "m38-l01"
+  ],
+  "objectives": [
+    "Split the time of a request into queue, reading and writing with the metrics of vLLM.",
+    "Tell four limits apart: places, tokens per step, memory for notes, and the chip.",
+    "Choose the change that fits the limit, and check that it helped."
+  ],
+  "concepts": [
+    {
+      "id": "m38-l02-clock",
+      "title": "Where the time goes",
+      "scene": "m38-l02-clock"
+    },
+    {
+      "id": "m38-l02-metrics",
+      "title": "The metrics of vLLM",
+      "scene": "m38-l02-clock"
+    },
+    {
+      "id": "m38-l02-limits",
+      "title": "Four limits",
+      "scene": "m38-l02-limits"
+    },
+    {
+      "id": "m38-l02-change",
+      "title": "One change at a time",
+      "scene": "m38-l02-limits"
+    }
+  ],
+  "sources": [
+    {
+      "title": "vLLM: Metrics",
+      "url": "https://docs.vllm.ai/en/stable/design/metrics/"
+    },
+    {
+      "title": "vLLM: Production metrics",
+      "url": "https://docs.vllm.ai/en/stable/usage/metrics/"
+    },
+    {
+      "title": "vLLM: Optimization and tuning",
+      "url": "https://docs.vllm.ai/en/stable/configuration/optimization/"
+    },
+    {
+      "title": "Prometheus: Histograms and summaries",
+      "url": "https://prometheus.io/docs/practices/histograms/"
+    }
+  ],
+  "lab": "m38",
+  "reviewed": "2026-12-31",
+  "testedWith": "vLLM 0.30.0 on CPU, SmolLM2-360M-Instruct"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Three slow kitchens
+
+Maya visits three restaurants of friends. In all three, guests wait too long. "We need a second cook!" say all three owners.
+
+In the first one, ten guests stand at the door, although most tables are free. The waiter lets only two parties in at a time. In the second one, the counter is full of notes, and no new order fits on it. In the third one, there is room everywhere, but the cook takes only tiny pieces of work into the hand and runs back and forth.
+
+A second cook would help in none of them. It is the same with model servers. "It is slow, so we need another GPU" is the most expensive sentence in this business. In this lesson you learn to look first.
+
+## The server keeps a diary
+
+A vLLM server writes down what it does, and anybody who may reach it can read it at `/metrics`:
+
+```bash
+curl -s http://127.0.0.1:8000/metrics | grep '^vllm:num_requests'
+```
+
+```text
+vllm:num_requests_running{engine="0",model_name="HuggingFaceTB/SmolLM2-360M-Instruct"} 5.0
+vllm:num_requests_waiting{engine="0",model_name="HuggingFaceTB/SmolLM2-360M-Instruct"} 0.0
+...
+```
+
+This is the format of Prometheus, which you may know from the Kubernetes course. There are three kinds of values:
+
+- A **gauge** says how it is now: requests running, requests waiting, cache in use. It can go up and down. If you look once a minute, you miss what happened in between.
+- A **counter** only goes up: tokens written, guests pushed out. Its value alone means nothing. Read it twice, and the difference is what happened.
+- A **histogram** counts how many requests were faster than 0.1 s, 0.5 s, 1 s and so on, and also keeps the sum and the count. From it you get averages and an estimate of the percentiles.
+
+## Where does a request spend its time?
+
+vLLM divides the life of each request with a few marks: when it came into the queue, when the scheduler took it, and when tokens came out. This gives three times:
+
+| Metric | From, to |
+| --- | --- |
+| `request_queue_time_seconds` | Into the queue, to taken into a step |
+| `request_prefill_time_seconds` | Taken, to the first token |
+| `request_decode_time_seconds` | First token, to the last one |
+
+All names begin with `vllm:`. Queue plus prefill is nearly the TTFT that you measure from outside. "Nearly" is a clue of its own. If the guest waits 3 seconds and the server says 0.5, the time is lost *before* the engine: in the network, in a proxy, or in the part of the server that cuts text into tokens.
+
+In Prometheus, this gives the p95 of the queue over the last five minutes:
+
+```text
+histogram_quantile(0.95,
+  sum by (le) (rate(vllm:request_queue_time_seconds_bucket[5m])))
+```
+
+<Scene id="m38-l02-clock" />
+
+## Four limits
+
+A request can only make progress if four things are available at the same time. One of them is always the first to run out:
+
+1. **Places.** `--max-num-seqs` says how many requests may be in one step.
+2. **Tokens per step.** `--max-num-batched-tokens` says how many tokens one step may work on.
+3. **Memory for notes.** Every request needs blocks in the KV cache.
+4. **The chip.** It calculates only so fast, and it reads its memory only so fast.
+
+We built one healthy server and three with one bad setting each. All got the same eight guests:
+
+| Server | Queue | Read | Write |
+| --- | --- | --- | --- |
+| Healthy | 0.0 s | 1.0 s | 3.0 s |
+| A | 7.2 s | 0.5 s | 3.1 s |
+| B | 2.3 s | 0.5 s | 3.9 s |
+| C | 1.7 s | 0.9 s | 3.7 s |
+
+All three have a queue, so the queue alone does not tell you the reason. It only tells you that requests are not allowed to start. The second table does:
+
+| Server | Batch | Notes, peak | Tokens per step |
+| --- | --- | --- | --- |
+| Healthy | 8 at most | 28% | 40 |
+| A | 2 at most | 18% | few |
+| B | 7 at most | **100%** | few |
+| C | 7 at most | 24% | 26, limit 32 |
+
+**Server A** has a queue, and the memory is almost empty. The batch never grows above 2. That is `--max-num-seqs 2`. This server wrote 30 tokens per second, and the healthy one 84. The cure costs nothing.
+
+**Server B** has the memory for notes full at the peak. New guests must wait until blocks are free. It had 96 MB for notes and not 512. The cure is more memory for notes, or shorter texts, or smaller weights.
+
+**Server C** is the difficult one. The memory is empty, and the batch has room for 16. But one step may only hold 32 tokens. When a prompt of 1,400 tokens is read in such small pieces, it uses up the whole budget for more than 40 steps, and nobody else may start. You see it in the average number of tokens per step: 26 is close to the limit of 32.
+
+<Scene id="m38-l02-limits" />
+
+And if there is no queue, the memory is not full, and people still complain? Then the fourth limit is reached. All guests are in the batch, and the batch is too big for the chip. Reading or writing itself takes long. Now, and only now, the owners are right: you need a faster chip, a smaller model, or a second server.
+
+## From the clue to the change
+
+| What you see | What limits | First try |
+| --- | --- | --- |
+| Queue, batch stays at one number | Places | Raise `--max-num-seqs` |
+| Queue, notes near 100% | Memory for notes | Shorter texts, FP8 weights |
+| Queue, steps full of tokens | Tokens per step | Raise `--max-num-batched-tokens` |
+| No queue, writing is slow | The chip | Smaller batch, or more chips |
+| Server is fast, guest waits | Something in front | Network, proxy, client |
+
+Two warnings belong to this table. First, the limits push each other. Give server A more places, and maybe the memory is full next. That is not a failure. You have moved the bottleneck to a more expensive place, and that is what tuning means. In the best case, it ends at the chip, because the chip is what you pay for.
+
+Second, every change has a price. More places make each step longer, so everybody writes a bit slower. That is why you change **one thing**, run the same workload, and look at *all* numbers again.
+
+<RealLife title="water in the garden">
+The water in the garden runs slowly. You can buy a bigger pump. But first follow the hose: the tap is half closed, somebody stands on the hose, or the nozzle is dirty. Open the narrowest place, and the water runs faster, until the next narrow place counts.
+
+If you widen the hose at any other point, nothing changes at all. This is the most useful fact about bottlenecks. An improvement anywhere else is wasted money.
+</RealLife>
+
+## Do not trust a single picture
+
+**An average over a day** hides the ten bad minutes at lunch. Look at the times when people complained.
+
+**A gauge of zero** can mean "no queue", or that you looked at the wrong second. Our lab tool asks four times per second during the test. Prometheus usually asks every 15 or 30 seconds. For short peaks, trust the histograms, because they count every request.
+
+**The times of a request that was pushed out** need care. When a guest is preempted and later taken again, the clock for queue and prefill starts from the last time it was taken. So if `vllm:num_preemptions_total` goes up, look at the number of preemptions first, and then at the times.
+
+**GPU-Util at 100%** still tells you nothing, as you know from the last module.
+
+<KeyPoints>
+- Split the time first: queue, reading, writing. If the server is fast and the guest waits, look in front of the server.
+- A queue means that requests are not allowed to start. Places, tokens per step or memory for notes are the reason.
+- Gauges show a moment, counters need two readings, and histograms count every request.
+- Improve the narrowest place. An improvement anywhere else changes nothing.
+- Change one thing, run the same workload again, and expect the bottleneck to move.
+</KeyPoints>
+
+<MayBeAsked ask="TTFT at p95 went from 0.5 to 8 seconds this morning. Walk me through your first five minutes.">
+
+Compare the TTFT that the clients see with the one that the server reports. If only the clients are slow, look at the network, the proxy and the API process. If the server agrees, split it: queue time or prefill time. For a longer prefill, look at the prompt lengths and at the hit rate of the prefix cache, because somebody may have changed the prompt. For a queue, look at running requests, cache usage and tokens per step to see which limit is reached. Then ask what changed: traffic, lengths, a new version, one server fewer. Say what you would do at once to help the guests, such as limiting long prompts or adding a server, and what you would do afterwards to fix the cause.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server shows 40 waiting requests, 32 running, and 35% of the notes in use. The number 32 has not changed for an hour. What do you check, and what could go wrong if you double it?</summary>
+
+It looks like `--max-num-seqs 32`. The memory is mostly free, so more places should help. If you double them, each step has more work, so each guest writes more slowly. And if 32 guests use 35%, then 64 need about 70%, which still fits, as long as the texts do not get longer. Measure TPOT at p95 after the change.
+
+</details>
+
+<details>
+
+<summary>The engine reports a prefill time of 0.3 s and a queue time of 0.0 s. The guests measure a TTFT of 2.5 s. Where are the other 2.2 seconds?</summary>
+
+Not in the engine. Look at what comes before it: the network, a gateway that collects the request, a login check, the queue in the program of the guest, or an API process that is busy cutting very long texts into tokens. Measure at each station, from the server outwards.
+
+</details>
+
+In the [lab](/labs/m38/), you get the servers A, B and C yourself and find out what is wrong with each. So far we have only looked at speed. In the last lesson of this module we ask the question that is forgotten most often: is the answer still good?

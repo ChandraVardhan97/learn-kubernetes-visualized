@@ -1,0 +1,480 @@
+[
+  {
+    "id": "m40-l01-model",
+    "title": "One trip through the model",
+    "kind": "flow",
+    "description": "Follow one word through the code of model.py.",
+    "assumption": "Our model has 32 layers and 960 numbers for each token.",
+    "frames": [
+      {
+        "title": "A token becomes numbers",
+        "narration": "The token is a row number in a big table. The row has 960 numbers.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Token 5021",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Embedding",
+            "type": "pod",
+            "state": "active",
+            "detail": "49,152 rows"
+          },
+          {
+            "id": "x",
+            "label": "x",
+            "type": "object",
+            "state": "active",
+            "detail": "960 numbers"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Look back",
+        "narration": "Attention compares the token with all earlier ones, and adds what it finds to x.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "x",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Attention",
+            "type": "pod",
+            "state": "active",
+            "detail": "15 questions"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Keys and values"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Think",
+        "narration": "Two big matrices work on this token alone, and add their result too. Then the next layer comes.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "x",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "Feed-forward",
+            "type": "pod",
+            "state": "active",
+            "detail": "2,560 wide"
+          },
+          {
+            "id": "l",
+            "label": "Next layer",
+            "type": "pod",
+            "state": "active",
+            "detail": "32 times"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "f",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Compare with all words",
+        "narration": "x is compared with every row of the first table. The best row is the next word.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "x after 32 layers",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "49,152 scores",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Next token",
+            "type": "token",
+            "state": "ready",
+            "detail": "The highest"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The strange text",
+        "description": "A small change in the loop reads one token twice.",
+        "frames": [
+          {
+            "title": "No error",
+            "narration": "The program runs. All shapes fit.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Notes",
+                "type": "cache",
+                "state": "warning",
+                "detail": "One token too many"
+              },
+              {
+                "id": "m",
+                "label": "Model",
+                "type": "pod",
+                "state": "ready",
+                "detail": "No error"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Wrong positions",
+            "narration": "All later tokens stand one place too far to the right. The angles do not fit.",
+            "nodes": [
+              {
+                "id": "n",
+                "label": "Notes",
+                "type": "cache",
+                "state": "failed",
+                "detail": "Shifted by 1"
+              },
+              {
+                "id": "t",
+                "label": "Text",
+                "type": "token",
+                "state": "failed",
+                "detail": "Once Once a a"
+              }
+            ],
+            "edges": [
+              {
+                "from": "n",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Found by the words",
+            "narration": "The test compares the first words with the right ones. A test that only looks for crashes would be green.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "Test",
+                "type": "control",
+                "state": "ready",
+                "detail": "Compares words"
+              },
+              {
+                "id": "t",
+                "label": "Text",
+                "type": "token",
+                "state": "failed",
+                "detail": "Not the same"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m40-l01-loop",
+    "title": "Read again, or keep",
+    "kind": "flow",
+    "description": "Count what the model reads for 24 tokens of an answer.",
+    "assumption": "The prompt has 39 tokens.",
+    "frames": [
+      {
+        "title": "The prompt",
+        "narration": "In both engines, the model first reads the 39 tokens of the prompt.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Prompt",
+            "type": "token",
+            "state": "active",
+            "detail": "39 tokens"
+          },
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "f",
+            "label": "First word",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "f",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Without notes",
+        "narration": "For the second word it reads 40 tokens, for the third 41, and so on.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "warning",
+            "detail": "40, 41, 42 ..."
+          },
+          {
+            "id": "s",
+            "label": "All together",
+            "type": "object",
+            "state": "failed",
+            "detail": "1,212 tokens"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "With notes",
+        "narration": "For each word it reads one token. Everything else is in the notes.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Model",
+            "type": "pod",
+            "state": "ready",
+            "detail": "1, 1, 1 ..."
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Grow by one"
+          },
+          {
+            "id": "s",
+            "label": "All together",
+            "type": "object",
+            "state": "ready",
+            "detail": "62 tokens"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The growing copy",
+        "description": "Our engine makes a new, longer tensor for each token.",
+        "frames": [
+          {
+            "title": "Token 40",
+            "narration": "40 rows are copied. Nobody notices.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Old notes",
+                "type": "cache",
+                "state": "active",
+                "detail": "39 tokens"
+              },
+              {
+                "id": "b",
+                "label": "New notes",
+                "type": "cache",
+                "state": "ready",
+                "detail": "40 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "copy",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Token 4,000",
+            "narration": "160 MB are copied for a single word.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Old notes",
+                "type": "cache",
+                "state": "warning",
+                "detail": "3,999 tokens"
+              },
+              {
+                "id": "b",
+                "label": "New notes",
+                "type": "cache",
+                "state": "warning",
+                "detail": "4,000 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "copy",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The better way",
+            "narration": "vLLM has prepared the blocks at the start. It writes one row and copies nothing.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "New token",
+                "type": "token",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "k",
+                "label": "Block with free rows",
+                "type": "cache",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "k",
+                "label": "writes",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

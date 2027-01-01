@@ -1,0 +1,494 @@
+[
+  {
+    "id": "m43-l02-start",
+    "title": "The way to the first word",
+    "kind": "flow",
+    "description": "A new server for Qwen3-32B is needed.",
+    "assumption": "Typical values in a cloud. Measure your own.",
+    "frames": [
+      {
+        "title": "A machine",
+        "narration": "No GPU is free. The cloud starts a new machine.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Autoscaler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "New machine",
+            "type": "object",
+            "state": "pending",
+            "detail": "2 to 10 min"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The image",
+        "narration": "About 10 GB with all libraries for the GPU. Once per machine.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Registry",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "New machine",
+            "type": "object",
+            "state": "active",
+            "detail": "1 to 3 min"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The weights",
+        "narration": "33 GB, first to the machine, then into the GPU.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "cache",
+            "state": "active",
+            "detail": "33 GB"
+          },
+          {
+            "id": "m",
+            "label": "New machine",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "pending",
+            "detail": "0.5 to 5 min"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The engine",
+        "narration": "It makes room for notes and warms up. Then the first word can be written.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Loaded"
+          },
+          {
+            "id": "e",
+            "label": "Engine",
+            "type": "pod",
+            "state": "active",
+            "detail": "1 to 3 min"
+          },
+          {
+            "id": "t",
+            "label": "First word",
+            "type": "token",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The wrong part",
+        "description": "A team works for a week on faster weights.",
+        "frames": [
+          {
+            "title": "A big success",
+            "narration": "The weights now load in 20 seconds and not in 40.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "ready",
+                "detail": "20 s saved"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "The guests see nothing",
+            "narration": "The start still takes eight minutes. The image alone needs four.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Image",
+                "type": "object",
+                "state": "failed",
+                "detail": "4 min"
+              },
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "ready",
+                "detail": "20 s"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "warning",
+                "detail": "3 min"
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "w",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Measure first",
+            "narration": "With the image already on the machine, four minutes are gone.",
+            "nodes": [
+              {
+                "id": "i",
+                "label": "Image",
+                "type": "object",
+                "state": "ready",
+                "detail": "Already there"
+              },
+              {
+                "id": "w",
+                "label": "Weights",
+                "type": "cache",
+                "state": "ready",
+                "detail": "20 s"
+              },
+              {
+                "id": "e",
+                "label": "Engine",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Next: 3 min"
+              }
+            ],
+            "edges": [
+              {
+                "from": "i",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "w",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m43-l02-places",
+    "title": "Where do the weights wait?",
+    "kind": "flow",
+    "description": "Compare four places for 33 GB.",
+    "assumption": "The speeds are examples.",
+    "frames": [
+      {
+        "title": "In the internet",
+        "narration": "Every start fetches everything again, and depends on somebody else.",
+        "nodes": [
+          {
+            "id": "h",
+            "label": "Hugging Face",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Minutes, each time"
+          }
+        ],
+        "edges": [
+          {
+            "from": "h",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "On a network disk",
+        "narration": "Fetched once, read by all. They share the speed of the disk.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "Network disk",
+            "type": "cache",
+            "state": "ready",
+            "detail": "2 GB/s"
+          },
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "d",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "In each machine",
+        "narration": "Very fast from the second start on. Each machine needs its own copy.",
+        "nodes": [
+          {
+            "id": "d",
+            "label": "Local disk or image",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Several GB/s"
+          },
+          {
+            "id": "a",
+            "label": "Server",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Seconds"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Straight to the GPU",
+        "narration": "A streamer reads many pieces at once from object storage, and skips the disk.",
+        "nodes": [
+          {
+            "id": "o",
+            "label": "Object storage",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "t",
+            "label": "Streamer",
+            "type": "control",
+            "state": "active",
+            "detail": "16 at once"
+          },
+          {
+            "id": "g",
+            "label": "GPU",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "o",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Ten servers at once",
+        "description": "A busy evening. The autoscaler adds ten servers.",
+        "frames": [
+          {
+            "title": "One was quick",
+            "narration": "In the test, one server read 33 GB in 17 seconds.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Network disk",
+                "type": "cache",
+                "state": "ready",
+                "detail": "2 GB/s"
+              },
+              {
+                "id": "a",
+                "label": "1 server",
+                "type": "pod",
+                "state": "ready",
+                "detail": "17 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Ten share the line",
+            "narration": "The disk has the same speed for all together. Each server waits 165 seconds.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Network disk",
+                "type": "cache",
+                "state": "failed",
+                "detail": "2 GB/s for all"
+              },
+              {
+                "id": "a",
+                "label": "10 servers",
+                "type": "pod",
+                "state": "warning",
+                "detail": "165 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A copy in each machine",
+            "narration": "Nobody shares anything. The tenth is as fast as the first.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "10 local disks",
+                "type": "cache",
+                "state": "ready",
+                "detail": "Each on its own"
+              },
+              {
+                "id": "a",
+                "label": "10 servers",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Seconds"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
