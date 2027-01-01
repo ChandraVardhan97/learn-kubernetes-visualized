@@ -1,28 +1,17 @@
 #!/usr/bin/env bash
+echo "RESULT cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2) bf16 $(grep -c avx512_bf16 /proc/cpuinfo) avx512 $(grep -c avx512f /proc/cpuinfo) stepping $(grep -m1 stepping /proc/cpuinfo | grep -oE '[0-9]+') ucode $(grep -m1 microcode /proc/cpuinfo | cut -d: -f2) kernel $(uname -r)"
+grep -q avx512_bf16 /proc/cpuinfo && { echo "RESULT has bf16, skipped"; exit 0; }
+grep -q avx512f /proc/cpuinfo || { echo "RESULT only avx2, skipped"; exit 0; }
 source public/labs/m38/_common.sh
-echo "RESULT cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2) fam $(grep -m1 'cpu family' /proc/cpuinfo | grep -oE '[0-9]+') model $(grep -m1 -E '^model\s+:' /proc/cpuinfo | grep -oE '[0-9]+')"
-echo "RESULT flags $(grep -m1 flags /proc/cpuinfo | grep -oE 'avx2|avx512[a-z_0-9]+|amx[a-z_0-9]+|avx_vnni' | sort -u | tr '\n' ' ')"
-grep -m1 'model name' /proc/cpuinfo | grep -qE '6975P|8573C|9V45|9V74|7763' && { echo "RESULT known, skipped"; exit 0; }
-try() {
-  name=$1; shift
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker run -d --name "$NAME" --shm-size 1g -p 127.0.0.1:8000:8000 -v "$VOLUME:/root/.cache/huggingface" -e VLLM_USE_V2_MODEL_RUNNER=0 \
-    $EXTRA "$IMAGE" "$MODEL" --revision "$REVISION" --max-model-len 2048 --max-num-seqs 64 --kv-cache-memory-bytes 512M --enforce-eager "$@" >/dev/null
-  for ((i = 0; i < 300; i += 3)); do curl -sf "$URL/health" >/dev/null && break; sleep 3; done
+one() {
   s=$SECONDS
-  if curl -sf --max-time 200 "$URL/v1/chat/completions" -H 'Content-Type: application/json' -d '{"model":"'"$MODEL"'","messages":[{"role":"user","content":"Hello"}],"max_tokens":20}' >/dev/null; then
-    echo "RESULT $name ok $((SECONDS - s)) s"
-  else
-    echo "RESULT $name CRASH"
-    sleep 3
-    docker logs "$NAME" 2>&1 | grep -v Route | head -120
-    sudo dmesg | tail -8
+  if bash start.sh "$2" >/tmp/out 2>&1; then echo "RESULT $1 ok $((SECONDS - s)) s"; else
+    echo "RESULT $1 CRASH"
+    docker logs kv-model 2>&1 | grep -v Route | grep -v 'core.py:1368\|async_llm.py:843' | head -150
+    docker inspect kv-model -f '{{json .State}}'
+    sudo dmesg | tail -25; free -m
   fi
 }
-EXTRA=
-try f32 --dtype float32
-try auto --dtype auto
-EXTRA="-e VLLM_CPU_CI_ENV=1"; try f32-eager --dtype float32
-EXTRA="-e ONEDNN_MAX_CPU_ISA=AVX2"; try f32-onednn-avx2 --dtype float32
-EXTRA="-e ATEN_CPU_CAPABILITY=avx2"; try f32-aten-avx2 --dtype float32
-exit 0
+for i in 1 2 3; do one "start $i" good; done
+kind create cluster --name t >/dev/null 2>&1; echo "RESULT kind $?"
+for i in 1 2 3; do one "start with kind $i" good; done
