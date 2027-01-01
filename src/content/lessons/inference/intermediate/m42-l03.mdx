@@ -107,7 +107,17 @@ Take the load that you expect, plus one level above and one below. At which load
 
 ### Why the results look as they do
 
-Try to explain the result before you believe it. In ours, llama.cpp with 16 bits falls back with eight guests. The TTFT shows where: half of the guests wait more than 6.9 seconds for the first word, and with vLLM it is 0.7 seconds. So it is slow at **reading**. This processor has special circuits for sums with whole tables of numbers in the format bfloat16. The model is stored in this format, and vLLM uses a library from Intel that is made for such circuits. In our GGUF file, the numbers are stored as float16, another format with 16 bits. We think that this is the main reason, but we have not proved it. On a laptop with an Apple chip, the picture can be the other way round.
+Try to explain the result before you believe it. In ours, llama.cpp with 16 bits falls back with eight guests. The TTFT shows where: half of the guests wait more than 6.9 seconds for the first word, and with vLLM it is 0.7 seconds. So it is slow at **reading**. This processor has special circuits for sums with whole tables of numbers in the format bfloat16. The model is stored in this format, and vLLM uses a library from Intel that is made for such circuits. In our GGUF file, the numbers are stored as float16, another format with 16 bits. We think that this is the main reason, but we have not proved it.
+
+One test speaks for it. We repeated the lab on a laptop with an AMD Ryzen 7 5800H, which does not have these circuits. vLLM calculates with 32 bits there, because bfloat16 would be even slower. All tokens per second:
+
+| Ryzen laptop | One guest | Eight guests |
+| --- | --- | --- |
+| vLLM, 32 bits | 10 | 25 |
+| llama.cpp, 16 bits | 27 | 46 |
+| llama.cpp, 8 bits | 36 | 48 |
+
+Now llama.cpp wins both columns. The engines, the model and the guests are the same, and only the computer is another one. So a result from somebody else's machine is a reason to test, not a decision.
 
 A result that you can explain tells you when it will change. A result that you cannot explain is only a photo of one evening.
 

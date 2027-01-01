@@ -161,7 +161,7 @@ def compare(options):
         before, after = (json.loads(pathlib.Path("results", f"{name}.json").read_text()) for name in (options.before, options.after))
     except FileNotFoundError as error:
         sys.exit(f"There is no saved result {error.filename}. Measure it first with: python3 load.py run NAME")
-    print(f"{'':24}{options.before:>12}{options.after:>12}   change")
+    print(f"{'':24}{options.before:>12} {options.after:>11}   change")
     for key, label, unit in FIELDS:
         print(f"{label:24}{before[key]:12.3f}{after[key]:12.3f}   {after[key] / max(before[key], 1e-9) - 1:+.0%}")
     noise = max(before["spread"], after["spread"])
