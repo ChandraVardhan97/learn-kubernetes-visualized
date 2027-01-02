@@ -1,0 +1,470 @@
+[
+  {
+    "id": "m46-l03-doors",
+    "title": "Two doors",
+    "kind": "flow",
+    "description": "A request of the support team.",
+    "assumption": "The names are examples.",
+    "frames": [
+      {
+        "title": "The first door",
+        "narration": "The AI gateway looks at the key. Who is it, and what may they use?",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Support team",
+            "type": "actor",
+            "state": "active",
+            "detail": "Own key"
+          },
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "Key, model, budget"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A name for a job",
+        "narration": "support-chat means: our own model first.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "support-chat"
+          },
+          {
+            "id": "i",
+            "label": "Inference gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "Our own model"
+          },
+          {
+            "id": "o",
+            "label": "Provider",
+            "type": "object",
+            "state": "idle",
+            "detail": "Second choice"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "i",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The second door",
+        "narration": "It does not know the team. It knows which server has time.",
+        "nodes": [
+          {
+            "id": "i",
+            "label": "Inference gateway",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "y",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "i",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The bill",
+        "narration": "On the way back, the first door counts the tokens.",
+        "nodes": [
+          {
+            "id": "y",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "ready",
+            "detail": "312 tokens for Support"
+          },
+          {
+            "id": "q",
+            "label": "Support team",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "y",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Plan B",
+        "description": "Our own servers do not answer.",
+        "frames": [
+          {
+            "title": "No first token",
+            "narration": "After the time limit, the AI gateway stops waiting.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "AI gateway",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "i",
+                "label": "Our own model",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "i",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "May the data leave?",
+            "narration": "For this team, the contract allows it. For others it may not.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "AI gateway",
+                "type": "control",
+                "state": "active",
+                "detail": "Checks the rule"
+              },
+              {
+                "id": "o",
+                "label": "Provider",
+                "type": "object",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "o",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "An answer from plan B",
+            "narration": "It is another model. The team has tested its questions with it before.",
+            "nodes": [
+              {
+                "id": "o",
+                "label": "Provider",
+                "type": "object",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "q",
+                "label": "Support team",
+                "type": "actor",
+                "state": "ready",
+                "detail": "Hardly notices"
+              }
+            ],
+            "edges": [
+              {
+                "from": "o",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m46-l03-limit",
+    "title": "Paying after the meal",
+    "kind": "flow",
+    "description": "A team with a limit of 1,000 tokens.",
+    "assumption": "Only one window of time is drawn.",
+    "frames": [
+      {
+        "title": "A request comes in",
+        "narration": "The team has used 0 of 1,000. The door is open.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Team",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "Used: 0 of 1,000"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The answer gets long",
+        "narration": "Nobody knew before how long. The gateway does not cut it.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "Used: 0 of 1,000"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": "1,200 tokens"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Now it is counted",
+        "narration": "The team is above its limit.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Team",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Has its answer"
+          },
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "warning",
+            "detail": "Used: 1,200 of 1,000"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The next one has to wait",
+        "narration": "Code 429, until enough time has passed.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Team",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "AI gateway",
+            "type": "control",
+            "state": "active",
+            "detail": "Closed"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "429",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Fifty at once",
+        "description": "A program starts 50 requests at the same moment.",
+        "frames": [
+          {
+            "title": "All see an empty account",
+            "narration": "At the moment of the check, nothing has been counted.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "50 requests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "AI gateway",
+                "type": "control",
+                "state": "warning",
+                "detail": "Used: 0 of 1,000"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "All go in",
+            "narration": "50 answers with 1,200 tokens are 60,000 tokens.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "AI gateway",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Servers",
+                "type": "pod",
+                "state": "failed",
+                "detail": "60,000 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A second limit",
+            "narration": "Allow only 5 at the same time. Then the worst case stays small.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "50 requests",
+                "type": "actor",
+                "state": "warning",
+                "detail": "45 refused"
+              },
+              {
+                "id": "a",
+                "label": "AI gateway",
+                "type": "control",
+                "state": "ready",
+                "detail": "5 at the same time"
+              },
+              {
+                "id": "s",
+                "label": "Servers",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

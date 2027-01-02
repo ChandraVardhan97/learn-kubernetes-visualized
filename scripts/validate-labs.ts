@@ -35,7 +35,7 @@ for (const lab of labs) {
   if (lab.files.includes('check.sh')) assert.equal(readFileSync(join(root, lab.id, 'check.sh'), 'utf8'), labCheckScript(lab), lab.id + ': generated check.sh is stale');
   assert(lab.files.includes('_common.sh') && lab.files.includes('cleanup.sh'), lab.id + ': missing scoped helpers');
   const guard = readFileSync(join(root, lab.id, '_common.sh'), 'utf8');
-  if (lab.dockerOnly) assert(guard.includes('NAME=kv-model') && guard.includes(`!= ${lab.id} ]`) && !guard.includes('kubectl'), lab.id + ': must only touch its own container');
+  if (lab.dockerOnly) assert((guard.includes('NAME=kv-model') || guard.includes('for container in $CONTAINERS')) && guard.includes(`!= ${lab.id} ]`) && !guard.includes('kubectl'), lab.id + ': must only touch its own containers');
   else assert(guard.includes('CONTEXT=kind-kv-lab') && guard.includes('NAMESPACE=kv-lab') && guard.includes('kind get nodes --name kv-lab'));
   for (const exercise of lab.exercises) {
     assert(!exerciseIds.has(exercise.id), 'Duplicate exercise ' + exercise.id);
@@ -66,6 +66,8 @@ for (const lab of labs) {
       assert.equal(doc.errors.length, 0, path + ': ' + doc.errors.join(', '));
       const resource = doc.toJS();
       if (resource === null) continue;
+      // The proxy and the endpoint picker read these themselves. They never reach Kubernetes.
+      if (name === 'envoy.yaml' || resource.kind === 'EndpointPickerConfig') continue;
       // A patch for kubectl patch is only a part of a resource.
       if (name.endsWith('-patch.yaml')) { assert(resource.spec, path + ': empty patch'); continue; }
       assert(resource.apiVersion && resource.kind, path + ': missing resource type');

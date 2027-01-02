@@ -1,0 +1,21 @@
+# Send each request to the server with the fewest requests that are not finished yet.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+  - type: file-discovery
+    parameters: {path: /etc/epp/endpoints.yaml}
+  - type: metrics-data-source
+  - type: core-metrics-extractor
+  - type: active-request-scorer
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: active-request-scorer
+dataLayer:
+  injectDefaults: false
+  discovery:
+    endpoints: {pluginRef: file-discovery}
+  sources:
+    - pluginRef: metrics-data-source
+      extractors:
+        - pluginRef: core-metrics-extractor

@@ -1,0 +1,192 @@
+---
+{
+  "lessonId": "m46-l01",
+  "title": "Send the request to the right server",
+  "description": "Follow a request through a gateway and its endpoint picker, and see how filters, scores and a pick turn into a server.",
+  "level": "advanced",
+  "module": "m46",
+  "order": 1,
+  "minutes": 21,
+  "prerequisites": ["m45-l03", "m21-l02"],
+  "objectives": [
+    "Explain how a proxy and an endpoint picker share the work.",
+    "Read a scheduling profile with filters, scorers and a picker.",
+    "Say which numbers the picker trusts, and how old they may be."
+  ],
+  "concepts": [
+    {"id": "m46-l01-two", "title": "One carries, one decides", "scene": "m46-l01-path"},
+    {"id": "m46-l01-steps", "title": "Filter, score, pick", "scene": "m46-l01-score"},
+    {"id": "m46-l01-fresh", "title": "Numbers that are old", "scene": "m46-l01-score"},
+    {"id": "m46-l01-fail", "title": "When the picker is gone", "scene": "m46-l01-path"}
+  ],
+  "sources": [
+    {"title": "llm-d: Request scheduler", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/router/scheduling.md"},
+    {"title": "llm-d Router: Architecture", "url": "https://github.com/llm-d/llm-d-router/blob/v1.1.0/docs/architecture.md"},
+    {"title": "Gateway API Inference Extension", "url": "https://gateway-api-inference-extension.sigs.k8s.io/"}
+  ],
+  "lab": "m46",
+  "reviewed": "2027-01-02",
+  "testedWith": "llm-d Router 1.1.0 and Envoy 1.40.2 in front of four simulated model servers"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Same servers, same guests, different waits
+
+Four model servers stand behind a gateway. In 20 seconds, 107 guests come, and each of them brings a long text. Here is how long they wait for the first word:
+
+| Who gets the request? | Half wait less than | 95% wait less than |
+| --- | --- | --- |
+| A random server | 1.19 s | 2.90 s |
+| The one with the fewest open requests | 0.86 s | 1.64 s |
+
+No server became faster. Only the choice was better. In this module, we look at who makes this choice, what they know, and how they can be wrong.
+
+You already know from the Intermediate level why a Service is not enough: requests differ in size by a factor of a thousand, and answers take seconds. And you have met the endpoint picker. Now we open it.
+
+## One carries, one decides
+
+There are two programs, and it pays to keep them apart:
+
+- The **proxy** carries the data. Usually it is Envoy. It holds the connections, speaks HTTP and streams the answers. It has no idea what a token is.
+- The **endpoint picker** (EPP) decides. It knows the servers, their queues and their caches. It never touches the connection to the server.
+
+They talk over a protocol called `ext_proc`. For every request, this happens:
+
+```text
+1. Envoy receives the request and parks it.
+2. Envoy sends the headers and the body to the picker.
+3. The picker answers with an address, in a header:
+   x-gateway-destination-endpoint: 10.244.1.7:8000
+4. Envoy sends the request to exactly this address.
+5. The picker also sees the answer go by, so that it knows
+   when the request has finished.
+```
+
+Step 5 is easy to miss. It means that the picker does not have to ask the servers how busy they are. It can count for itself: I have sent seven to this one, and five have finished.
+
+In a cluster, an **InferencePool** connects the two. It has a selector for the Pods with the model, and a reference to the picker. It looks like a Service, but behind it, somebody thinks. In the lab, we use the same two programs without a cluster, and give the picker a file with four addresses.
+
+<Scene id="m46-l01-path" />
+
+## Filter, score, pick
+
+Inside the picker, the decision has three steps:
+
+1. **Filter.** Which servers are possible at all? Out go those without the model, those that are not healthy, and those that are too full.
+2. **Score.** Each remaining server gets a number between 0 and 1 from every scorer. Each scorer has a weight, and the results are added.
+3. **Pick.** Take the best one. Or draw lots, with better chances for better scores.
+
+Let us calculate one decision, with two scorers. The cache counts twice, and the queue once:
+
+```text
+             cache (x 2)   queue (x 1)   sum
+server 1        0.9           0.0        1.8
+server 2        0.0           1.0        1.0
+server 3        0.5           0.7        1.7
+```
+
+Server 1 wins, although it has the longest queue of all. Is that right? If its queue means 100 ms, yes. If it means 20 seconds, no. But the score cannot tell you which, because 0.0 only says "longer than the others". **Scores have no unit.** This is the weakness of every picker that adds up points, and the next lesson is about it.
+
+In llm-d, you write the same thing as a configuration:
+
+```yaml
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+  - type: prefix-cache-scorer
+  - type: queue-scorer
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: prefix-cache-scorer
+        weight: 2
+      - pluginRef: queue-scorer
+        weight: 1
+```
+
+There are more than a dozen plugins. These are the scorers worth knowing:
+
+| Scorer | Prefers the server that |
+| --- | --- |
+| `active-request-scorer` | Has the fewest open requests |
+| `token-load-scorer` | Has the fewest tokens to work on |
+| `queue-scorer` | Reports the shortest queue |
+| `prefix-cache-scorer` | Knows most of this text |
+| `lora-affinity-scorer` | Has this adapter loaded |
+
+**Requests or tokens?** Two guests with 30,000 tokens each are more work than ten with 200. If your guests mostly send long texts, count tokens. If they mostly get long answers, count requests, because each of them writes one token per step, whatever it has sent.
+
+<Scene id="m46-l01-score" />
+
+## Numbers that are old
+
+`queue-scorer` uses a number from the server itself. The picker reads `/metrics` from each of them again and again, many times per second. Between two readings, it is blind.
+
+Now ten guests arrive within a few milliseconds. In the last reading, server 2 had an empty queue. So the picker sends the first guest there. And the second, and the third. By the next reading, server 2 has all ten, and the others have nothing. This is called **herding**, and it gets worse the older the numbers are.
+
+The picker's own count does not have this problem. It goes up at the moment of the decision. That is why `active-request-scorer` and `token-load-scorer` work with it. But it only knows about requests that went through *this* picker. Start two copies, and each of them sees half of the picture. Send some traffic around the gateway, and nobody counts it.
+
+So: one active picker, if it can carry the load, or copies that exchange their counts. llm-d can do that over Redis. And close the side doors.
+
+## When the picker is gone
+
+Now every request depends on one more program. What if it dies? An InferencePool has a field for this, `failureMode`:
+
+- `FailClose`: no picker, no answer. Guests get an error.
+- `FailOpen`: the proxy sends requests to any server. Slower and uneven, but the guests get answers.
+
+For a chat, choose `FailOpen`. Choose `FailClose` only if the picker also protects something, for example if it decides who may use the model at all.
+
+And what does it cost? The picker reads each request and compares it with what it knows. Plan a few milliseconds for this. Compared with a first token after 300 ms, that is nothing. With prompts of 100,000 tokens, it is worth looking at, because all of this text goes through the picker.
+
+## Mistakes that are easy to make
+
+**Two places that balance.** A Service in front of the picker is fine. A Service *behind* it is not. The picker chooses a Pod, and then the Service rolls the dice again. Always route to the address of the Pod.
+
+**Counting Pods with data parallelism.** Each rank has its own cache and its own queue. The picker must know every rank as a server of its own.
+
+**Too many scorers.** With six weights, nobody can say any more why a server was chosen. Start with one rule that you understand. Add a second one when you have measured that you need it.
+
+**Testing with equal requests.** If all your test requests have the same size, random is nearly as good as everything else. Test with the mix of your real guests.
+
+<RealLife title="the host at the door">
+At the door of the big Mango Tree stands a host with a notebook. A guest comes in, and the host looks: who has a free table? Which waiter has the fewest guests? Then the host says "table 7, please", and the guest walks there alone.
+
+The host does not carry plates. And the notebook is filled in the moment a guest is sent off, not when somebody has looked into the dining room. That is why ten guests who come in together do not all end up with the same waiter.
+</RealLife>
+
+<KeyPoints>
+- The proxy carries the data, and the endpoint picker decides. They talk for every request.
+- A decision has three steps: filter, score, pick. The scores are added with weights, and they have no unit.
+- Count requests if answers are long, and tokens if prompts are long.
+- Numbers from the servers are always a little old. The picker's own count is not, but it only covers its own requests.
+- Decide beforehand what happens when the picker is gone.
+</KeyPoints>
+
+<MayBeAsked ask="How does an endpoint picker work, and why not just use least-connections in the proxy?">
+
+The proxy calls the EPP over ext_proc for each request. The EPP tokenizes or estimates the prompt, filters the endpoints of the InferencePool, scores them on load, KV cache, prefix match and LoRA, and returns the pod address in a header; the proxy uses it as the original destination. Least-connections is a decent baseline, because it reacts immediately, and it beats random clearly. But it ignores token counts, cache locality, loaded adapters and KV pressure, which change the cost of a request by orders of magnitude. Watch out for stale scraped metrics, which cause herding, for replicated EPPs with split in-flight state, for rate of ext_proc body processing with long prompts, and for the failure mode, FailOpen or FailClose.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>Two scorers with equal weight. Server A gets 1.0 for the cache and 0.2 for the load. Server B gets 0.1 and 1.0. Who wins, and what else would you want to know?</summary>
+
+A wins with 1.2 against 1.1. Close. You would want to know what the numbers mean in seconds: how long is the queue at A, and how long would B need to read the text? The sum cannot tell you that.
+
+</details>
+
+<details>
+
+<summary>After adding a second copy of the picker, the slowest guests wait longer than before. Why?</summary>
+
+Each copy counts only its own requests. Both think that a server is free, and both send their guests there. Let the copies share their state, or keep one active and one in reserve.
+
+</details>
+
+In the [lab](/labs/m46/), you start this gateway and compare the first two rules. Then we look at the biggest lever of all: the text that a server already knows.

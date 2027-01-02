@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 135 lessons, 454 concepts, 265 scenes.
+Generated from the validated curriculum: 138 lessons, 466 concepts, 271 scenes.
 
 ## m23: Start here
 
@@ -680,3 +680,20 @@ Generated from the validated curriculum: 135 lessons, 454 concepts, 265 scenes.
 | m45-l03: When one member dies | Restart all of it | m45-l03-recover |
 | m45-l03: When one member dies | Notice it quickly | m45-l03-lost |
 | m45-l03: When one member dies | What it costs | m45-l03-recover |
+
+## m46: Smart routing
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m46-l01: Send the request to the right server | One carries, one decides | m46-l01-path |
+| m46-l01: Send the request to the right server | Filter, score, pick | m46-l01-score |
+| m46-l01: Send the request to the right server | Numbers that are old | m46-l01-score |
+| m46-l01: Send the request to the right server | When the picker is gone | m46-l01-path |
+| m46-l02: Route by cache and by predicted waiting time | Four caches become one | m46-l02-cache |
+| m46-l02: Route by cache and by predicted waiting time | The hot server | m46-l02-hot |
+| m46-l02: Route by cache and by predicted waiting time | Stay until it is too full | m46-l02-hot |
+| m46-l02: Route by cache and by predicted waiting time | Calculate in milliseconds | m46-l02-cache |
+| m46-l03: AI gateways: keys, limits and fallbacks | Two doors | m46-l03-doors |
+| m46-l03: AI gateways: keys, limits and fallbacks | Limits in tokens | m46-l03-limit |
+| m46-l03: AI gateways: keys, limits and fallbacks | A plan B that works | m46-l03-doors |
+| m46-l03: AI gateways: keys, limits and fallbacks | Who waits first | m46-l03-limit |

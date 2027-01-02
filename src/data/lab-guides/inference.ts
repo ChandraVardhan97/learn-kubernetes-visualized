@@ -660,4 +660,54 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m46: {
+    icon: 'loop',
+    summary: 'The same guests, the same servers and four plans. One of them makes guests wait for half a minute.',
+    intro: 'Four simulated servers stand behind a real gateway. You send three crowds through it, always with the same guests at the same moments. Only the plan of the picker changes.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the servers and the gateway', steps: setup, look: 'The picker uses plan turns',
+        picture: picture([terminal('you', 'Your guests'), component('gate', 'Envoy and picker', 'Port 8081', 'active'), pod('a', 'Servers 1 and 2', '2 guests each'), pod('b', 'Servers 3 and 4', '2 guests each')],
+          works('you', 'gate'), works('gate', 'a'), works('gate', 'b')),
+        caption: 'The gateway and the picker are real programs of the llm-d project. Only the models are pretended.',
+      },
+      {
+        id: 'random', name: 'Random', title: 'Nobody thinks', steps: diagnose(), look: 'wait for the first word, about 1.2 s and 0.7 s',
+        note: 'Write the four waits down. Each crowd takes about 20 seconds.',
+        picture: picture([terminal('you', 'Your guests'), component('gate', 'Picker', 'Rolls dice', 'warning'), pod('a', 'Server 1', 'Three waiting', 'warning'), pod('b', 'Server 2', 'Free')],
+          works('you', 'gate'), works('gate', 'a'), linked('gate', 'b')),
+        caption: 'This is what a normal Service does. Sometimes a guest waits although another server is free.',
+      },
+      {
+        id: 'queue', name: 'Queue', title: 'The shortest queue', steps: solve(0), look: '95% below about 1.6 s with new texts',
+        picture: picture([terminal('you', 'Your guests'), component('gate', 'Picker', 'Counts open requests', 'active'), pod('a', 'Server 1', '2 open'), pod('b', 'Server 2', '1 open', 'ready')],
+          works('you', 'gate'), linked('gate', 'a'), works('gate', 'b')),
+        caption: 'The slowest guests gain the most. The share of known text stays the same.',
+      },
+      {
+        id: 'cache', name: 'Cache', title: 'Who knows the text?', steps: solve(1), look: 'text that was known, close to 90%',
+        picture: picture([terminal('you', 'Text C'), component('gate', 'Picker', 'Text C: server 2', 'active'), pod('a', 'Server 1', 'Knows A and B'), pod('b', 'Server 2', 'Knows C and D', 'ready')],
+          works('you', 'gate'), linked('gate', 'a'), works('gate', 'b')),
+        caption: 'Each text has a home. With new texts, there is nothing to find, and the plan is as good as before.',
+      },
+      {
+        id: 'rush', name: 'Rush', title: 'One text becomes famous', steps: solve(2), look: 'half of them wait more than 10 s, with 90% known',
+        note: 'The first crowd needs almost a minute, because so many guests are waiting. That is the point.',
+        picture: picture([terminal('you', '9 of 10 guests', 'Text A'), component('gate', 'Picker', 'Text A: server 1', 'warning'), pod('a', 'Server 1', '215 guests', 'failed'), pod('b', 'Server 2', 'Nothing to do')],
+          works('you', 'gate'), works('gate', 'a'), linked('gate', 'b')),
+        caption: 'The best hit rate and the longest wait, in the same table. The picker normally has a safety net for this. We switched it off to show you what it is for.',
+      },
+      {
+        id: 'both', name: 'Both', title: 'Stay until it is too full', steps: solve(3), look: 'half of them below about 0.04 s',
+        picture: picture([terminal('you', '9 of 10 guests', 'Text A'), component('gate', 'Picker', 'Compares times', 'active'), pod('a', 'Server 1', 'Knows A, full', 'warning'), pod('b', 'Server 2', 'Learns A', 'ready')],
+          works('you', 'gate'), works('gate', 'a'), works('gate', 'b')),
+        caption: 'When the queue costs more than reading the text again, the next server learns it.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'One plan for all', steps: finish, look: 'This plan is good for every crowd',
+        picture: picture([object('new', 'New texts', 'Kept', 'ready'), object('repeat', 'Shared texts', 'Kept', 'ready'), object('rush', 'Famous text', 'Kept', 'ready')]),
+        caption: 'Try the same exam with another plan: bash route.sh queue, and then python3 traffic.py exam.',
+      },
+    ],
+  },
 };

@@ -1,0 +1,21 @@
+# Nobody looks at anything. Each request goes to a random server.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+  - type: file-discovery
+    parameters: {path: /etc/epp/endpoints.yaml}
+  - type: metrics-data-source
+  - type: core-metrics-extractor
+  - type: random-picker
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: random-picker
+dataLayer:
+  injectDefaults: false
+  discovery:
+    endpoints: {pluginRef: file-discovery}
+  sources:
+    - pluginRef: metrics-data-source
+      extractors:
+        - pluginRef: core-metrics-extractor

@@ -342,4 +342,30 @@ export const inferenceLabs: Exercise[] = [
       { title: 'Paper: Megatron-LM, tensor parallelism', url: 'https://arxiv.org/abs/1909.08053' },
     ],
   },
+  {
+    id: 'm46', title: 'Four plans for three crowds',
+    objective: 'Put the real llm-d router in front of four simulated model servers, send the same guests through four plans, and find the moment when the server with the cache is too busy.',
+    requirements: ['Bash with python3. To open the bundle you also need unzip.', 'Docker. All containers together need less than 1 GB of memory, and the images are about 450 MB.', 'Port 8081 on your computer must be free.', 'This lab uses a simulator. No model runs, and the speeds of the servers are settings: 2,000 tokens read per second, 100 written per second for each guest, and 2 guests at a time. The gateway and the picker are the real ones.'],
+    initial: 'No containers of this lab exist.',
+    expected: [
+      'With shared texts, the cache plan brings the wait of half of the guests close to zero.',
+      'With one famous text, the same plan makes them wait for many seconds, although its hit rate is high.',
+      'One plan keeps its promise for all three crowds, and you can say why.',
+    ],
+    setup: [s('Start four servers, the gateway and the picker. At first, every request goes to a random server.', 'bash start.sh')],
+    diagnose: [s('Send two crowds. In the first, every guest brings a new text. In the second, the guests share eight long texts.', 'python3 traffic.py new repeat')],
+    solution: [
+      s('Change the plan: each request goes to the server with the fewest open requests. Which crowd gains?', 'cat plan-queue.yaml\nbash route.sh queue\npython3 traffic.py new repeat'),
+      s('Now choose the server that knows most of the text, and look at nothing else.', 'cat plan-cache.yaml\nbash route.sh cache\npython3 traffic.py new repeat'),
+      s('One text becomes famous. Nine of ten guests want it. Compare the hit rate with the wait.', 'python3 traffic.py rush\nbash route.sh queue\npython3 traffic.py rush'),
+      s('Use both: stay with the servers that know the text, until the wait there is too long.', 'cat plan-both.yaml\nbash route.sh both\npython3 traffic.py rush'),
+    ],
+    verify: [s('Send all three crowds through this plan. It has to keep a promise for each of them.', 'python3 traffic.py exam')],
+    cleanup: [s('Remove the containers and their network. To delete the images too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'llm-d Router: Architecture and configuration', url: 'https://github.com/llm-d/llm-d-router/blob/v1.1.0/docs/architecture.md' },
+      { title: 'llm-d: Without Kubernetes', url: 'https://github.com/llm-d/llm-d/tree/v1.1.0/guides/no-kubernetes-deployment' },
+      { title: 'llm-d inference simulator', url: 'https://github.com/llm-d/llm-d-inference-sim' },
+    ],
+  },
 ];

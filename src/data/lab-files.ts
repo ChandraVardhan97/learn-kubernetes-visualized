@@ -358,5 +358,19 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "plan.py",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m46": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "route.sh",
+    "traffic.py",
+    "plan-turns.yaml",
+    "plan-queue.yaml",
+    "plan-cache.yaml",
+    "plan-both.yaml",
+    "envoy.yaml",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

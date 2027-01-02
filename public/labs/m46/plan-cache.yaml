@@ -1,0 +1,25 @@
+# Send each request to the server that has read most of its text before. Look at nothing else.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+  - type: file-discovery
+    parameters: {path: /etc/epp/endpoints.yaml}
+  - type: metrics-data-source
+  - type: core-metrics-extractor
+  - type: approx-prefix-cache-producer
+  - type: prefix-cache-scorer
+  # The picker normally leaves out servers with 5 or more waiting requests. We switch this safety net off to see what it is for.
+  - type: utilization-detector
+    parameters: {queueDepthThreshold: 1000, kvCacheUtilThreshold: 1}
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: prefix-cache-scorer
+dataLayer:
+  injectDefaults: false
+  discovery:
+    endpoints: {pluginRef: file-discovery}
+  sources:
+    - pluginRef: metrics-data-source
+      extractors:
+        - pluginRef: core-metrics-extractor

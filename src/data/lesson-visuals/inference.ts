@@ -162,4 +162,10 @@ export const inference = {
   'm45-l02-queue': explain('What does Kueue do at the door?', 'It holds back every Pod of a group until the quota has room for all of them.', 'Closed gates', 'First group', 'Second group', 'Others wait outside'),
   'm45-l03-lost': explain('Why does a new worker not help?', 'The parts met only once, at the start. A new one with the old name cannot join.', 'Working', 'Worker lost', 'Replaced', 'They never met'),
   'm45-l03-recover': explain('How does a group recover?', 'All parts start again together, and meet again.', 'Worker lost', 'All of it goes', 'Others serve', 'Meet again', 'Both serve'),
+  'm46-l01-path': explain('Who decides where a request goes?', 'The proxy carries the data. For each request, it asks the endpoint picker for an address.', 'Park', 'Ask', 'Get an address', 'Carry', 'Count along'),
+  'm46-l01-score': explain('How does the picker choose?', 'It leaves out the impossible servers, gives points to the others, and picks the best.', 'Filter', 'Cache points', 'Queue points', 'Add and pick'),
+  'm46-l02-cache': explain('What does it bring to send a text back to the same server?', 'Every text gets a home, and many equal caches become one big one.', 'Spread evenly', 'Pushed out', 'Give it a home', 'One big cache'),
+  'm46-l02-hot': explain('What if everybody wants the same text?', 'Stay with the server that knows it, until the wait there is longer than reading it again.', 'One knows it', 'Too many guests', 'Great hit rate', 'Compare times', 'Two know it'),
+  'm46-l03-doors': explain('What is the difference between the two gateways?', 'The first asks who you are and what you may use. The second finds the server.', 'Check the key', 'Name for a job', 'Find a server', 'Count tokens'),
+  'm46-l03-limit': explain('Why can a limit by tokens be passed?', 'The length of an answer is known only at the end. So the gateway counts afterwards.', 'Door open', 'Long answer', 'Counted', 'Door closed'),
 } satisfies VisualStories;

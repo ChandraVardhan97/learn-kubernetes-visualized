@@ -1,0 +1,564 @@
+[
+  {
+    "id": "m46-l01-path",
+    "title": "The way of a request",
+    "kind": "flow",
+    "description": "One request through Envoy and the endpoint picker.",
+    "assumption": "Two of four servers are drawn.",
+    "frames": [
+      {
+        "title": "The proxy parks the request",
+        "narration": "Envoy has the request, but it does not know where to send it.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Envoy",
+            "type": "control",
+            "state": "active",
+            "detail": "Holds the request"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "It asks the picker",
+        "narration": "The picker gets the headers and the text.",
+        "nodes": [
+          {
+            "id": "e",
+            "label": "Envoy",
+            "type": "control",
+            "state": "warning",
+            "detail": "Waits"
+          },
+          {
+            "id": "p",
+            "label": "Endpoint picker",
+            "type": "control",
+            "state": "active",
+            "detail": "Thinks"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "p",
+            "label": "where to?",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The answer is an address",
+        "narration": "Not a name and not a Service, but the address of one server.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Endpoint picker",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Envoy",
+            "type": "control",
+            "state": "active",
+            "detail": "10.244.1.7:8000"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "e",
+            "label": "server 2",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The proxy carries the data",
+        "narration": "The picker is not on this way. It can be slow once without cutting an answer.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "e",
+            "label": "Envoy",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "e",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The picker counts along",
+        "narration": "It sees when the answer ends, so it always knows how much is open.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Endpoint picker",
+            "type": "control",
+            "state": "ready",
+            "detail": "Server 2: 1 request less"
+          },
+          {
+            "id": "e",
+            "label": "Envoy",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Done"
+          }
+        ],
+        "edges": [
+          {
+            "from": "e",
+            "to": "p",
+            "label": "finished",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "e",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The picker is gone",
+        "description": "The Pod of the picker has crashed.",
+        "frames": [
+          {
+            "title": "Nobody answers",
+            "narration": "Envoy asks and gets nothing.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Envoy",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "Endpoint picker",
+                "type": "control",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "p",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "FailClose",
+            "narration": "The guest gets an error. Right, if the picker also protects something.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Error"
+              },
+              {
+                "id": "e",
+                "label": "Envoy",
+                "type": "control",
+                "state": "active",
+                "detail": "FailClose"
+              }
+            ],
+            "edges": [
+              {
+                "from": "e",
+                "to": "q",
+                "label": "503",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "FailOpen",
+            "narration": "Envoy takes any server. The waits are uneven, but there are answers.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "e",
+                "label": "Envoy",
+                "type": "control",
+                "state": "active",
+                "detail": "FailOpen"
+              },
+              {
+                "id": "a",
+                "label": "Server 1",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "e",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "e",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m46-l01-score",
+    "title": "One decision",
+    "kind": "flow",
+    "description": "A request with a long text that some servers have seen.",
+    "assumption": "The cache has weight 2, the queue weight 1.",
+    "frames": [
+      {
+        "title": "Filter",
+        "narration": "Server 4 is too full. It is out before anybody counts points.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "d",
+            "label": "Server 4",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Too full"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Score the cache",
+        "narration": "Who knows how much of the text?",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Cache 0.9"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Cache 0.0"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "active",
+            "detail": "Cache 0.5"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Score the queue",
+        "narration": "The shortest gets 1, and the longest 0.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Queue 0.0"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Queue 1.0"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "active",
+            "detail": "Queue 0.7"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Add and pick",
+        "narration": "2 x 0.9 + 0 is 1.8. Server 1 wins just ahead of server 3.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "1.8"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "idle",
+            "detail": "1.0"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": "1.7"
+          }
+        ],
+        "edges": []
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Ten guests at once",
+        "description": "The picker uses a queue length that is a moment old.",
+        "frames": [
+          {
+            "title": "The last reading",
+            "narration": "Server 2 had nothing to do.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": "Server 2: 0"
+              },
+              {
+                "id": "a",
+                "label": "Server 1",
+                "type": "pod",
+                "state": "active",
+                "detail": "3 waiting"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": "0 waiting"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Ten guests come",
+            "narration": "For each of them, the number still says 0.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "10 guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "warning",
+                "detail": "Server 2: 0"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "All in one place",
+            "narration": "Now server 2 has the longest queue. Your own count would have noticed after the first one.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Server 1",
+                "type": "pod",
+                "state": "idle",
+                "detail": "3 waiting"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": "10 waiting"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
