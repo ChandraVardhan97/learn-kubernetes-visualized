@@ -11,12 +11,24 @@ MODEL=HuggingFaceTB/SmolLM2-360M-Instruct
 REVISION=a10cc1512eabd3dde888204e902eca88bddb4951
 URL=http://127.0.0.1:8000
 # vLLM builds small programs for your processor when it starts. Some virtual machines hide a part of the circuits
-# (AVX-512) of a new AMD processor. Then these programs use circuits that the machine refuses, and the server crashes.
-# An empty folder in place of the builder makes vLLM use its own ready-made versions.
-skip_builder() {
+# (AVX-512) of a new processor. The builder only looks at the name of the processor, so these programs use the
+# hidden circuits, and the server crashes. On such a machine, give vLLM a builder that leaves AVX-512 out.
+check_builder() {
   BUILDER=
-  if docker run --rm --entrypoint sh "$IMAGE" -c 'grep -q AuthenticAMD /proc/cpuinfo && ! grep -q avx512f /proc/cpuinfo'; then
-    BUILDER=/opt/venv/lib/python3.12/site-packages/triton/backends/cpu
+  docker run --rm --entrypoint python "$IMAGE" -c '
+from triton._C.libtriton import llvm
+import triton.backends.cpu.compiler as builder
+names = "znver4 znver5 znver6 skylake-avx512 cascadelake cooperlake icelake-server sapphirerapids emeraldrapids graniterapids"
+if llvm.get_cpu_name() in names.split() and "avx512f" not in llvm.get_cpu_features():
+    old = "llvm.translate_to_host_asm(src, options.enable_fp_fusion, options.enable_fast_math)"
+    new = "llvm.translate_to_asm(src, llvm.get_cpu_tripple(), \"x86-64-v3\", \"\", [], options.enable_fp_fusion, False)"
+    print(open(builder.__file__).read().replace(old, new))
+' >.builder.py
+  if [ -s .builder.py ]; then
+    echo 'This machine hides some circuits of its processor. The server gets a builder that does not use them.'
+    BUILDER=$PWD/.builder.py:/opt/venv/lib/python3.12/site-packages/triton/backends/cpu/compiler.py:ro
+  else
+    rm -f .builder.py
   fi
 }
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m33 ]; then
