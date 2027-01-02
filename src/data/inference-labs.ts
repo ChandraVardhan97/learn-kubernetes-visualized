@@ -368,4 +368,31 @@ export const inferenceLabs: Exercise[] = [
       { title: 'llm-d inference simulator', url: 'https://github.com/llm-d/llm-d-inference-sim' },
     ],
   },
+  {
+    id: 'm47', title: 'One pool against two',
+    objective: 'Carry the KV cache of a real model from one server to another, and measure for two crowds whether it pays to let one server read and the other one write.',
+    requirements: ['Bash with curl and python3. To open the bundle you also need unzip.', 'Docker with 4 processor cores and at least 4 GB of memory. Each server gets 2 cores. Stop other containers and practice clusters first.', 'Ports 8001 and 8002 on your computer must be free.', 'An internet connection for the first start. The image and the model of the lab with two engines are used again if you kept them.', 'This is a real model on your processor. Its notes travel through a shared folder, and not through a network card, so this road is better than most real ones.'],
+    initial: 'The containers kv-first and kv-second do not exist.',
+    expected: [
+      'The second server continues from the notes of the first, and its answer is the same, word for word.',
+      'With long texts, splitting makes the longest pause several times shorter.',
+      'With short questions only, the same split makes the whole system slower.',
+    ],
+    setup: [s('Start two equal servers with the same model.', 'bash start.sh')],
+    diagnose: [
+      s('Carry the notes by hand once. The first server reads, and the second one answers.', 'python3 share.py move'),
+      s('Both servers do everything. Four guests chat, and every four seconds a long text comes in.', 'python3 share.py texts together')],
+    solution: [
+      s('Split the work. First, every prompt goes to the reader. What happens to the first word in the chats?', 'python3 share.py texts split'),
+      s('Add the rule: only prompts with more than 100 words go to the reader.', 'python3 share.py texts rule'),
+      s('Now send only chats, to equal servers and to the split ones. Compare the tokens per second.', 'python3 share.py chat together\npython3 share.py chat rule'),
+      s('Give the equal servers a fair chance: let them read in small pieces. Compare this with the split system.', 'bash start.sh small\npython3 share.py texts together --name small'),
+    ],
+    verify: [s('Put your measurements side by side.', 'python3 share.py verdict')],
+    cleanup: [s('Remove the servers and the notes. To delete the model and the image too, run bash cleanup.sh --all.', 'bash cleanup.sh')],
+    sources: [
+      { title: 'llama.cpp server: Save and restore the cache of a slot', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md' },
+      { title: 'llm-d: Disaggregated serving', url: 'https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/disaggregation/pd-disaggregation.md' },
+    ],
+  },
 ];

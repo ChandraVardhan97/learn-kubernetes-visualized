@@ -1,0 +1,174 @@
+---
+{
+  "lessonId": "m47-l03",
+  "title": "When splitting is a mistake",
+  "description": "Compare splitting with the cheap alternative, find the ratio of readers and writers, and plan for the moment when one half fails.",
+  "level": "advanced",
+  "module": "m47",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": ["m47-l02"],
+  "objectives": [
+    "Measure a split system against a fair opponent.",
+    "Calculate how many readers and writers a workload needs.",
+    "Describe what happens when a reader fails during a transfer."
+  ],
+  "concepts": [
+    {"id": "m47-l03-price", "title": "What splitting costs", "scene": "m47-l03-chat"},
+    {"id": "m47-l03-fair", "title": "A fair opponent", "scene": "m47-l03-chat"},
+    {"id": "m47-l03-ratio", "title": "The ratio moves", "scene": "m47-l03-ratio"},
+    {"id": "m47-l03-fail", "title": "When one half fails", "scene": "m47-l03-ratio"}
+  ],
+  "sources": [
+    {"title": "vLLM Forum: Chunked prefill vs. P/D disaggregation over TCP", "url": "https://discuss.vllm.ai/t/chunked-prefill-vs-p-d-disaggregation-over-tcp-on-single-gpu-aws-instances-vllm-0-30-0-nixl-ucx/3026"},
+    {"title": "Prefill-decode aggregation or disaggregation?", "url": "https://arxiv.org/abs/2508.01989"},
+    {"title": "llm-d: Operating disaggregated serving with vLLM", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/operations/disaggregation/vllm.md"}
+  ],
+  "lab": "m47",
+  "reviewed": "2027-01-02",
+  "testedWith": "Two llama.cpp servers (b13810) with SmolLM2-360M in 8 bits. The GPU numbers are from the sources"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The same system, a quarter slower
+
+In the first lesson, splitting looked great. Now we change only the guests: twelve chats, and no long texts at all.
+
+| Who does what? | Tokens per second |
+| --- | --- |
+| Both servers do everything | 209 |
+| One reads long texts, the other writes | 157 |
+
+We have lost a quarter of our speed. The reason is simple. No long text comes, so the reader has nothing to do. All twelve guests sit at the other server, and there are only eight places.
+
+**Splitting takes servers that can do everything and turns them into specialists.** A specialist without work stands still. That is the price, and it is paid every second in which your guests do not fit the plan.
+
+## A fair opponent
+
+There is a cheaper way against long pauses: read in small pieces. So let us give the unsplit servers a fair chance. One setting, pieces of 64 tokens instead of 512, and the long texts are back:
+
+| Plan, with long texts | Longest pause | Wait, long text | Tokens per second |
+| --- | --- | --- | --- |
+| Together | 2.44 s | 2.14 s | 75 |
+| Together, small pieces | 0.55 s | 3.77 s | 62 |
+| Split, with the rule | 0.36 s | 2.28 s | 93 |
+
+Small pieces solve most of the problem, for free. They cost the long texts more than a second and a half, because small pieces are read less efficiently. Here, splitting still wins. But our road is a shared folder in one machine, and that is a very good road.
+
+What about real GPUs and a normal network? In October 2026, somebody measured exactly this on Amazon machines with one GPU each and posted it in the vLLM forum. It was a test with 455 runs, two models, and NIXL over TCP. The prompts had 4,000 tokens or were normal chats. The result: **the split system never won** against unsplit servers with well-chosen pieces. In 192 combinations of limits, not once.
+
+It did win by a factor of three against unsplit servers with the *large* pieces that were set before. Many impressive numbers come about this way. So when somebody shows you a gain through splitting, ask: what was the opponent's `--max-num-batched-tokens`?
+
+The author calculates, without having measured it, that splitting pays on this hardware from about 14,000 to 37,000 tokens per prompt.
+
+<Scene id="m47-l03-chat" />
+
+## When it is the right choice
+
+It depends on which promise is tight. A paper compared both, in a simulation with a 70B model, and counted how many requests kept both promises:
+
+| The promises | Together | Split |
+| --- | --- | --- |
+| Loose start, tight flow (16 s, 60 ms) | 7% | 98% |
+| Tight start, loose flow (5 s, 250 ms) | 97% | 42% |
+
+The first number is the time to the first token, and the second the time per token after it. Same hardware, same guests. The promise decides who wins.
+
+So splitting deserves a test if most of these are true:
+
+- Your prompts are long and mostly *new*. llm-d names 10,000 tokens in and 1,000 out as an example, and not 200 in and 200 out.
+- You have a tight promise for an even flow, and small pieces do not reach it.
+- The model is medium to large.
+- You have RDMA between the machines.
+- You have enough servers, so that the ratio can be right.
+
+If not, stay with equal servers, small pieces and cache-aware routing. That is not the beginner's version. For most systems, it is the right one.
+
+## The ratio moves
+
+How many readers does one writer need? Measure both speeds, and calculate how many *requests* each of them can do:
+
+```text
+Workload: 5,000 tokens in, 250 tokens out
+
+One reader reads 30,000 tokens/s    ->  30,000 / 5,000  =   6 requests/s
+One writer writes 3,000 tokens/s    ->   3,000 / 250    =  12 requests/s
+
+So: 2 readers for 1 writer
+```
+
+(The speeds are made up. Measure yours.)
+
+Now your product team switches on a reasoning model, and answers get four times as long: 1,000 tokens. The writer does 3 requests per second, and the reader still 6. You need 1 reader for 2 writers. **The ratio has turned around, and nobody has touched the cluster.**
+
+With equal servers, this does not matter. They just do more writing and less reading. With a split system, it means: half of your machines are idle, and the other half is overloaded. So you need:
+
+- A separate metric and a separate scaling rule for each half: waiting prompt tokens for the readers, and open requests or KV memory for the writers.
+- Enough of each kind. With one reader and one writer, no ratio can be set except 1 to 1.
+- Servers that can change their job. With `kv_both`, a server can take either side.
+
+<Scene id="m47-l03-ratio" />
+
+## When one half fails
+
+A request now lives on two servers, and each of them can die at the worst moment:
+
+**The reader dies before the transfer.** The writer wants to fetch notes that no longer exist. vLLM has a setting for this, `kv_load_failure_policy`. With `fail`, the normal setting, the guest gets an error. With `recompute`, the writer reads the prompt itself. That sounds better, but when a busy reader dies, all its guests land on the writers at once, and every chat there stands still. Choose consciously, and test it.
+
+**The guest leaves between the two steps.** The reader keeps notes for somebody who will never come. In vLLM, they are released after 30 seconds. Until then, they fill expensive memory.
+
+**You remove a reader.** Kubernetes stops a Pod when it has finished its requests. But for the reader, the request *is* finished, while the notes have not been fetched yet. At the moment, vLLM cannot wait for that. So scale readers down slowly, and use `recompute` during this time.
+
+**You update one half.** New readers and old writers may not understand each other. Build a second, complete set, and move the guests over. This is what `DisaggregatedSet` is for.
+
+## Mistakes that are easy to make
+
+**Using fewer GPUs for one side of the test.** A split system with two GPUs must be compared with *two* equal servers, and not with one. It sounds obvious, and it is done wrong often.
+
+**Testing at one speed.** At low load, nobody disturbs anybody, and splitting only costs. At overload, everything is slow. The difference is in between. Raise the load step by step, and count the requests that kept all promises.
+
+**Splitting to save money.** It can save money, if it lets you keep a tight promise with fewer GPUs. But if your servers are half empty today, two half-empty pools will not be cheaper.
+
+**Starting with it.** You now know several steps that are easier and bring more: small pieces, cache-aware routing, offloading. Take them first. Then you also know your numbers.
+
+<RealLife title="a day without banquets">
+The kitchen with two rooms works wonderfully on Saturdays, when one banquet follows the other. On Tuesday, people come in for tea and soup. The person in the front room reads the newspaper, and in the back room, the cooks run.
+
+The owner looks at the whole week and goes back to one kitchen. But there is a new rule: nobody reads a long order in one go. After every paragraph, they look at the pans. It is less elegant, and the guests are happy.
+</RealLife>
+
+<KeyPoints>
+- Splitting makes specialists. If the guests do not fit, one half stands still, in our test a quarter of the speed.
+- Compare with the same number of GPUs, and with well-chosen small pieces. Over a normal network, splitting often loses.
+- It pays with long, new prompts, a tight promise for the flow, a fast road and enough servers.
+- The ratio of readers to writers follows from your workload, and it moves when the workload moves.
+- Plan what happens when a reader dies, a guest leaves, or one half is updated.
+</KeyPoints>
+
+<MayBeAsked ask="Would you recommend P/D disaggregation for our service?">
+
+I would ask for the distribution of uncached input tokens and output tokens, the TTFT and ITL targets, the model, the GPU count and the interconnect. The baseline is the same number of GPUs, colocated, with tuned chunked prefill and prefix-aware routing, compared on goodput over a load sweep. Disaggregation tends to win with strict ITL and relaxed TTFT, long uncached prompts, medium or large models, especially MoE with wide expert parallelism, RDMA, and enough replicas to hit the ratio. Colocation tends to win with tight TTFT, short prompts, high cache hit rates, small clusters or TCP networking. Operationally, I would plan separate autoscaling signals, a decider that skips remote prefill for short or cached prompts, the KV load failure policy, lease expiry, and pairwise rollouts.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A vendor shows that a split system keeps its promises for three times as many requests. Name two questions.</summary>
+
+How many GPUs did each side have? And how large were the pieces of the prompts in the other system? After that, ask for the length of the prompts and the network, and compare them with yours.
+
+</details>
+
+<details>
+
+<summary>One reader does 8 requests per second, and one writer 2. You have 10 servers of the same kind. How do you split them, and what is the result?</summary>
+
+One reader feeds four writers. So 2 readers and 8 writers, and 16 requests per second. With 5 and 5, the writers would limit everything to 10, and the readers would be idle three quarters of the time.
+
+</details>
+
+In the [lab](/labs/m47/), you measure all tables of this module on your own computer. You now know the parts of a large system: groups of machines, routing, and split work. In the next module, we look at platforms that put these parts together for you.

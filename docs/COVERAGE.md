@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 138 lessons, 466 concepts, 271 scenes.
+Generated from the validated curriculum: 141 lessons, 478 concepts, 277 scenes.
 
 ## m23: Start here
 
@@ -697,3 +697,20 @@ Generated from the validated curriculum: 138 lessons, 466 concepts, 271 scenes.
 | m46-l03: AI gateways: keys, limits and fallbacks | Limits in tokens | m46-l03-limit |
 | m46-l03: AI gateways: keys, limits and fallbacks | A plan B that works | m46-l03-doors |
 | m46-l03: AI gateways: keys, limits and fallbacks | Who waits first | m46-l03-limit |
+
+## m47: Split and share the work
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m47-l01: Split prefill from decode | Two jobs that disturb each other | m47-l01-pause |
+| m47-l01: Split prefill from decode | The way of a split request | m47-l01-way |
+| m47-l01: Split prefill from decode | Who goes to the reader? | m47-l01-way |
+| m47-l01: Split prefill from decode | Two kinds of servers | m47-l01-pause |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | Move, or read again? | m47-l02-road |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | More places for the notes | m47-l02-tiers |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | Who is who | m47-l02-tiers |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | What has to match | m47-l02-road |
+| m47-l03: When splitting is a mistake | What splitting costs | m47-l03-chat |
+| m47-l03: When splitting is a mistake | A fair opponent | m47-l03-chat |
+| m47-l03: When splitting is a mistake | The ratio moves | m47-l03-ratio |
+| m47-l03: When splitting is a mistake | When one half fails | m47-l03-ratio |

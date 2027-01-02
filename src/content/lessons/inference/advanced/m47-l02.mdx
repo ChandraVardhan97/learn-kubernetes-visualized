@@ -1,0 +1,176 @@
+---
+{
+  "lessonId": "m47-l02",
+  "title": "Move and store the KV cache: NIXL, LMCache, Mooncake",
+  "description": "Calculate if moving a KV cache is faster than reading again, and place the big names on one map.",
+  "level": "advanced",
+  "module": "m47",
+  "order": 2,
+  "minutes": 21,
+  "prerequisites": ["m47-l01", "m36-l02"],
+  "objectives": [
+    "Calculate the size of a KV cache and the time it needs on a given road.",
+    "Tell transfer libraries, cache layers and shared stores apart.",
+    "Name what must match before two engines can share a cache."
+  ],
+  "concepts": [
+    {"id": "m47-l02-road", "title": "Move, or read again?", "scene": "m47-l02-road"},
+    {"id": "m47-l02-tiers", "title": "More places for the notes", "scene": "m47-l02-tiers"},
+    {"id": "m47-l02-names", "title": "Who is who", "scene": "m47-l02-tiers"},
+    {"id": "m47-l02-match", "title": "What has to match", "scene": "m47-l02-road"}
+  ],
+  "sources": [
+    {"title": "llm-d: KV cache offloading", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/kv-management/kv-offloader.md"},
+    {"title": "NIXL: NVIDIA Inference Transfer Library", "url": "https://github.com/ai-dynamo/nixl"},
+    {"title": "LMCache documentation", "url": "https://docs.lmcache.ai/"},
+    {"title": "Mooncake", "url": "https://github.com/kvcache-ai/Mooncake"}
+  ],
+  "lab": "m47",
+  "reviewed": "2027-01-02",
+  "testedWith": "Sizes measured with SmolLM2-360M in llama.cpp. NIXL, LMCache and Mooncake were not run; their parts are from the documentation"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## 36 megabytes for 874 tokens
+
+In the lab, the reader read a prompt of 874 tokens, and its notes were 35.8 MB. That is 41 KB for every token, for one of the smallest models there is. A model with 70 billion parameters, such as Llama 3.1 70B, needs about 320 KB for every token. A prompt with 10,000 tokens then leaves 3.2 GB of notes.
+
+These notes are worth a lot. The GPU has worked for them, and if they are lost, it has to do the same work again. So there are two questions: can we *move* them, and can we *keep* them?
+
+## Move, or read again?
+
+Moving is worth it if it is faster than reading. That is a division. These are typical speeds that really arrive, and what they mean for our 3.2 GB:
+
+| The road | Real speed | Time |
+| --- | --- | --- |
+| Network, 25 Gbit/s | 2.5 GB/s | 1.3 s |
+| Network, 100 Gbit/s | 10 GB/s | 0.32 s |
+| InfiniBand, 400 Gbit/s | 40 GB/s | 0.08 s |
+| NVLink in one machine | 600 GB/s | 0.005 s |
+
+Now the other side. Say that your GPUs read 10,000 tokens of this model per second. Then reading again takes 1 second. Over the slow network, moving takes longer than that. You have built a complicated system that is slower than none at all.
+
+There is a shorter way to ask the same question. Multiply:
+
+```text
+tokens read per second  x  bytes per token  =  the speed your road needs
+      10,000            x      320 KB       =  3.2 GB/s, or 26 Gbit/s
+```
+
+This is for one reader that is busy all the time. Eight readers need eight times as much, and the writers have to take it all in.
+
+**How it can be so fast.** Normally, data goes from the GPU into the memory of the machine, through the operating system, over the network, and the same way back up. With **RDMA**, the network card reads directly from the memory of the GPU and writes directly into the other one. No processor touches the data. The Pods need the right cards, drivers and permissions for it. If one of these is missing, most systems use normal TCP *without saying so loudly*. Everything works, only slowly. So always measure the transfer itself.
+
+<Scene id="m47-l02-road" />
+
+## More places for the notes
+
+Now the second question. In Foundations, you saw that the engine throws away old notes when its memory is full. With many long chats, this happens all the time: a guest thinks for two minutes, and when they write again, the notes are gone.
+
+But the memory of the GPU is not the only memory. The engine can move notes down instead of throwing them away:
+
+| Where | How much | Who can use it |
+| --- | --- | --- |
+| Memory of the GPU | Tens of GB | This engine |
+| Memory of the machine | Hundreds of GB | This machine |
+| Local disk | Terabytes | This machine, also after a restart |
+| Shared storage or a shared pool | Nearly endless | All servers |
+
+This is called **offloading**. In vLLM, the first step down is one setting:
+
+```bash
+vllm serve MODEL --kv-offloading-backend native --kv-offloading-size 100
+```
+
+Now vLLM keeps up to 100 GB of notes in the normal memory of the machine. Writing them down happens in the background. This is the first thing to try, because it needs no other program. Do not forget to give the Pod this memory, or Kubernetes will stop it.
+
+When does it help? Only when the same text comes back *after* it has been pushed out. If your guests never return, you copy gigabytes for nothing. If everything fits in the GPU anyway, you gain nothing either. Look at the hit rate first.
+
+<Scene id="m47-l02-tiers" />
+
+## Who is who
+
+Many names are used for this, and articles often mix them up. They do three different jobs:
+
+**They carry: NIXL, and the Mooncake Transfer Engine.** They move bytes from one memory to another, and know nothing about language models. **NIXL** is a library by NVIDIA with one interface for many roads: InfiniBand, Ethernet, NVLink, storage. vLLM uses it through the `NixlConnector`:
+
+```bash
+--kv-transfer-config '{"kv_connector":"NixlConnector","kv_role":"kv_producer"}'
+```
+
+The writers get the role `kv_consumer`. With `kv_both`, a server can do both.
+
+**They manage: LMCache, and what vLLM has built in.** They know which notes exist, where they are, and what can go. **LMCache** is a layer of its own between the engine and the places. It works with several engines and many kinds of storage, and it can run as a separate process, so that the notes survive a restart of the engine.
+
+**They store for everybody: the Mooncake Store, or shared files.** The **Mooncake Store** puts the free memory of many machines together into one big pool. A central program, the master, remembers what lies where. It comes from the team behind the Kimi chat.
+
+They can be combined. But each of them is one more program that can fail at night. Go down this list, and stop as soon as it is good enough:
+
+1. The prefix cache inside the GPU, with cache-aware routing from the last module.
+2. Offloading into the memory of the machine.
+3. A shared place for all servers.
+
+## What has to match
+
+A KV cache is not a file format. It is a piece of the inner life of an engine. Before two servers can share it, all of this has to be equal:
+
+- **The model**, down to the exact revision and the LoRA adapter. Notes of another version look fine, and produce nonsense.
+- **The number format** of the cache, such as 16 or 8 bits.
+- **The block size**, and the way in which blocks are named. vLLM gives each block a name that is calculated from its text. If two servers calculate differently, they never find anything.
+- **The version of the engine.** After an update, old notes may no longer fit.
+
+So put the model, the revision and the engine version into the name of the shared folder. Then an update starts with an empty cache instead of a wrong one.
+
+**And who may read it?** Somebody's prompt can partly be reconstructed from its notes. And even without reading them, a guest can find out by measuring the wait whether a text is already known. If different customers share a store, separate them: in vLLM with `cache_salt`, and on the storage with its own folder and encryption. Notes on a disk need an end date, like every copy of private data. vLLM does not delete anything in a shared folder by itself.
+
+## Mistakes that are easy to make
+
+**Counting in Gbit and GB.** A network with 100 Gbit/s carries 12.5 GB/s at best, and about 10 in practice. This factor of eight has ruined many plans.
+
+**A disk that is slower than the GPU.** A cheap network drive with 0.5 GB/s needs more than 6 seconds for our 3.2 GB. Reading again takes one.
+
+**Measuring with one guest.** The first transfer also has to set up the connection, which can take seconds. And at 64 transfers at the same time, the road looks very different. Measure with many.
+
+**Sharing before routing.** If you send each guest back to the server that knows them, the notes do not have to travel at all. That is always the fastest road.
+
+<RealLife title="trays and shelves">
+The front room has prepared a tray. If the back room is next door, it goes through the hatch. If it is in another building, somebody has to drive, and sometimes it is faster to cut the vegetables again.
+
+And when the kitchen table is full, a good cook does not throw the prepared things away. They go into the fridge. What nobody will need today goes into the cellar. All branches together can use one cold store. But then every box needs a label: which recipe, which date, and whose it is.
+</RealLife>
+
+<KeyPoints>
+- Notes are large: about 320 KB per token for a model with 70 billion parameters. Size divided by speed tells you whether moving is worth it.
+- Tokens read per second times bytes per token is the speed that your road needs.
+- NIXL carries, LMCache manages, and the Mooncake Store keeps notes for many servers.
+- Begin with routing, then the memory of the machine, and only then a shared store.
+- Model, revision, format, block size and engine must match. And shared notes are private data.
+</KeyPoints>
+
+<MayBeAsked ask="When is loading a KV cache better than recomputing it, and how do NIXL, LMCache and Mooncake differ?">
+
+Compare transfer time, which is KV bytes divided by effective bandwidth plus setup, with prefill time for the same tokens. KV bytes per token are 2 × layers × KV heads × head dimension × bytes per value; for Llama 3.1 70B with 16-bit values that is about 320 KB. Required bandwidth is prefill throughput times bytes per token. NIXL is a transport library that moves registered memory between GPUs, hosts and storage over UCX, libfabric and others. LMCache is a KV cache management layer with lookup, tiering and eviction, plugged into engines through their connector API. Mooncake has a transfer engine, comparable to NIXL, and a distributed store that pools DRAM and SSD across nodes. vLLM also has native offloading to CPU memory and secondary tiers. Keys must include model, revision, adapter, dtype and block layout, and tenants must be isolated because of timing side channels.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model needs 128 KB per token. One server reads 20,000 tokens per second. Is a network with 25 Gbit/s enough to send all notes away?</summary>
+
+20,000 x 128 KB is 2.56 GB per second, which is about 20 Gbit/s. That is roughly what really arrives on this network, with no room left. It would be full with a single busy reader. So no, not for more than one, and even then it is tight.
+
+</details>
+
+<details>
+
+<summary>You have switched on offloading into the memory of the machine. The hit rate does not change. Name two possible reasons.</summary>
+
+Nobody returns with the same text, so there is nothing to find. Or everything already fitted in the GPU, so nothing had been pushed out. A third one is that the router sends returning guests to another machine, where their notes are not.
+
+</details>
+
+In the [lab](/labs/m47/), you carry such notes yourself and see their size. You now have the parts and the calculation. In the next lesson, we use both to answer an uncomfortable question: should you do this at all?

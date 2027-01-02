@@ -372,5 +372,13 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "envoy.yaml",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m47": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "share.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

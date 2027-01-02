@@ -168,4 +168,10 @@ export const inference = {
   'm46-l02-hot': explain('What if everybody wants the same text?', 'Stay with the server that knows it, until the wait there is longer than reading it again.', 'One knows it', 'Too many guests', 'Great hit rate', 'Compare times', 'Two know it'),
   'm46-l03-doors': explain('What is the difference between the two gateways?', 'The first asks who you are and what you may use. The second finds the server.', 'Check the key', 'Name for a job', 'Find a server', 'Count tokens'),
   'm46-l03-limit': explain('Why can a limit by tokens be passed?', 'The length of an answer is known only at the end. So the gateway counts afterwards.', 'Door open', 'Long answer', 'Counted', 'Door closed'),
+  'm47-l01-pause': explain('Why does an answer stop in the middle?', 'Somebody else has sent a long text, and the same server has to read it.', 'Two chats', 'A long text', 'Standing still', 'Separate the jobs', 'An even flow'),
+  'm47-l01-way': explain('How do two servers give one answer?', 'One reads the prompt and makes the notes. The other one fetches them and writes.', 'Two addresses', 'To the writer', 'Read', 'Fetch the notes', 'Write'),
+  'm47-l02-road': explain('Is it faster to move the notes, or to read again?', 'Divide the size of the notes by the speed of the road, and compare.', 'The notes', 'Read again', 'Slow road', 'Fast road'),
+  'm47-l02-tiers': explain('Where can the notes go when the GPU is full?', 'Down the stairs: each step is slower and has more room.', 'In the GPU', 'Full', 'One step down', 'Back up', 'For all'),
+  'm47-l03-chat': explain('What happens to a split system without long texts?', 'The reader has nothing to do, and the writer has too much.', 'Split', 'Only chats', 'Half empty', 'Equal servers', 'A third more'),
+  'm47-l03-ratio': explain('How many readers does a writer need?', 'Calculate how many requests each of them can do. The answer changes with your guests.', 'Two speeds', 'In balance', 'Longer answers', 'In balance again'),
 } satisfies VisualStories;

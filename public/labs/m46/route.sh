@@ -19,5 +19,5 @@ docker create --name kv-picker --label lab=m46 --network "$NETWORK" "$PICKER" \
   --secure-serving=false --health-checking=true --v=1 >/dev/null
 docker cp "$folder/." kv-picker:/etc/epp >/dev/null
 docker start kv-picker >/dev/null
-python3 traffic.py ready || { docker logs --tail 5 kv-picker >&2; exit 1; }
+python3 traffic.py ready || { for name in kv-gateway kv-picker; do docker logs --tail 5 "$name" >&2; done; exit 1; }
 echo "The picker uses plan $plan."

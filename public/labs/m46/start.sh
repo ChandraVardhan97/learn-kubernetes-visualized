@@ -13,7 +13,11 @@ for server in $SERVERS; do
 done
 docker create --name kv-gateway --label lab=m46 --network "$NETWORK" -p 127.0.0.1:8081:8081 "$GATEWAY" \
   -c /etc/envoy/envoy.yaml --log-level error --concurrency 2 >/dev/null
-docker cp envoy.yaml kv-gateway:/etc/envoy/envoy.yaml >/dev/null
+# The gateway runs as a user without rights, so this user must be able to read the file.
+settings=$(mktemp -d)
+trap 'rm -rf "$settings"' EXIT
+install -m 644 envoy.yaml "$settings/envoy.yaml"
+docker cp "$settings/envoy.yaml" kv-gateway:/etc/envoy/envoy.yaml >/dev/null
 docker start kv-gateway >/dev/null
 echo 'Four servers and a gateway are running. Nobody chooses yet.'
 bash route.sh turns

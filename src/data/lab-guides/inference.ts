@@ -710,4 +710,59 @@ export const inferenceGuides: LabGuides = {
       },
     ],
   },
+  m47: {
+    icon: 'loop',
+    summary: 'Two servers and a real model. Split their work, and see it win for one crowd and lose for the other.',
+    intro: 'You have two equal servers. First both do everything. Then one only reads, and carries its notes to the other one, which only writes. Two crowds tell you when that is a good idea.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start two servers', steps: setup, look: 'Two servers are ready',
+        picture: picture([pod('a', 'kv-first', 'Port 8001, 2 cores', 'active'), object('notes', 'Shared folder', 'For the notes'), pod('b', 'kv-second', 'Port 8002, 2 cores', 'active')],
+          linked('a', 'notes'), linked('b', 'notes')),
+        caption: 'The same model on both sides. The shared folder will be the road between them.',
+      },
+      {
+        id: 'move', name: 'Move', title: 'Carry the notes by hand', steps: diagnose(0), look: 'yes, word for word',
+        picture: picture([pod('a', 'kv-first', 'Reads 874 tokens', 'active'), object('notes', 'KV cache', '36 MB'), pod('b', 'kv-second', 'Writes the answer', 'ready')],
+          works('a', 'notes'), works('notes', 'b')),
+        caption: 'Reading takes seconds, and carrying takes a few hundredths of a second.',
+      },
+      {
+        id: 'together', name: 'Together', title: 'Both do everything', steps: diagnose(1), look: 'longest pause, more than a second on most computers',
+        note: 'Write down the longest pause. It is the number to beat.',
+        picture: picture([terminal('text', 'A long text', '600 words'), pod('a', 'kv-first', 'Reads, and its chats wait', 'warning'), pod('b', 'kv-second', 'Writes', 'active')],
+          works('text', 'a')),
+        caption: 'While a server reads the long text, nobody on it gets a word.',
+      },
+      {
+        id: 'split', name: 'Split', title: 'One reads, one writes', steps: solve(0), look: 'a much shorter pause, but a longer wait for the first word in a chat',
+        picture: picture([terminal('text', 'A long text'), terminal('chat', 'Chats'), pod('a', 'kv-first', 'Reads everything', 'warning'), pod('b', 'kv-second', 'Only writes', 'ready')],
+          works('text', 'a'), works('chat', 'a'), works('a', 'b', 'notes')),
+        caption: 'The chats are written without pauses. But each short question stands in line behind the long texts.',
+      },
+      {
+        id: 'rule', name: 'Rule', title: 'Short questions skip the line', steps: solve(1), look: 'a short pause and a short wait in the chat',
+        picture: picture([terminal('text', 'A long text'), terminal('chat', 'Chats'), pod('a', 'kv-first', 'Reads long texts', 'active'), pod('b', 'kv-second', 'Writes, and reads the short ones', 'ready')],
+          works('text', 'a'), works('a', 'b', 'notes'), works('chat', 'b')),
+        caption: 'In llm-d, this rule is called a decider.',
+      },
+      {
+        id: 'chat', name: 'Chat', title: 'A day without long texts', steps: solve(2), look: 'fewer tokens per second with the plan rule',
+        picture: picture([terminal('chat', '12 chats'), pod('a', 'kv-first', 'Nothing to do'), pod('b', 'kv-second', '8 places, all taken', 'warning')],
+          works('chat', 'b')),
+        caption: 'The reader is a specialist without work.',
+      },
+      {
+        id: 'small', name: 'Small', title: 'The cheap alternative', steps: solve(3), look: 'a short pause, and a longer wait for the long text',
+        picture: picture([terminal('text', 'A long text', 'In pieces of 64'), pod('a', 'kv-first', 'Reads and writes', 'active'), pod('b', 'kv-second', 'Reads and writes', 'active')],
+          works('text', 'a'), works('text', 'b')),
+        caption: 'No second pool and no transfer. Always compare with this before you split.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'What have you found?', steps: finish, look: 'Splitting is a choice for a workload',
+        picture: picture([object('texts', 'Long texts', 'Splitting helps', 'ready'), object('chat', 'Only chats', 'Splitting costs', 'warning')]),
+        caption: 'Change the two crowds in share.py to look like your own guests, and decide for them.',
+      },
+    ],
+  },
 };

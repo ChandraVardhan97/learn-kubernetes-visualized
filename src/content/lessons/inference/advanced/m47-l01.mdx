@@ -1,0 +1,180 @@
+---
+{
+  "lessonId": "m47-l01",
+  "title": "Split prefill from decode",
+  "description": "See how one long prompt stops everybody else on a server, and let one server read while another one writes.",
+  "level": "advanced",
+  "module": "m47",
+  "order": 1,
+  "minutes": 20,
+  "prerequisites": ["m46-l03", "m39-l03"],
+  "objectives": [
+    "Explain why reading and writing disturb each other on one GPU.",
+    "Follow a request through a reader, a transfer and a writer.",
+    "Say which requests should not take this way."
+  ],
+  "concepts": [
+    {"id": "m47-l01-disturb", "title": "Two jobs that disturb each other", "scene": "m47-l01-pause"},
+    {"id": "m47-l01-way", "title": "The way of a split request", "scene": "m47-l01-way"},
+    {"id": "m47-l01-rule", "title": "Who goes to the reader?", "scene": "m47-l01-way"},
+    {"id": "m47-l01-special", "title": "Two kinds of servers", "scene": "m47-l01-pause"}
+  ],
+  "sources": [
+    {"title": "llm-d: Disaggregated serving", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/disaggregation/pd-disaggregation.md"},
+    {"title": "vLLM: Disaggregated prefilling", "url": "https://docs.vllm.ai/en/stable/features/disagg_prefill/"},
+    {"title": "DistServe: Disaggregating prefill and decoding", "url": "https://arxiv.org/abs/2401.09670"}
+  ],
+  "lab": "m47",
+  "reviewed": "2027-01-02",
+  "testedWith": "Two llama.cpp servers (b13810) with SmolLM2-360M in 8 bits, 2 processor cores each"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## An answer stops in the middle
+
+Two servers run the same model. Four guests chat with them. Every four seconds, somebody else sends a text of 600 words. We measured the longest time that a chat stood still in the middle of an answer:
+
+| Who does what? | Longest pause in a chat |
+| --- | --- |
+| Both servers do everything | 2.44 s |
+| One reads long texts, the other writes | 0.36 s |
+
+These are the same two servers, with the same model and the same guests. This is a small model on processor cores, so the seconds are large. On a GPU, such pauses are tens or hundreds of milliseconds. The reason is the same.
+
+## Two jobs that disturb each other
+
+You know the two halves of an answer from Foundations:
+
+- **Prefill** reads the whole prompt at once. Thousands of tokens go through the GPU together, and its circuits are fully busy. The limit is how fast it can *calculate*.
+- **Decode** writes one token after the other. Each step is small, but it has to fetch the weights and the KV cache from memory. The limit is how fast the *memory* is.
+
+On one server, both share the same steps. When a long prompt comes in, the next step contains all its tokens, and it takes long. Everybody who is writing has to wait until this step is done. In our test, a step with 600 words took more than two seconds, and all chats on that server stood still.
+
+There are two ways out:
+
+1. **Cut the reading into small pieces.** You have done this in the Intermediate level, with `--max-num-batched-tokens`. Each step gets a small piece of the prompt and one token for each writer. The pauses get shorter, and the reading takes longer.
+2. **Separate the jobs.** Some servers only read, and others only write. This is called **disaggregated serving**, or **P/D** for prefill and decode.
+
+Remember the first way. It costs nothing, and lesson 3 compares both.
+
+<Scene id="m47-l01-pause" />
+
+## The way of a split request
+
+The writer needs the notes of the reader, the KV cache. Without them, it would have to read the prompt again. So there are three steps instead of one. This is how llm-d and vLLM do it:
+
+```text
+1. The picker chooses two addresses: a writer and a reader.
+   The reader goes into a header: x-llm-d-prefiller-host-port
+2. The proxy sends the request to the writer. In front of it
+   stands a small helper, the routing sidecar.
+3. The sidecar asks the reader first, with max_tokens=1.
+4. The reader reads the prompt, keeps the notes,
+   and answers: they are here, under this number.
+5. The sidecar passes this on to its own writer.
+6. The writer pulls the notes directly out of the memory
+   of the reader, and starts to write.
+```
+
+Two details matter later. The notes do not go through the sidecar or the proxy. They go from GPU to GPU, and the next lesson is about this road. And the reader has to *keep* them until they have been fetched. Until then, they fill its memory.
+
+In the lab, a Python program does the job of the picker and the sidecar. It takes four calls:
+
+```text
+POST reader /completion            n_predict 0      read, write nothing
+POST reader /slots/0?action=save                   notes into a file
+POST writer /slots/3?action=restore                notes out of the file
+POST writer /completion                            write the answer
+```
+
+For a prompt of 874 tokens, reading took 2.48 seconds. The notes were 35.8 MB, and carrying them took 0.03 seconds. The answer was the same as on one server, word for word. That is the proof that it works: **the KV cache is everything that the writer needs to know.**
+
+<Scene id="m47-l01-way" />
+
+## Who goes to the reader?
+
+At first, we sent *every* request through the reader. Look at the third column:
+
+| Plan | Longest pause | First word in a chat |
+| --- | --- | --- |
+| Both do everything | 2.44 s | 0.16 s |
+| All prompts to the reader | 0.15 s | 1.31 s |
+| Only long prompts to the reader | 0.36 s | 0.35 s |
+
+The pauses are gone, but now a chat waits 1.31 seconds for its first word instead of 0.16. Why? A question with 15 words stands in the line of the reader, behind somebody's 600 words. We have moved the traffic jam.
+
+The third plan has a rule: prompts with up to 100 words skip the reader, and the writer reads them itself. That disturbs the other chats only a little, because 15 words are quick.
+
+llm-d calls this rule a **decider**. Its version is smarter than ours. It does not ask how long the prompt is. It asks how much of it is *new* for the writer:
+
+```yaml
+- type: prefix-based-pd-decider
+  parameters:
+    nonCachedTokens: 512     # fewer new tokens than this: no reader
+```
+
+Think of a long chat. The prompt has 20,000 tokens, but the writer already knows 19,900 of them from the last turn. Sending it to a reader would be a waste. The alternative is `always-disagg-pd-decider`. It fits if nearly all your prompts are long and new.
+
+## Two kinds of servers
+
+When the jobs are separate, you can build each server for its job:
+
+- **Different shape.** llm-d recommends readers on one GPU, and writers spread over several. For its example with gpt-oss-120b, 5,000 tokens in and 250 out, it uses 8 readers with 1 GPU each and 2 writers with 4 GPUs each.
+- **Different settings.** A reader may take big pieces, because nobody is disturbed. A writer can take many guests at once.
+- **Different numbers.** Longer prompts? Add readers. Longer answers? Add writers.
+
+In Kubernetes, these are two groups of Pods with the same model and different labels, `llm-d.ai/role: prefill` and `llm-d.ai/role: decode`. Both stand in the same InferencePool. One filter in the picker finds the readers, and another one finds the writers. An object called `DisaggregatedSet`, from the LeaderWorkerSet project, keeps the two groups together and updates them together.
+
+## Mistakes that are easy to make
+
+**Looking only at the first token.** Splitting does not make the first word faster. In our test, the long texts waited 2.28 seconds instead of 2.14, because the notes have to travel. What gets better is the *evenness* of the writing.
+
+**Forgetting the road.** If the notes travel slower than the GPU reads, you could just as well read twice. Calculate before you build. The next lesson shows how.
+
+**Different versions.** Reader and writer must agree on everything: the same model, the same number format in the cache, and engines that understand each other. Update them as a pair.
+
+**Two small pools.** With one reader and one writer, each of them is a single point of failure, and one of them always has less to do.
+
+<RealLife title="the kitchen with two rooms">
+At the Mango Tree, one cook does everything for a table. When an order for a banquet arrives, this cook reads it for ten minutes, and all pans on the stove stand still.
+
+So the owner changes the kitchen. In the front room, somebody reads long orders and prepares a tray with everything cut, measured and sorted. In the back room, the cooks only stand at the stove. The tray goes through a hatch. Nobody at the stove ever stops.
+
+But an order for one tea does not go to the front room. By the time it came back through the hatch, the tea would be cold.
+</RealLife>
+
+<KeyPoints>
+- Reading needs calculation, and writing needs memory speed. In one server, a long prompt stops all writers.
+- With P/D, one server reads, the KV cache travels, and another one writes. The answer is the same.
+- The picker chooses both servers. A sidecar at the writer asks the reader first.
+- Short or already known prompts should skip the reader.
+- The gain is an even flow of tokens, and freedom to build and scale both kinds separately. The first word does not get faster.
+</KeyPoints>
+
+<MayBeAsked ask="What is prefill/decode disaggregation, and what problem does it solve?">
+
+Prefill is compute-bound and processes the prompt in one pass; decode is memory-bandwidth-bound and emits one token per step. When they are colocated, prefills inflate the inter-token latency of running decodes, and both phases must share one parallelism setup and one batching policy. Disaggregation runs them on separate instances and transfers the KV cache, typically over RDMA with NIXL. That removes the interference, allows different tensor parallelism, batch limits and replica counts per phase, and raises goodput under strict ITL targets. Costs: KV transfer latency and bandwidth, prefill memory held until the transfer is done, two pools to balance, and more failure modes. A decider should keep short or cached prompts on the decode worker. Always compare with colocated serving and tuned chunked prefill first.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>After splitting, tokens flow evenly, but short questions wait much longer for the first word. What would you check first?</summary>
+
+Whether the short questions go through the reader. They then stand behind long texts in its queue. Set a limit for new tokens, below which the writer reads the prompt itself.
+
+</details>
+
+<details>
+
+<summary>The KV memory of your readers is full, although they have little to do. What can be the reason?</summary>
+
+The notes are not being fetched. Each reader keeps them until the writer has pulled them. If all writers are full, or if guests have left before the transfer, the notes stay there until a time limit runs out. So look at the writers.
+
+</details>
+
+In the [lab](/labs/m47/), you do all of this with a real model. Next, we look at the road between the two, and at other places where the notes can live.
