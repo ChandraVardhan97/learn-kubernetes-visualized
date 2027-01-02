@@ -10,6 +10,15 @@ IMAGE=vllm/vllm-openai-cpu:v0.30.0@sha256:85d126740e78e9b7270b6cfc01159776d066c4
 MODEL=HuggingFaceTB/SmolLM2-360M-Instruct
 REVISION=a10cc1512eabd3dde888204e902eca88bddb4951
 URL=http://127.0.0.1:8000
+# vLLM builds small programs for your processor when it starts. Some virtual machines hide a part of the circuits
+# (AVX-512) of a new AMD processor. Then these programs use circuits that the machine refuses, and the server crashes.
+# An empty folder in place of the builder makes vLLM use its own ready-made versions.
+skip_builder() {
+  BUILDER=
+  if docker run --rm --entrypoint sh "$IMAGE" -c 'grep -q AuthenticAMD /proc/cpuinfo && ! grep -q avx512f /proc/cpuinfo'; then
+    BUILDER=/opt/venv/lib/python3.12/site-packages/triton/backends/cpu
+  fi
+}
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m33 ]; then
   echo "Refusing: a container called $NAME exists, and this lab did not create it." >&2
   echo "If it is from another lab of this course, run cleanup.sh in the folder of that lab first." >&2

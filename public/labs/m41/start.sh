@@ -40,7 +40,8 @@ if [ "$IMAGE" = "$LLAMA_IMAGE" ]; then
     exec ./llama-server -m "$files/$KIND.gguf" --host 0.0.0.0 --port 8000 --parallel 8 --ctx-size 16384 --no-webui' >/dev/null
 else
   pick_format
-  docker run "${COMMON[@]}" --shm-size 1g -e VLLM_USE_V2_MODEL_RUNNER=0 "$IMAGE" "$MODEL" --revision "$REVISION" \
+  skip_builder
+  docker run "${COMMON[@]}" --shm-size 1g ${BUILDER:+--tmpfs "$BUILDER"} -e VLLM_USE_V2_MODEL_RUNNER=0 "$IMAGE" "$MODEL" --revision "$REVISION" \
     --dtype "$DTYPE" --max-model-len 2048 --kv-cache-memory-bytes 512M --enforce-eager --enable-prompt-tokens-details \
     ${SETTINGS[@]+"${SETTINGS[@]}"} >/dev/null
 fi

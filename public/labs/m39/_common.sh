@@ -34,6 +34,15 @@ notes() {
     echo "$1"
   fi
 }
+# vLLM builds small programs for your processor when it starts. Some virtual machines hide a part of the circuits
+# (AVX-512) of a new AMD processor. Then these programs use circuits that the machine refuses, and the server crashes.
+# An empty folder in place of the builder makes vLLM use its own ready-made versions.
+skip_builder() {
+  BUILDER=
+  if docker run --rm --entrypoint sh "$IMAGE" -c 'grep -q AuthenticAMD /proc/cpuinfo && ! grep -q avx512f /proc/cpuinfo'; then
+    BUILDER=/opt/venv/lib/python3.12/site-packages/triton/backends/cpu
+  fi
+}
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m39 ]; then
   echo "Refusing: a container called $NAME exists, and this lab did not create it." >&2
   echo "If it is from another lab of this course, run cleanup.sh in the folder of that lab first." >&2
