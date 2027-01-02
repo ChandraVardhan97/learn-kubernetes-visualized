@@ -17,7 +17,7 @@ const diagnosticSignatures = new Set<string>();
 let manifests = 0;
 const schemaPaths = new Set<string>();
 
-const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass', 'PriorityClass']);
+const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass', 'PriorityClass', 'ResourceFlavor', 'ClusterQueue']);
 
 function run(command: string, args: string[], label: string, input?: string) {
   const result = spawnSync(command, args, { input, encoding: 'utf8' });
@@ -73,12 +73,13 @@ for (const lab of labs) {
       if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1' || /^(kubeadm|kubelet\.config|kubeproxy\.config)\.k8s\.io\//.test(resource.apiVersion)) continue;
       assert(resource.metadata?.name, path + ': missing resource name');
       if (!clusterScoped.has(resource.kind)) assert.equal(resource.metadata.namespace, 'kv-lab', path + ': namespace must be explicit');
-      // Gateway API types only exist while lab p06 is running.
-      if (process.argv.includes('--server') && !resource.apiVersion.startsWith('gateway.networking.k8s.io/')) {
+      // The types of an add-on only exist while its lab is running.
+      const addOn = /^(gateway\.networking|leaderworkerset\.x|kueue\.x)[.-]k8s\.io\//.test(resource.apiVersion);
+      if (process.argv.includes('--server') && !addOn) {
         run('kubectl', ['--context', 'kind-kv-lab', '-n', 'kv-lab', 'apply', '--dry-run=server', '--validate=strict', '-f', '-'], path + ' server dry-run', JSON.stringify(resource));
       }
       manifests++;
-      if (!/^(labs\.kv\.example|gateway\.networking\.k8s\.io)\//.test(resource.apiVersion)) schemaPaths.add(path);
+      if (!addOn && !resource.apiVersion.startsWith('labs.kv.example/')) schemaPaths.add(path);
     }
   }
 }

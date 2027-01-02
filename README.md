@@ -1,6 +1,6 @@
 # Kubernetes, Visualized
 
-Learn Kubernetes by seeing it work. 90 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 57 labs run on your own laptop. A second course shows you how to run and serve AI models.
+Learn Kubernetes by seeing it work. 90 visual lessons take you from your first container to the control plane. Puzzles let you fix broken clusters in the browser, a debugger explains why your Pod is stuck, and 58 labs run on your own laptop. A second course shows you how to run and serve AI models.
 
 [Open Kubernetes, Visualized](https://learn-k8s.chandubodduluri.com/)
 
@@ -65,7 +65,7 @@ npm run preview
 - 253 visuals you step through, each with a text version. One shape per kind of object, used on every page.
 - Light and dark modes, keyboard controls and reduced-motion support.
 - Progress, quiz answers and solved puzzles stay in the browser, and can be exported to a file and imported again.
-- 57 labs, each with its own page: 23 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
+- 58 labs, each with its own page: 25 give you something broken to fix, and each can check your work with `bash check.sh`. Three capstones bring the parts together.
 - Static HTML, MDX, React islands, SVG, Motion, Shiki, and Pagefind.
 
 See [the content contract](docs/CONTENT-CONTRACT.md), [contribution guide](CONTRIBUTING.md), [design notes](docs/DESIGN-REVIEW.md), [local labs](docs/LABS.md), [deployment guide](docs/DEPLOYMENT.md), and [verification record](docs/VERIFICATION.md).

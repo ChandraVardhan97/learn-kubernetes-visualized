@@ -1,0 +1,561 @@
+[
+  {
+    "id": "m45-l01-group",
+    "title": "A group is one server",
+    "kind": "flow",
+    "description": "One model, cut for two machines.",
+    "assumption": "Each group has two Pods. Real groups can have many more.",
+    "frames": [
+      {
+        "title": "Two Pods, one server",
+        "narration": "Each holds half of the model. Together they are one model server.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "ready",
+            "detail": "First half"
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Second half"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Only one has a door",
+        "narration": "Guests talk to the leader. The worker listens to the leader alone.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "active",
+            "detail": "HTTP door"
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "active",
+            "detail": "No door"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "More guests: a second group",
+        "narration": "You add a complete server. One more worker would help nobody.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader 0",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Worker 0-1",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Leader 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "New"
+          },
+          {
+            "id": "x",
+            "label": "Worker 1-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "New"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Updates go by group",
+        "narration": "Group 1 is replaced as a whole. Group 0 goes on serving.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader 0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Old version"
+          },
+          {
+            "id": "w",
+            "label": "Worker 0-1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Old version"
+          },
+          {
+            "id": "m",
+            "label": "Leader 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "New version"
+          },
+          {
+            "id": "x",
+            "label": "Worker 1-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "New version"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A Deployment instead",
+        "description": "Somebody uses a Deployment with two replicas for the two halves.",
+        "frames": [
+          {
+            "title": "Two equal Pods",
+            "narration": "Both get the same command, and both load the first half.",
+            "nodes": [
+              {
+                "id": "d",
+                "label": "Deployment",
+                "type": "control",
+                "state": "active",
+                "detail": "replicas: 2"
+              },
+              {
+                "id": "a",
+                "label": "Pod 1",
+                "type": "pod",
+                "state": "active",
+                "detail": "First half"
+              },
+              {
+                "id": "b",
+                "label": "Pod 2",
+                "type": "pod",
+                "state": "active",
+                "detail": "First half"
+              }
+            ],
+            "edges": [
+              {
+                "from": "d",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Both want to lead",
+            "narration": "Each waits for a worker. Nobody is one.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Pod 1",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Waits for a worker"
+              },
+              {
+                "id": "b",
+                "label": "Pod 2",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Waits for a worker"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "No server at all",
+            "narration": "Two Pods run, two GPUs are taken, and no guest gets an answer.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guests",
+                "type": "actor",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Pod 1",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Pod 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "a",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m45-l01-names",
+    "title": "Who am I?",
+    "kind": "flow",
+    "description": "Group 0 of m45-model starts.",
+    "assumption": "The names are from our lab.",
+    "frames": [
+      {
+        "title": "Two Pods with a plan in their names",
+        "narration": "The leader has the number of the group. The worker adds its own.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "m45-model-0",
+            "type": "pod",
+            "state": "active",
+            "detail": "Leader"
+          },
+          {
+            "id": "w",
+            "label": "m45-model-0-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Worker 1"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Three variables",
+        "narration": "Each container can read where the leader is, how many they are, and who it is.",
+        "nodes": [
+          {
+            "id": "v",
+            "label": "LeaderWorkerSet",
+            "type": "control",
+            "state": "active",
+            "detail": "Writes the variables"
+          },
+          {
+            "id": "l",
+            "label": "m45-model-0",
+            "type": "pod",
+            "state": "active",
+            "detail": "Index 0, size 2"
+          },
+          {
+            "id": "w",
+            "label": "m45-model-0-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Index 1, size 2"
+          }
+        ],
+        "edges": [
+          {
+            "from": "v",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "v",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The worker calls the leader",
+        "narration": "It finds it through the address in LWS_LEADER_ADDRESS.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "m45-model-0-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Node rank 1"
+          },
+          {
+            "id": "l",
+            "label": "m45-model-0",
+            "type": "pod",
+            "state": "active",
+            "detail": "Node rank 0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "l",
+            "label": "here I am",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everybody is there",
+        "narration": "Now they load their parts. Then the leader opens the door and gets ready.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "m45-model-0-1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Loaded"
+          },
+          {
+            "id": "l",
+            "label": "m45-model-0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          },
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A Service that finds too many",
+        "description": "The selector of the Service fits leaders and workers.",
+        "frames": [
+          {
+            "title": "Two addresses",
+            "narration": "The Service lists the leader and the worker.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Service",
+                "type": "service",
+                "state": "warning",
+                "detail": "Finds both"
+              },
+              {
+                "id": "l",
+                "label": "Leader",
+                "type": "pod",
+                "state": "ready",
+                "detail": "HTTP door"
+              },
+              {
+                "id": "w",
+                "label": "Worker",
+                "type": "pod",
+                "state": "ready",
+                "detail": "No door"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Every second guest",
+            "narration": "It sends half of the requests to a Pod where nobody opens.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Service",
+                "type": "service",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "w",
+                "label": "Worker",
+                "type": "pod",
+                "state": "failed",
+                "detail": "Connection refused"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "w",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Choose leaders only",
+            "narration": "With worker-index \"0\" in the selector, only the leader is left.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Service",
+                "type": "service",
+                "state": "ready",
+                "detail": "worker-index: \"0\""
+              },
+              {
+                "id": "l",
+                "label": "Leader",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

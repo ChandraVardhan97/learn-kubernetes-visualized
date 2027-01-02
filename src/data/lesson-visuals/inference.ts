@@ -156,4 +156,10 @@ export const inference = {
   'm44-l02-experts': explain('How do GPUs share their experts?', 'The small parts are in every GPU, each expert is only in one. So all tokens travel, and every expert gets a big pile.', 'Copy and spread', 'Attention alone', 'The router decides', 'All to all', 'Big piles'),
   'm44-l03-ladder': explain('How fast is the wire between two GPUs?', 'From NVLink to the network, each step is several times slower.', 'Own memory', 'NVLink', 'PCIe', 'Network'),
   'm44-l03-rdma': explain('How does data get from one machine to the other?', 'With GPUDirect RDMA, network cards read the memory of the GPU, and the processor is not involved.', 'The long way', 'RDMA', 'GPUDirect', 'Check the log'),
+  'm45-l01-group': explain('What is one replica of a split model?', 'A group of Pods that only works together. You count, scale and update groups.', 'Two Pods', 'One door', 'A second group', 'Update by group'),
+  'm45-l01-names': explain('How does each Pod know its part?', 'The names follow a pattern, and three variables say where the leader is, how many there are, and who you are.', 'Two names', 'Three variables', 'Call the leader', 'Open the door'),
+  'm45-l02-half': explain('Why do free GPUs end up waiting?', 'The scheduler places Pod by Pod. Groups get halves, and each half waits for the other.', 'Two groups', 'Pod by Pod', 'No room', 'Nobody gives up'),
+  'm45-l02-queue': explain('What does Kueue do at the door?', 'It holds back every Pod of a group until the quota has room for all of them.', 'Closed gates', 'First group', 'Second group', 'Others wait outside'),
+  'm45-l03-lost': explain('Why does a new worker not help?', 'The parts met only once, at the start. A new one with the old name cannot join.', 'Working', 'Worker lost', 'Replaced', 'They never met'),
+  'm45-l03-recover': explain('How does a group recover?', 'All parts start again together, and meet again.', 'Worker lost', 'All of it goes', 'Others serve', 'Meet again', 'Both serve'),
 } satisfies VisualStories;

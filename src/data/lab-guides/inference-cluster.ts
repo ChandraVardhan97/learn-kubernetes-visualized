@@ -24,6 +24,13 @@ const slowStart = (state: 'killed' | 'patient' | 'shelf') => picture([
   ...(state === 'shelf' ? [object('volume', 'Volume m43-models', 'Keeps the weights', 'ready')] : []),
 ], (state === 'killed' ? blocked : works)('kubelet', 'server'), ...(state === 'shelf' ? [linked('internet', 'volume'), works('volume', 'server')] : [works('internet', 'server')]));
 
+const groups = (state: 'halves' | 'queue' | 'silent' | 'healed') => picture([
+  state === 'halves' ? component('door', 'Scheduler', 'Takes Pod by Pod', 'warning') : component('door', 'Kueue', 'Quota: 4 GPUs', 'active'),
+  pod('zero', 'Group 0', state === 'silent' ? 'Ready, no answer' : 'Serves', state === 'silent' ? 'failed' : 'ready'),
+  pod('one', state === 'halves' ? 'Groups 1 and 2' : 'The other group', state === 'halves' ? 'Half started' : 'Serves', state === 'halves' ? 'failed' : 'ready'),
+  ...(state === 'halves' || state === 'queue' ? [pod('rest', state === 'halves' ? 'Group 3' : 'Two more groups', 'Waits, no GPU')] : []),
+], works('door', 'zero'), (state === 'halves' ? blocked : works)('door', 'one'), ...(state === 'halves' || state === 'queue' ? [linked('door', 'rest')] : []));
+
 export const inferenceClusterGuides: LabGuides = {
   'm21-gpu': {
     icon: 'node',
@@ -69,6 +76,24 @@ export const inferenceClusterGuides: LabGuides = {
       { id: 'again', name: 'Again', title: 'Lose the Pod', steps: solve(1), look: 'ready after', picture: slowStart('patient'), caption: 'The new Pod begins with an empty folder and fetches everything again. For a big model, this can be ten minutes.' },
       { id: 'shelf', name: 'Shelf', title: 'Fetch the weights once', steps: solve(2), look: 'job.batch/m43-fetch condition met', picture: slowStart('shelf'), caption: 'A Job fills a volume once. The server only reads from it.' },
       { id: 'verify', name: 'Verify', title: 'Lose the Pod once more', steps: finish, look: 'ready after a few seconds', picture: slowStart('shelf'), caption: 'The Pod is gone, and the weights are not. On our machine, 46 seconds became 6.' },
+    ],
+  },
+  m45: {
+    icon: 'node',
+    summary: 'Four groups want four GPUs, and only one of them works. Then a repaired group stays silent.',
+    intro: 'Each model server here is a group of two Pods. There is room for two groups, and still only one works. Put a queue in front. After that, take a part away from a group, and find out why new does not mean repaired.',
+    steps: [
+      { id: 'start', name: 'Start', title: 'Ask for four groups', steps: setup, look: 'It answers', picture: groups('halves'), caption: 'Eight Pods want a GPU each, and there are four.', note: 'The first time, this downloads LeaderWorkerSet. The GPUs do not exist. Kubernetes only counts them.' },
+      { id: 'count', name: 'Count', title: 'Who works, and who waits?', steps: diagnose(0), look: '2 of them by groups that cannot start', picture: groups('halves'), caption: 'All GPUs are taken, and half of them do nothing. Two half groups wait for each other.' },
+      { id: 'queue', name: 'Queue', title: 'Put a queue at the door', steps: solve(0), look: 'It answers', picture: groups('halves'), caption: 'The queue knows that there are four GPUs. So far, nobody stands in it.' },
+      { id: 'again', name: 'Again', title: 'Send the groups through it', steps: solve(1), look: '0 of them by groups that cannot start', picture: groups('queue'), caption: 'The same groups and the same GPUs, and now two servers work. The others wait without holding anything.' },
+      { id: 'kill', name: 'Lose one', title: 'Take a worker away', steps: solve(2), look: 'No answer', picture: groups('silent'), caption: 'Kubernetes brought the worker back, and every Pod is ready. The leader still waits for the old one.' },
+      {
+        id: 'fix', name: 'Fix', title: 'Repair it for good', steps: solve(3), look: 'from all 2 parts, twice',
+        picture: groups('silent'), caption: 'Which setting decides what happens to the rest of a group when one part dies?',
+        answer: { hint: 'Try it yourself first. Look at restartPolicy in group.yaml.', picture: groups('healed'), caption: 'The change starts both groups again, one after the other. That also repairs the silent one.' },
+      },
+      { id: 'verify', name: 'Verify', title: 'Take a worker away again', steps: finish, look: 'two different numbers, and two answers', picture: groups('healed'), caption: 'The leader was healthy, and it was replaced too. That is what makes the group work again.' },
     ],
   },
 };

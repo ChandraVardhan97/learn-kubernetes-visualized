@@ -1,0 +1,60 @@
+# Four model servers. Each is a group of two Pods, a leader and a worker, with one GPU each.
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: m45-model
+  namespace: kv-lab
+  labels:
+    lab: m45
+spec:
+  replicas: 4
+  leaderWorkerTemplate:
+    size: 2
+    restartPolicy: None
+    leaderTemplate:
+      metadata:
+        labels:
+          lab: m45
+          part: leader
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - name: part
+            image: busybox:1.37.0
+            command: [sh, /scripts/leader.sh]
+            readinessProbe:
+              httpGet:
+                path: /health
+                port: 8080
+              periodSeconds: 2
+            resources:
+              limits:
+                example.com/gpu: 1
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+        volumes:
+          - name: scripts
+            configMap:
+              name: m45-scripts
+    workerTemplate:
+      metadata:
+        labels:
+          lab: m45
+          part: worker
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - name: part
+            image: busybox:1.37.0
+            command: [sh, /scripts/worker.sh]
+            resources:
+              limits:
+                example.com/gpu: 1
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+        volumes:
+          - name: scripts
+            configMap:
+              name: m45-scripts

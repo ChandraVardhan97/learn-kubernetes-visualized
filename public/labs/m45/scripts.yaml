@@ -1,0 +1,45 @@
+# No model runs in this lab. These scripts only copy how an engine on two machines
+# behaves when it starts, and when one of its parts dies.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: m45-scripts
+  namespace: kv-lab
+  labels:
+    lab: m45
+data:
+  worker.sh: |
+    # Each start gets a new number. A worker that comes back is not the one from before.
+    number=$(cut -c1-8 /proc/sys/kernel/random/uuid)
+    printf '#!/bin/sh\necho %s\n' "$number" > /tmp/who
+    chmod +x /tmp/who
+    echo "Worker $LWS_WORKER_INDEX: started as $number, waiting for orders of $LWS_LEADER_ADDRESS"
+    exec nc -lk -p 7000 -e /tmp/who
+  leader.sh: |
+    worker() { echo "$HOSTNAME-$1.${LWS_LEADER_ADDRESS#*.}"; }
+    ask() { nc -w 2 "$(worker "$1")" 7000 </dev/null 2>/dev/null; }
+    mkdir -p /tmp/www/cgi-bin
+    others=$((LWS_GROUP_SIZE - 1))
+    for n in $(seq "$others"); do
+      echo "Leader: waiting for worker $n of $others"
+      until number=$(ask "$n") && [ -n "$number" ]; do sleep 1; done
+      echo "$number" > "/tmp/worker-$n"
+    done
+    echo "Leader: everybody is here. The group is closed, and the weights are loaded."
+    sleep 3
+    cat > /tmp/www/cgi-bin/ask <<'EOF'
+    #!/bin/sh
+    printf 'Content-Type: text/plain\r\n\r\n'
+    for n in $(seq $((LWS_GROUP_SIZE - 1))); do
+      number=$(nc -w 2 "$HOSTNAME-$n.${LWS_LEADER_ADDRESS#*.}" 7000 </dev/null 2>/dev/null)
+      if [ "$number" != "$(cat "/tmp/worker-$n")" ]; then
+        echo "No answer. Worker $n is not the one that started with me."
+        exit 0
+      fi
+    done
+    echo "Delhi, from all $LWS_GROUP_SIZE parts of $HOSTNAME."
+    EOF
+    chmod +x /tmp/www/cgi-bin/ask
+    echo ok > /tmp/www/health
+    echo "Leader: ready"
+    exec httpd -f -p 8080 -h /tmp/www

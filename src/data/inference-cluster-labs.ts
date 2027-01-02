@@ -71,7 +71,38 @@ const serverLab: Exercise = {
   sources: [docs('Configure liveness, readiness and startup probes', 'tasks/configure-pod-container/configure-liveness-readiness-startup-probes'), docs('Persistent volumes', 'concepts/storage/persistent-volumes'), { title: 'llama.cpp: HTTP server', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md' }],
 };
 
+const groupLab: Exercise = {
+  id: 'm45', title: 'A group that waits, starts and recovers together',
+  kind: 'challenge',
+  objective: 'See groups block each other, let a queue start them as a whole, and then repair a group that looks healthy and does not answer.',
+  requirements: ['Work in m45. You need no GPU. The cluster only counts pretended ones, and small scripts behave like an engine on two machines.', 'An internet connection. The first setup fetches LeaderWorkerSet and Kueue, about 100 MB together.', 'The lab installs both add-ons in your practice cluster, and the cleanup removes them again.'],
+  initial: 'Four model servers are wanted, and each is a group of two Pods with one GPU each. The cluster has four GPUs. So two servers should work.',
+  expected: ['Two model servers work, and no GPU is held by a group that cannot start.', 'When a worker dies, its whole group starts again and answers.'],
+  setup: [
+    start,
+    step('Install LeaderWorkerSet, and give each worker node two pretended GPUs.', 'bash install.sh groups\nbash gpus.sh'),
+    s('Ask for four model servers.', '@k apply -f scripts.yaml -f group.yaml\nsleep 20\n@k get pods -l lab=m45'),
+  ],
+  diagnose: [s('How many servers work, and who has the GPUs?', 'bash groups.sh\n@k get leaderworkerset m45-model')],
+  solution: [
+    s('Install Kueue, and create a queue for four GPUs.', 'bash install.sh queue\n@k apply -f queue.yaml'),
+    s('Send the same groups through the queue. Only one label is new. Then count again, and ask the servers something.', '@k delete leaderworkerset m45-model\n@k wait --for=delete pod -l lab=m45 --timeout=60s\n@k label --local -f group.yaml kueue.x-k8s.io/queue-name=models -o yaml | @k apply -f -\nsleep 20\nbash groups.sh\n@k get workloads\nbash ask.sh'),
+    s('Two groups are enough for now. Let a worker die, as if its machine broke. Look at the Pods, and then ask.', '@k scale leaderworkerset m45-model --replicas=2\nbash settled.sh\nbash kill.sh\n@k get pods -l lab=m45\nbash ask.sh'),
+    s('All Pods are ready, and one server is silent. Tell LeaderWorkerSet to start the whole group again when a part dies.', "@k patch leaderworkerset m45-model --type=merge -p '{\"spec\":{\"leaderWorkerTemplate\":{\"restartPolicy\":\"RecreateGroupOnPodRestart\"}}}'\nbash settled.sh\nbash ask.sh"),
+  ],
+  verify: [step('Let a worker die once more. Compare the number of the leader before and after.', 'bash kill.sh\nbash groups.sh\nbash ask.sh')],
+  checks: [
+    check('The groups go through the queue', `test "$(@k get leaderworkerset m45-model -o jsonpath='{.metadata.labels.kueue\\.x-k8s\\.io/queue-name}')" = models`, 'Delete the LeaderWorkerSet and create it again with the label kueue.x-k8s.io/queue-name=models.'),
+    check('A lost part restarts its whole group', `test "$(@k get leaderworkerset m45-model -o jsonpath='{.spec.leaderWorkerTemplate.restartPolicy}')" = RecreateGroupOnPodRestart`, 'Patch restartPolicy in spec.leaderWorkerTemplate.'),
+    check('No GPU is held by a group that cannot start', "bash groups.sh | grep -q '^4 GPUs taken, 0 of them'", 'Run bash groups.sh. Are two groups complete?'),
+    check('Both servers answer', 'test "$(bash ask.sh | grep -c Delhi)" -eq 2', 'Run bash ask.sh. If a server does not answer, one of its parts is new and the other is not.'),
+  ],
+  cleanup,
+  sources: [{ title: 'LeaderWorkerSet: Concepts', url: 'https://lws.sigs.k8s.io/docs/concepts/leaderworkerset/' }, { title: 'LeaderWorkerSet: Failure handling', url: 'https://lws.sigs.k8s.io/docs/concepts/leaderworkerset/failure-handling/' }, { title: 'Kueue: Run a LeaderWorkerSet', url: 'https://kueue.sigs.k8s.io/docs/tasks/run/leaderworkerset/' }],
+};
+
 export const inferenceClusterLabs: Lab[] = [
   { id: 'm21', moduleId: 'm21', files: ['README.md', '_common.sh', 'cleanup.sh', 'driver.yaml', 'gpu.yaml', 'models.yaml', 'ask.sh'], exercises: modelLabs },
   { id: 'm43', moduleId: 'm43', files: ['README.md', '_common.sh', 'cleanup.sh', 'server.yaml', 'patience-patch.yaml', 'weights.yaml', 'shelf-patch.yaml', 'when.sh', 'ask.sh'], exercises: [serverLab] },
+  { id: 'm45', moduleId: 'm45', files: ['README.md', '_common.sh', 'cleanup.sh', 'install.sh', 'gpus.sh', 'scripts.yaml', 'group.yaml', 'queue.yaml', 'groups.sh', 'ask.sh', 'kill.sh', 'settled.sh'], exercises: [groupLab] },
 ];

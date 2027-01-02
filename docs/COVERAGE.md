@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 132 lessons, 442 concepts, 259 scenes.
+Generated from the validated curriculum: 135 lessons, 454 concepts, 265 scenes.
 
 ## m23: Start here
 
@@ -663,3 +663,20 @@ Generated from the validated curriculum: 132 lessons, 442 concepts, 259 scenes.
 | m44-l03: The wires: NVLink, RDMA and topology | Delay or width | m44-l03-ladder |
 | m44-l03: The wires: NVLink, RDMA and topology | Past the processor | m44-l03-rdma |
 | m44-l03: The wires: NVLink, RDMA and topology | Place the parts together | m44-l03-rdma |
+
+## m45: One model on many machines
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m45-l01: LeaderWorkerSet | The group is the unit | m45-l01-group |
+| m45-l01: LeaderWorkerSet | Names and numbers | m45-l01-names |
+| m45-l01: LeaderWorkerSet | What the engine needs | m45-l01-names |
+| m45-l01: LeaderWorkerSet | Scale and update by group | m45-l01-group |
+| m45-l02: Start together or not at all | Half-started groups | m45-l02-half |
+| m45-l02: Start together or not at all | A queue with a quota | m45-l02-queue |
+| m45-l02: Start together or not at all | A scheduler that thinks in groups | m45-l02-queue |
+| m45-l02: Start together or not at all | Which of them? | m45-l02-half |
+| m45-l03: When one member dies | A closed group | m45-l03-lost |
+| m45-l03: When one member dies | Restart all of it | m45-l03-recover |
+| m45-l03: When one member dies | Notice it quickly | m45-l03-lost |
+| m45-l03: When one member dies | What it costs | m45-l03-recover |

@@ -1,0 +1,654 @@
+[
+  {
+    "id": "m45-l02-half",
+    "title": "Half-started groups",
+    "kind": "flow",
+    "description": "Groups of two, and a cluster with room for two of them.",
+    "assumption": "Groups 1 and 2 are drawn. Each Pod needs one GPU.",
+    "frames": [
+      {
+        "title": "Two groups want to start",
+        "narration": "There are two free GPUs. Each group needs both.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "active",
+            "detail": "Needs 2"
+          },
+          {
+            "id": "b",
+            "label": "Group 2",
+            "type": "pod",
+            "state": "active",
+            "detail": "Needs 2"
+          },
+          {
+            "id": "x",
+            "label": "GPU 3",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Free"
+          },
+          {
+            "id": "y",
+            "label": "GPU 4",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Free"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The scheduler takes Pod by Pod",
+        "narration": "First the leader of group 1, then the leader of group 2. Each Pod fits.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Leader 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Leader 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Scheduler",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "GPU 3",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "y",
+            "label": "GPU 4",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "y",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Now the workers",
+        "narration": "No GPU is left for them.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Worker 1",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Pending"
+          },
+          {
+            "id": "b",
+            "label": "Worker 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Pending"
+          },
+          {
+            "id": "x",
+            "label": "GPU 3",
+            "type": "gpu",
+            "state": "warning",
+            "detail": "Leader 1"
+          },
+          {
+            "id": "y",
+            "label": "GPU 4",
+            "type": "gpu",
+            "state": "warning",
+            "detail": "Leader 2"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "y",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "b",
+            "to": "x",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Nobody gives up",
+        "narration": "Each holds what the other one needs. Both GPUs are taken and do nothing.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Half started"
+          },
+          {
+            "id": "b",
+            "label": "Group 2",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Half started"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "waits",
+            "state": "blocked"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "waits",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "All or nothing",
+        "description": "The same two groups, and a rule that looks at the complete group.",
+        "frames": [
+          {
+            "title": "Ask for both at once",
+            "narration": "Group 1 needs two GPUs. Two are free.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Group 1",
+                "type": "pod",
+                "state": "active",
+                "detail": "Needs 2"
+              },
+              {
+                "id": "x",
+                "label": "GPU 3",
+                "type": "gpu",
+                "state": "ready",
+                "detail": "Free"
+              },
+              {
+                "id": "y",
+                "label": "GPU 4",
+                "type": "gpu",
+                "state": "ready",
+                "detail": "Free"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "y",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Group 1 gets both",
+            "narration": "Group 2 gets nothing, and takes nothing.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Group 1",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Serves"
+              },
+              {
+                "id": "x",
+                "label": "GPU 3",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "GPU 4",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Group 2",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Waits outside"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "y",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "When group 1 leaves",
+            "narration": "Both GPUs are free together, and the next complete group can start.",
+            "nodes": [
+              {
+                "id": "x",
+                "label": "GPU 3",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "GPU 4",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "b",
+                "label": "Group 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Starts"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "y",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m45-l02-queue",
+    "title": "Kueue at the door",
+    "kind": "flow",
+    "description": "Four groups and a quota of four GPUs.",
+    "assumption": "Three of the four groups are drawn.",
+    "frames": [
+      {
+        "title": "Groups arrive with a label",
+        "narration": "Kueue closes a gate at each Pod. The scheduler does not see them yet.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group 0",
+            "type": "pod",
+            "state": "idle",
+            "detail": "SchedulingGated"
+          },
+          {
+            "id": "b",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": "SchedulingGated"
+          },
+          {
+            "id": "c",
+            "label": "Group 2",
+            "type": "pod",
+            "state": "idle",
+            "detail": "SchedulingGated"
+          },
+          {
+            "id": "k",
+            "label": "Kueue",
+            "type": "control",
+            "state": "active",
+            "detail": "Quota 4, used 0"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The first fits",
+        "narration": "Group 0 needs 2, and 4 are free. Both of its gates open.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group 0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Admitted"
+          },
+          {
+            "id": "k",
+            "label": "Kueue",
+            "type": "control",
+            "state": "active",
+            "detail": "Quota 4, used 2"
+          },
+          {
+            "id": "b",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Gated"
+          },
+          {
+            "id": "c",
+            "label": "Group 2",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Gated"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The second one fits too",
+        "narration": "Now the quota is used up.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Group 0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          },
+          {
+            "id": "k",
+            "label": "Kueue",
+            "type": "control",
+            "state": "active",
+            "detail": "Quota 4, used 4"
+          },
+          {
+            "id": "b",
+            "label": "Another group",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Admitted"
+          },
+          {
+            "id": "c",
+            "label": "The others",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Gated"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The others hold nothing",
+        "narration": "They wait outside without a GPU. Two servers work instead of one.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Kueue",
+            "type": "control",
+            "state": "ready",
+            "detail": "Quota 4, used 4"
+          },
+          {
+            "id": "a",
+            "label": "2 groups",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serve"
+          },
+          {
+            "id": "c",
+            "label": "2 groups",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Wait, 0 GPUs"
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "c",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The sum is right, the place is not",
+        "description": "A Pod needs 2 GPUs in one node. Each node has one free.",
+        "frames": [
+          {
+            "title": "Kueue counts",
+            "narration": "Two are wanted, and two are free. The group may go in.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Group",
+                "type": "pod",
+                "state": "active",
+                "detail": "2 GPUs in one Pod"
+              },
+              {
+                "id": "k",
+                "label": "Kueue",
+                "type": "control",
+                "state": "ready",
+                "detail": "2 free in the quota"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The scheduler looks for a place",
+            "narration": "One free GPU here and one there. The Pod fits nowhere.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Group",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Pending"
+              },
+              {
+                "id": "x",
+                "label": "Node 1",
+                "type": "node",
+                "state": "warning",
+                "detail": "1 free"
+              },
+              {
+                "id": "y",
+                "label": "Node 2",
+                "type": "node",
+                "state": "warning",
+                "detail": "1 free"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "x",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "a",
+                "to": "y",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Look at places as well",
+            "narration": "Topology aware scheduling checks the nodes before it admits the group.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Group",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Waits outside"
+              },
+              {
+                "id": "k",
+                "label": "Kueue",
+                "type": "control",
+                "state": "ready",
+                "detail": "Knows the nodes"
+              },
+              {
+                "id": "x",
+                "label": "Node 1",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "y",
+                "label": "Node 2",
+                "type": "node",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "k",
+                "to": "y",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "a",
+                "to": "k",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
