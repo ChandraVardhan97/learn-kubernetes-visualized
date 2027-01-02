@@ -34,6 +34,27 @@ notes() {
     echo "$1"
   fi
 }
+# vLLM builds small programs for your processor when it starts. Some virtual machines hide a part of the circuits
+# (AVX-512) of a new processor. The builder only looks at the name of the processor, so these programs use the
+# hidden circuits, and the server crashes. On such a machine, give vLLM a builder that leaves AVX-512 out.
+check_builder() {
+  BUILDER=
+  docker run --rm --entrypoint python "$IMAGE" -c '
+from triton._C.libtriton import llvm
+import triton.backends.cpu.compiler as builder
+names = "znver4 znver5 znver6 skylake-avx512 cascadelake cooperlake icelake-server sapphirerapids emeraldrapids graniterapids"
+if llvm.get_cpu_name() in names.split() and "avx512f" not in llvm.get_cpu_features():
+    old = "llvm.translate_to_host_asm(src, options.enable_fp_fusion, options.enable_fast_math)"
+    new = "llvm.translate_to_asm(src, llvm.get_cpu_tripple(), \"x86-64-v3\", \"\", [], options.enable_fp_fusion, False)"
+    print(open(builder.__file__).read().replace(old, new))
+' >.builder.py
+  if [ -s .builder.py ]; then
+    echo 'This machine hides some circuits of its processor. The server gets a builder that does not use them.'
+    BUILDER=$PWD/.builder.py:/opt/venv/lib/python3.12/site-packages/triton/backends/cpu/compiler.py:ro
+  else
+    rm -f .builder.py
+  fi
+}
 if docker container inspect "$NAME" >/dev/null 2>&1 && [ "$(docker container inspect "$NAME" -f '{{index .Config.Labels "lab"}}')" != m39 ]; then
   echo "Refusing: a container called $NAME exists, and this lab did not create it." >&2
   echo "If it is from another lab of this course, run cleanup.sh in the folder of that lab first." >&2

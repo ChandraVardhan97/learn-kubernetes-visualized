@@ -15,11 +15,12 @@ else
   echo 'Starting the model server. The first time, this downloads about 3 GB and can take 5 to 15 minutes.'
 fi
 pick_format
+check_builder
 [ "${1:-good}" != b ] || SETTINGS[3]=$(notes 96M)
 # 127.0.0.1 keeps the door closed to the rest of your network.
 # The volume keeps the model, so it is downloaded only once.
 began=$SECONDS
-docker run -d --name "$NAME" --label lab=m38 --shm-size 1g \
+docker run -d --name "$NAME" --label lab=m38 --shm-size 1g ${BUILDER:+-v "$BUILDER"} \
   -p 127.0.0.1:8000:8000 \
   -v "$VOLUME:/root/.cache/huggingface" \
   -e VLLM_USE_V2_MODEL_RUNNER=0 -e HF_HUB_OFFLINE \
