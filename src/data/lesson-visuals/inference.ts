@@ -150,4 +150,10 @@ export const inference = {
   'm43-l02-places': explain('Where can the weights live?', 'The closer to the GPU they wait, the faster the start.', 'From the internet', 'Shared volume', 'On the machine', 'Streamed'),
   'm43-l03-operator': explain('What makes a machine with a GPU useful?', 'A driver, a bridge to containers, somebody who tells Kubernetes, and somebody who measures.', 'Bare machine', 'Driver', 'Tell Kubernetes', 'Measure'),
   'm43-l03-busy': explain('Is the GPU really busy?', 'The famous percentage only says that something was running.', 'One guest', 'Many guests', 'Look deeper'),
+  'm44-l01-tensor': explain('How do several GPUs work on the same token?', 'Each GPU has a part of every layer. After each part, they add up their results.', 'Too big for one', 'Half of each layer', 'The same token', 'Add the halves', '160 times'),
+  'm44-l01-pipeline': explain('What if each GPU gets its own layers?', 'The GPUs pass the work on. This needs few messages, and makes room but no speed.', 'Share the layers', 'The first works', 'Pass it on', 'The next group', 'Back to the first'),
+  'm44-l02-data': explain('What does data parallelism copy?', 'Every rank is a complete copy with its own guests and its own notes.', 'Two copies', 'Own guests', 'Own notes', 'Send guests back'),
+  'm44-l02-experts': explain('How do GPUs share their experts?', 'The small parts are in every GPU, each expert is only in one. So all tokens travel, and every expert gets a big pile.', 'Copy and spread', 'Attention alone', 'The router decides', 'All to all', 'Big piles'),
+  'm44-l03-ladder': explain('How fast is the wire between two GPUs?', 'From NVLink to the network, each step is several times slower.', 'Own memory', 'NVLink', 'PCIe', 'Network'),
+  'm44-l03-rdma': explain('How does data get from one machine to the other?', 'With GPUDirect RDMA, network cards read the memory of the GPU, and the processor is not involved.', 'The long way', 'RDMA', 'GPUDirect', 'Check the log'),
 } satisfies VisualStories;

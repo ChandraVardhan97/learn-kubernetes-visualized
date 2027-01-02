@@ -348,5 +348,15 @@ export const moduleLabFiles: Record<string, readonly string[]> = {
     "form.py",
     "run.sh",
     "cleanup.sh"
+  ],
+  "m44": [
+    "README.md",
+    "_common.sh",
+    "start.sh",
+    "split.sh",
+    "split.py",
+    "plan.py",
+    "run.sh",
+    "cleanup.sh"
   ]
 };

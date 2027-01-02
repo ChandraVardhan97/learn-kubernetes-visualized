@@ -1,5 +1,5 @@
 import {
-  blocked, cache, component, diagnose, finish, linked, object, picture, pod, setup, solve, storage, terminal, token, works,
+  blocked, cache, component, diagnose, finish, linked, machine, object, picture, pod, setup, solve, storage, terminal, token, works,
   type LabGuides,
 } from './format';
 
@@ -600,6 +600,63 @@ export const inferenceGuides: LabGuides = {
         id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: '24 of 24',
         picture: picture([object('laptop', 'One guest', 'llama.cpp, 8 bits', 'ready'), object('service', 'Many guests', 'vLLM', 'ready')]),
         caption: 'The best engine depends on the guests.',
+      },
+    ],
+  },
+  m44: {
+    icon: 'token',
+    summary: 'Cut a real model in two ways, and see what the wire between its parts costs.',
+    intro: 'Five processes on your computer play five GPUs. They share nothing, and a counter stands on the wire between them. At the end, you plan the hardware for a model that is far too big for your computer.',
+    steps: [
+      {
+        id: 'start', name: 'Start', title: 'Start the workshop', steps: setup, look: 'The workshop is ready',
+        note: 'Does it refuse, because a container called kv-model exists? Then run cleanup.sh in the folder of the lab before.',
+        picture: picture([terminal('you', 'Your terminal'), pod('box', 'Container', 'PyTorch', 'active'), storage('weights', 'Model file', '724 MB')],
+          works('you', 'box', 'docker run'), works('weights', 'box')),
+        caption: 'No model server runs here. The script does the calculation itself, in about 200 lines that you can read.',
+      },
+      {
+        id: 'whole', name: 'Whole', title: 'In one piece, and not in two', steps: diagnose(), look: 'Impossible: 15 attention heads',
+        picture: picture([object('model', 'The model', '15 heads', 'active'), pod('a', 'Worker 1', '7.5 heads?', 'failed'), pod('b', 'Worker 2', '7.5 heads?', 'failed')],
+          blocked('model', 'a'), blocked('model', 'b')),
+        caption: 'A head cannot be cut. That is why the number of GPUs is not free to choose.',
+      },
+      {
+        id: 'tensor', name: 'Tensor', title: 'Cut every layer', steps: solve(0), look: '64 messages, 245,760 bytes',
+        note: 'Each worker holds 30% and not 20%. We copy the table of all tokens to everybody. Real engines cut it as well.',
+        picture: picture([pod('a', 'Worker 1', 'A fifth of each layer', 'active'), object('sum', 'Add up', 'Twice per layer', 'active'), pod('b', 'Workers 2 to 5', 'A fifth each', 'active')],
+          works('a', 'sum'), works('b', 'sum')),
+        caption: '32 layers, two messages in each. The answer is the same as before.',
+      },
+      {
+        id: 'layers', name: 'Layers', title: 'Cut between the layers', steps: solve(1), look: '5 messages, 15,368 bytes',
+        picture: picture([pod('a', 'Worker 1', '7 layers', 'active'), pod('b', 'Workers 2 to 4', 'Wait for their turn'), pod('c', 'Worker 5', 'Picks the token')],
+          works('a', 'b', 'pass on'), works('b', 'c', 'pass on')),
+        caption: 'Only one worker is busy at a time. With more guests, the others would have work too.',
+      },
+      {
+        id: 'delay', name: 'Delay', title: 'Make the wire slow', steps: solve(2), look: 'For one new token:',
+        note: 'Compare with your own times from before. The difference should be close to messages x 5 ms.',
+        picture: picture([pod('a', 'Worker 1'), object('wire', 'Wire', '5 ms per message', 'warning'), pod('b', 'Worker 2')],
+          works('a', 'wire'), works('wire', 'b')),
+        caption: '64 x 5 is 320 ms, and 5 x 5 is 25 ms. This is why a tensor split stays inside one machine.',
+      },
+      {
+        id: 'plan', name: 'Plan', title: 'Plan a much bigger model', steps: solve(3), look: 'does not fit',
+        picture: picture([storage('weights', 'Llama 70B', '141 GB'), machine('two', '2 GPUs', '3 guests', 'warning'), machine('four', '4 GPUs', '113 guests', 'ready')],
+          linked('weights', 'two'), works('weights', 'four')),
+        caption: 'The planner only calculates. It uses the sums from the module about GPUs.',
+      },
+      {
+        id: 'heads', name: 'Heads', title: 'Find the silent waste', steps: solve(4), look: 'notes stored twice',
+        picture: picture([object('model', 'Qwen3-235B', '4 heads for notes', 'active'), machine('bad', '8 x 1', '224 guests', 'warning'), machine('good', '4 x 2', '448 guests', 'ready')],
+          linked('model', 'bad'), works('model', 'good')),
+        caption: 'Same GPUs, same model, twice as many guests. No log line would have told you.',
+      },
+      {
+        id: 'verify', name: 'Verify', title: 'Check that it worked', steps: finish, look: '64 messages, 245,760 bytes',
+        picture: picture([terminal('you', 'You', 'You can predict the cost'), object('plan', 'Your plan', '', 'ready')], works('you', 'plan')),
+        caption: 'Before you rent hardware for a big model, you can now calculate the cut, the room and the wire.',
       },
     ],
   },

@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 129 lessons, 430 concepts, 253 scenes.
+Generated from the validated curriculum: 132 lessons, 442 concepts, 259 scenes.
 
 ## m23: Start here
 
@@ -646,3 +646,20 @@ Generated from the validated curriculum: 129 lessons, 430 concepts, 253 scenes.
 | m43-l03: GPU Operator, DRA and GPU metrics | The GPU Operator | m43-l03-operator |
 | m43-l03: GPU Operator, DRA and GPU metrics | The number that lies | m43-l03-busy |
 | m43-l03: GPU Operator, DRA and GPU metrics | What to watch | m43-l03-busy |
+
+## m44: One model on many GPUs
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m44-l01: Split a model: tensor and pipeline | Cut every layer | m44-l01-tensor |
+| m44-l01: Split a model: tensor and pipeline | Cut between layers | m44-l01-pipeline |
+| m44-l01: Split a model: tensor and pipeline | Which numbers can be divided | m44-l01-tensor |
+| m44-l01: Split a model: tensor and pipeline | Choose a cut | m44-l01-pipeline |
+| m44-l02: MoE, expert and data parallelism | Copies of the whole | m44-l02-data |
+| m44-l02: MoE, expert and data parallelism | Experts on different GPUs | m44-l02-experts |
+| m44-l02: MoE, expert and data parallelism | Everybody steps together | m44-l02-experts |
+| m44-l02: MoE, expert and data parallelism | Few guests or many | m44-l02-data |
+| m44-l03: The wires: NVLink, RDMA and topology | Four kinds of wires | m44-l03-ladder |
+| m44-l03: The wires: NVLink, RDMA and topology | Delay or width | m44-l03-ladder |
+| m44-l03: The wires: NVLink, RDMA and topology | Past the processor | m44-l03-rdma |
+| m44-l03: The wires: NVLink, RDMA and topology | Place the parts together | m44-l03-rdma |

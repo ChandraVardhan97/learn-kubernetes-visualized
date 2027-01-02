@@ -1,0 +1,201 @@
+---
+{
+  "lessonId": "m44-l01",
+  "title": "Split a model: tensor and pipeline",
+  "description": "Cut a model that does not fit in one GPU in two different ways, count the messages, and learn which cut your engine should use.",
+  "level": "advanced",
+  "module": "m44",
+  "order": 1,
+  "minutes": 24,
+  "prerequisites": ["m43-l03", "m37-l02"],
+  "objectives": [
+    "Explain what each GPU holds after a tensor split and after a pipeline split.",
+    "Count the messages and bytes that one token costs in both.",
+    "Find out from the configuration of a model which splits are possible."
+  ],
+  "concepts": [
+    {"id": "m44-l01-tensor", "title": "Cut every layer", "scene": "m44-l01-tensor"},
+    {"id": "m44-l01-pipeline", "title": "Cut between layers", "scene": "m44-l01-pipeline"},
+    {"id": "m44-l01-heads", "title": "Which numbers can be divided", "scene": "m44-l01-tensor"},
+    {"id": "m44-l01-choose", "title": "Choose a cut", "scene": "m44-l01-pipeline"}
+  ],
+  "sources": [
+    {"title": "vLLM: Parallelism and scaling", "url": "https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/"},
+    {"title": "Paper: Megatron-LM, tensor parallelism", "url": "https://arxiv.org/abs/1909.08053"},
+    {"title": "Paper: GPipe, pipeline parallelism", "url": "https://arxiv.org/abs/1811.06965"}
+  ],
+  "lab": "m44",
+  "reviewed": "2027-01-02",
+  "testedWith": "PyTorch from the vLLM CPU image v0.30.0, SmolLM2-360M split over 2 and 5 processes; the numbers for GPUs are calculated"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## 141 GB into 80
+
+The Mango Tree has grown into a chain, and the small model no longer does the job. The team wants Llama 3.3 with 70 billion weights. In 16 bits, that is 141 GB. The biggest card they can get is an H100 with 80 GB.
+
+With 8 bits, the weights need 70.6 GB, and they fit. Maya's engineer calculates what is left for the notes of the guests: about 2 GB, and a guest with 4,000 tokens needs 1.3. So the card costs a few dollars an hour and serves **one guest**.
+
+Two cards, then. But a model is one long calculation, and each step needs the result of the step before. How do you give half of that to somebody else?
+
+There are two answers, and nearly every big model server in the world uses one of them, or both together.
+
+## Understand the two cuts
+
+Picture the model as a stack of 80 layers. The text goes in at the top, and a new token comes out at the bottom.
+
+**Tensor parallelism** cuts *through* each layer. Both GPUs have all 80 layers, but only half of every table of weights. They work on the same token at the same time, and put their halves together after each part.
+
+**Pipeline parallelism** cuts *between* layers. The first GPU has layers 1 to 40, the second has 41 to 80. The first one finishes its part, hands the result over, and the second one goes on.
+
+Both halve the memory for each GPU. What they do to speed is completely different.
+
+## Cut every layer
+
+A layer has two parts: attention, where the tokens look at each other, and the feed-forward part, where each token is worked on alone. Both parts multiply by a wide table and then by another one that brings the result back to the normal size.
+
+With two GPUs, each one takes half of the attention heads and half of the columns in the feed-forward part. It can calculate its half without asking anybody. But at the end of each part, every result is only half a sum. So the GPUs add their halves together, and both get the complete result. This step is called an **all-reduce**.
+
+There are two parts in each layer, so there are two all-reduces. For Llama 70B:
+
+```text
+messages per token = 2 x layers               = 2 x 80       = 160
+size of a message  = hidden size x bytes      = 8,192 x 2    = 16 KB
+```
+
+16 KB is nothing. But 160 times for *every token*, all GPUs stop and wait for each other.
+
+The gain is speed for each guest. The memory of a GPU is the slow part of decode, as you know from the first module: a token needs all weights once. With four GPUs, each reads a quarter, and they read at the same time. In theory:
+
+```text
+one GPU that is big enough   141 GB / 3.35 TB per second       = 42 ms per token
+four H100                    141 GB / 4 / 3.35 TB per second   = 10.5 ms per token
+```
+
+In practice, the waiting is added. That is why four GPUs are never four times as fast.
+
+<Scene id="m44-l01-tensor" />
+
+## Cut between layers
+
+In a pipeline, a GPU sends only once per token, after its last layer. With four GPUs, there are three results to hand over, and at the end, the new token goes back to the first one. That is 4 messages instead of 160.
+
+The price is that the GPUs take turns. For a single guest, three of four are idle at any moment, and the token still has to go through all 80 layers, one after the other. **A pipeline does not make one guest faster.** It makes room.
+
+With many guests, the picture changes. While GPU 2 works on the first group, GPU 1 can already start with the second. If there are as many groups as GPUs, all are busy. So a pipeline can have good throughput, and the speed for each guest stays that of one GPU.
+
+<Scene id="m44-l01-pipeline" />
+
+## We did it with a real model
+
+These rules are easy to say, so let us check them. In the lab, you take our small model and really split it over five processes. They share no memory, and a counter stands on the wire. This is what we got for one new token:
+
+| Cut | Messages | Bytes |
+| --- | --- | --- |
+| Whole, 1 process | 0 | 0 |
+| Tensor, 5 | 64 | 245,760 |
+| Pipeline, 5 | 5 | 15,368 |
+
+The model has 32 layers and a hidden size of 960, and we send 4 bytes for each number. 2 x 32 = 64 messages, and 64 x 960 x 4 = 245,760 bytes. It fits exactly. And all three wrote the same story, word for word. A split changes where the work is done, not the answer.
+
+Then look at the time. On our processor with 4 cores, the whole model needed 60 ms per token, the pipeline 130, and the tensor split **297**. So did the theory fail? No. The five processes share one processor and one memory, so nothing is read faster, and only the cost of talking is left. That is the most useful thing a laptop can show you here: a split is never free. It pays when each part brings its own fast memory, and when the wires are quick.
+
+## Which numbers can be divided
+
+Why five processes, and not two? Because this is what happens with two:
+
+```text
+$ bash split.sh tensor 2
+Impossible: 15 attention heads cannot be shared equally by 2 workers.
+```
+
+A head is the smallest piece. You can give a GPU three heads or eight, but not seven and a half. Look for these numbers in `config.json` before you order hardware:
+
+- `num_attention_heads` must be divisible by the number of GPUs in the tensor split. Most big models have 32, 64 or 128 heads, which is why you see 2, 4 and 8 GPUs everywhere, and hardly ever 3 or 6.
+- `num_key_value_heads` decides about the notes. Qwen3-235B has only 4. If you cut it into 8 parts, two GPUs need the same head, and its notes are **stored twice**. In our calculation, 8 GPUs in one tensor split have room for 224 guests. With 4 x 2, it is 448.
+
+A pipeline is less strict. Layers can be shared unevenly, 7 and 7 and 6. The fullest GPU then sets the limit.
+
+## Choose a cut
+
+The documentation of vLLM gives a simple order, and it is a good start:
+
+1. **It fits in one GPU.** Do not split. For more guests, start a second server.
+2. **It fits in one machine.** Use a tensor split over the GPUs of that machine.
+3. **It needs several machines.** Tensor split inside each machine, pipeline between them.
+
+```bash
+# one machine with four GPUs
+vllm serve meta-llama/Llama-3.3-70B-Instruct --tensor-parallel-size 4
+
+# two machines with eight GPUs each
+vllm serve my-very-big-model --tensor-parallel-size 8 --pipeline-parallel-size 2
+```
+
+The reason for the third rule is the count from above. The many small messages stay inside the machine, where the wires are short. Only a few go through the network.
+
+There is an exception. If the GPUs of a machine have no fast connection of their own, as with the L40S, vLLM recommends the pipeline even inside one machine.
+
+How many GPUs? Calculate the room for guests, and not only whether it starts. Llama 70B with 16 bits on H100s, and 4,000 tokens per guest:
+
+| GPUs | Weights on each | Guests |
+| --- | --- | --- |
+| 2 | 70.6 GB | 3 |
+| 4 | 35.3 GB | 113 |
+| 8 | 17.6 GB | 335 |
+
+Two cards are enough to start the server, and useless for business. From two to four, you pay twice as much for 38 times as many guests. This cliff exists for every model, just behind the point where it fits.
+
+## Mistakes that are easy to make
+
+**Splitting a model that fits.** Two servers with one GPU each have no messages between them, and if one fails, the other goes on. A split server is down when any of its GPUs is.
+
+**Expecting one guest to be faster with a pipeline.** It will be a little slower.
+
+**Forgetting `--shm-size`.** The processes on one machine exchange data through shared memory. With the usual 64 MB of a container, the server dies at the start or hangs. You know the cure from the last level: a volume with `medium: Memory`.
+
+**Reading "GPU 100% busy" as good news.** A GPU that waits for its neighbours in an all-reduce counts as busy.
+
+<RealLife title="two ways to share a kitchen">
+Four cooks have to make a menu with 80 steps.
+
+They can all work on the same plate: one cuts the left side, one the right, and after every step they put it together and look at it. The plate is ready quickly. But they have to stand at the same table, because they stop 160 times to compare.
+
+Or each does twenty steps and passes the plate on. They can work in different rooms and hardly talk. But a guest who orders alone waits as long as with one cook. This only pays when there is always a next plate.
+</RealLife>
+
+<KeyPoints>
+- A tensor split cuts through every layer. Each guest gets faster, and the GPUs wait for each other twice per layer.
+- A pipeline split cuts between layers. It needs few messages, makes room, and does not make a single guest faster.
+- The number of heads decides which tensor splits are possible. With fewer key and value heads than GPUs, notes are stored more than once.
+- Tensor inside a machine, pipeline between machines. And no split at all if the model fits.
+- Calculate the room for guests. The smallest number of GPUs that starts is usually a bad deal.
+</KeyPoints>
+
+<MayBeAsked ask="When would you use tensor parallelism and when pipeline parallelism?">
+
+Tensor parallelism splits every weight matrix, so each GPU reads only its share and time per token falls. It costs two all-reduces per layer per step, so it needs low latency between the GPUs: NVLink inside a node. Pipeline parallelism splits by layers. It sends one activation per stage boundary, tolerates slower links and uneven GPU counts, and raises capacity and throughput, but not single-request latency, and it needs enough concurrent batches to keep every stage busy. So: no split if the model fits with room for the KV cache, TP up to the node size, PP across nodes. Check that the heads are divisible by the TP size, and that the KV heads are not fewer than it, or the KV cache is replicated. Then size for the KV cache of the target concurrency, not for the weights alone.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A model has 48 layers, a hidden size of 6,144, and 16 bits per number. How many messages and bytes does a tensor split cost for one token?</summary>
+
+2 x 48 = 96 messages of 6,144 x 2 = 12,288 bytes. Together, that is about 1.2 MB per token. The number of GPUs does not change the count, because everybody takes part in the same all-reduce.
+
+</details>
+
+<details>
+
+<summary>You have three GPUs with 24 GB, and a model with 64 heads that needs 45 GB. What can you do?</summary>
+
+A tensor split by three is impossible, because 64 cannot be divided by 3. A pipeline over three GPUs works: 15 GB of weights on each, and the rest for notes. Or buy a fourth GPU, and use a tensor split by four, which also makes each guest faster.
+
+</details>
+
+In the [lab](/labs/m44/), you split a real model both ways. The next lesson is about models with experts. They are so big that they have to be split, and they allow a third cut.
