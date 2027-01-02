@@ -28,6 +28,10 @@ for container in kv-lab-m01-process kv-recovery-etcd-tool; do
   fi
 done
 
+# Some labs depend on the processor, so the log must say which one it was.
+if [ -r /proc/cpuinfo ]; then
+  echo "Processor: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-) $(grep -m1 '^flags' /proc/cpuinfo | grep -oE 'avx512(f|_bf16)' | sort -u | tr '\n' ' ')"
+fi
 umask 077
 export KV_TEST_ROOT
 KV_TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/kv-lab-check.XXXXXX")
