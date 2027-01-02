@@ -1,0 +1,35 @@
+# A queue for four GPUs. A group gets in only if there is room for all its parts.
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
+  name: m45-gpus
+  labels:
+    lab: m45
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: m45-queue
+  labels:
+    lab: m45
+spec:
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: kv-lab
+  resourceGroups:
+    - coveredResources: [example.com/gpu]
+      flavors:
+        - name: m45-gpus
+          resources:
+            - name: example.com/gpu
+              nominalQuota: 4
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: models
+  namespace: kv-lab
+  labels:
+    lab: m45
+spec:
+  clusterQueue: m45-queue

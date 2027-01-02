@@ -1,0 +1,541 @@
+[
+  {
+    "id": "m44-l02-data",
+    "title": "Copies with their own guests",
+    "kind": "flow",
+    "description": "One dense model, two ranks.",
+    "assumption": "Two ranks are drawn instead of four or eight.",
+    "frames": [
+      {
+        "title": "Two complete copies",
+        "narration": "Each rank has all weights, its own guests and its own notes.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Rank 0",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "All weights"
+          },
+          {
+            "id": "b",
+            "label": "Rank 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "All weights"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Guests are shared out",
+        "narration": "Each guest belongs to one rank. The ranks do not talk.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Rank 0",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Guest 1, 3"
+          },
+          {
+            "id": "b",
+            "label": "Rank 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Guest 2, 4"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Notes stay where they are",
+        "narration": "The notes of guest 2 are only in rank 1.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Rank 0",
+            "type": "gpu",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "ca",
+            "label": "Notes 1, 3",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Rank 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "cb",
+            "label": "Notes 2, 4",
+            "type": "cache",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "ca",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "cb",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Send guest 2 back there",
+        "narration": "The next message of guest 2 goes to rank 1, which knows the beginning.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest 2",
+            "type": "actor",
+            "state": "active",
+            "detail": "Second message"
+          },
+          {
+            "id": "b",
+            "label": "Rank 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "cb",
+            "label": "Notes 2, 4",
+            "type": "cache",
+            "state": "ready",
+            "detail": "Used again"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "cb",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "The wrong rank",
+        "description": "Guests are shared out in turn, without looking at the notes.",
+        "frames": [
+          {
+            "title": "Guest 2 comes back",
+            "narration": "This time, it is the turn of rank 0.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 2",
+                "type": "actor",
+                "state": "active",
+                "detail": "Second message"
+              },
+              {
+                "id": "a",
+                "label": "Rank 0",
+                "type": "gpu",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "No notes here",
+            "narration": "Rank 0 has never seen this conversation.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Rank 0",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Knows nothing"
+              },
+              {
+                "id": "cb",
+                "label": "Notes 2, 4",
+                "type": "cache",
+                "state": "idle",
+                "detail": "In rank 1"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "cb",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Everything is read again",
+            "narration": "The answer is right. The first token comes late.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest 2",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Waits longer"
+              },
+              {
+                "id": "a",
+                "label": "Rank 0",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Reads all again"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m44-l02-experts",
+    "title": "One set of experts for all",
+    "kind": "flow",
+    "description": "A model with experts on several GPUs, one step.",
+    "assumption": "Two of eight GPUs are drawn, with one pile of experts on each.",
+    "frames": [
+      {
+        "title": "Copy the small, spread the big",
+        "narration": "Attention is in every GPU. Each expert is only in one.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Attention, experts 1 to 32"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Attention, experts 33 to 64"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Attention, alone",
+        "narration": "Each GPU works on its own guests, with its own notes. No messages.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Own guests"
+          },
+          {
+            "id": "ca",
+            "label": "Notes",
+            "type": "cache",
+            "state": "active",
+            "detail": "Only its own"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Own guests"
+          },
+          {
+            "id": "cb",
+            "label": "Notes",
+            "type": "cache",
+            "state": "active",
+            "detail": "Only its own"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "ca",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "cb",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The router decides",
+        "narration": "Many tokens need an expert that lives on another GPU.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Token of GPU 1",
+            "type": "token",
+            "state": "active",
+            "detail": "Needs expert 40"
+          },
+          {
+            "id": "r",
+            "label": "Router",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Expert 40",
+            "type": "object",
+            "state": "active",
+            "detail": "On GPU 2"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everybody sends to everybody",
+        "narration": "All tokens travel to their experts at the same time: an all-to-all.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "tokens",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "tokens",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A big pile for each expert",
+        "narration": "Expert 40 reads its weights once, for the tokens of all GPUs.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Tokens of all GPUs",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "x",
+            "label": "Expert 40",
+            "type": "object",
+            "state": "ready",
+            "detail": "One reading, many tokens"
+          },
+          {
+            "id": "o",
+            "label": "Results",
+            "type": "token",
+            "state": "ready",
+            "detail": "Go back"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "x",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "x",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "A rank without guests",
+        "description": "GPU 2 has no guests at the moment.",
+        "frames": [
+          {
+            "title": "GPU 2 wants to rest",
+            "narration": "It has nobody to answer.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Many guests"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "idle",
+                "detail": "No guests"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "But its experts are needed",
+            "narration": "If it slept, the tokens of GPU 1 would wait for ever.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Waits for expert 40"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "failed",
+                "detail": "Asleep"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "So it makes empty steps",
+            "narration": "It works on nothing, only so that its experts can answer.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Goes on"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Empty step"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "tokens",
+                "state": "active"
+              },
+              {
+                "from": "b",
+                "to": "a",
+                "label": "results",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

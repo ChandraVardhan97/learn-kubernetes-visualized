@@ -1,0 +1,33 @@
+# Stay with the servers that know the text, until they are too busy. Then choose the one with the fewest requests.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+  - type: file-discovery
+    parameters: {path: /etc/epp/endpoints.yaml}
+  - type: metrics-data-source
+  - type: core-metrics-extractor
+  - type: approx-prefix-cache-producer
+  - type: inflight-load-producer
+  - type: prefix-cache-affinity-filter
+    parameters:
+      affinityThreshold: 0.8
+      # A guest may wait this much longer at a server that knows the text. Reading it again takes about 700 ms.
+      maxTTFTPenaltyMs: 200
+      ttftEstimate: full
+      # These two describe our servers: how fast they read, and how many guests they serve at a time.
+      peakPrefillThroughput: 2000
+      maxNumSeqs: 2
+  - type: active-request-scorer
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: prefix-cache-affinity-filter
+      - pluginRef: active-request-scorer
+dataLayer:
+  injectDefaults: false
+  discovery:
+    endpoints: {pluginRef: file-discovery}
+  sources:
+    - pluginRef: metrics-data-source
+      extractors:
+        - pluginRef: core-metrics-extractor

@@ -17,7 +17,7 @@ const diagnosticSignatures = new Set<string>();
 let manifests = 0;
 const schemaPaths = new Set<string>();
 
-const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass', 'PriorityClass']);
+const clusterScoped = new Set(['CustomResourceDefinition', 'ClusterRole', 'ClusterRoleBinding', 'DeviceClass', 'PriorityClass', 'ResourceFlavor', 'ClusterQueue']);
 
 function run(command: string, args: string[], label: string, input?: string) {
   const result = spawnSync(command, args, { input, encoding: 'utf8' });
@@ -35,7 +35,7 @@ for (const lab of labs) {
   if (lab.files.includes('check.sh')) assert.equal(readFileSync(join(root, lab.id, 'check.sh'), 'utf8'), labCheckScript(lab), lab.id + ': generated check.sh is stale');
   assert(lab.files.includes('_common.sh') && lab.files.includes('cleanup.sh'), lab.id + ': missing scoped helpers');
   const guard = readFileSync(join(root, lab.id, '_common.sh'), 'utf8');
-  if (lab.dockerOnly) assert(guard.includes('NAME=kv-model') && guard.includes(`!= ${lab.id} ]`) && !guard.includes('kubectl'), lab.id + ': must only touch its own container');
+  if (lab.dockerOnly) assert((guard.includes('NAME=kv-model') || guard.includes('for container in $CONTAINERS')) && guard.includes(`!= ${lab.id} ]`) && !guard.includes('kubectl'), lab.id + ': must only touch its own containers');
   else assert(guard.includes('CONTEXT=kind-kv-lab') && guard.includes('NAMESPACE=kv-lab') && guard.includes('kind get nodes --name kv-lab'));
   for (const exercise of lab.exercises) {
     assert(!exerciseIds.has(exercise.id), 'Duplicate exercise ' + exercise.id);
@@ -66,6 +66,8 @@ for (const lab of labs) {
       assert.equal(doc.errors.length, 0, path + ': ' + doc.errors.join(', '));
       const resource = doc.toJS();
       if (resource === null) continue;
+      // The proxy and the endpoint picker read these themselves. They never reach Kubernetes.
+      if (name === 'envoy.yaml' || resource.kind === 'EndpointPickerConfig') continue;
       // A patch for kubectl patch is only a part of a resource.
       if (name.endsWith('-patch.yaml')) { assert(resource.spec, path + ': empty patch'); continue; }
       assert(resource.apiVersion && resource.kind, path + ': missing resource type');
@@ -73,12 +75,13 @@ for (const lab of labs) {
       if (resource.kind === 'Cluster' || resource.kind === 'Kustomization' || resource.apiVersion === 'audit.k8s.io/v1' || /^(kubeadm|kubelet\.config|kubeproxy\.config)\.k8s\.io\//.test(resource.apiVersion)) continue;
       assert(resource.metadata?.name, path + ': missing resource name');
       if (!clusterScoped.has(resource.kind)) assert.equal(resource.metadata.namespace, 'kv-lab', path + ': namespace must be explicit');
-      // Gateway API types only exist while lab p06 is running.
-      if (process.argv.includes('--server') && !resource.apiVersion.startsWith('gateway.networking.k8s.io/')) {
+      // The types of an add-on only exist while its lab is running.
+      const addOn = /^(gateway\.networking|leaderworkerset\.x|kueue\.x)[.-]k8s\.io\//.test(resource.apiVersion);
+      if (process.argv.includes('--server') && !addOn) {
         run('kubectl', ['--context', 'kind-kv-lab', '-n', 'kv-lab', 'apply', '--dry-run=server', '--validate=strict', '-f', '-'], path + ' server dry-run', JSON.stringify(resource));
       }
       manifests++;
-      if (!/^(labs\.kv\.example|gateway\.networking\.k8s\.io)\//.test(resource.apiVersion)) schemaPaths.add(path);
+      if (!addOn && !resource.apiVersion.startsWith('labs.kv.example/')) schemaPaths.add(path);
     }
   }
 }

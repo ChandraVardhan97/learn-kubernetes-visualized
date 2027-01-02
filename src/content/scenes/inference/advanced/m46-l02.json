@@ -1,0 +1,589 @@
+[
+  {
+    "id": "m46-l02-cache",
+    "title": "Each text has a home",
+    "kind": "flow",
+    "description": "Eight shared texts, and four servers with room for three each.",
+    "assumption": "Two servers and four texts are drawn, with room for two.",
+    "frames": [
+      {
+        "title": "Spread evenly",
+        "narration": "Guests go to the shortest queue. So every server meets every text.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": "Texts A, B, C, D"
+          },
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The caches push texts out",
+        "narration": "Both want to keep all four, and there is room for two.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "warning",
+            "detail": "A, B. C pushes out A"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": "C, D. A pushes out C"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "Give each text a home",
+        "narration": "The picker remembers where it has sent a text before.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": "Texts A, B, C, D"
+          },
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "active",
+            "detail": "A, B: 1. C, D: 2"
+          },
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "A, B"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "C, D"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "a",
+            "label": "A, B",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "b",
+            "label": "C, D",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One big cache",
+        "narration": "Nothing is pushed out any more. In our test, known text went from 38% to 88%.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Server 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "A, B stay"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "C, D stay"
+          },
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "ready",
+            "detail": "0.04 s instead of 0.71 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "Only new texts",
+        "description": "Each guest brings a text that nobody has seen.",
+        "frames": [
+          {
+            "title": "The picker looks",
+            "narration": "It finds no server that knows this text.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "active",
+                "detail": "Text X"
+              },
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": "Nobody knows X"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "So the queue decides",
+            "narration": "All servers are equal, and the shortest queue wins.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Server 1",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Busy"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "active",
+                "detail": "Free"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "No gain, no harm",
+            "narration": "In our test, both plans were equal: half waited less than 0.86 seconds.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "ready",
+                "detail": "0.86 s"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m46-l02-hot",
+    "title": "The famous text",
+    "kind": "flow",
+    "description": "Nine of ten guests want the same text, twelve guests per second.",
+    "assumption": "Server 2 is the first to know the famous text.",
+    "frames": [
+      {
+        "title": "Server 2 knows it",
+        "narration": "The first guests are served at once.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": "Famous text"
+          },
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Knows it"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "More guests than places",
+        "narration": "A server that looks only at the cache sends everybody there.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "warning",
+            "detail": "12 per second"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Queue grows"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Nothing to do"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The cache looks great",
+        "narration": "90% of the text is known. And half of the guests wait more than 14 seconds.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "failed",
+            "detail": "Wait 14 s"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "failed",
+            "detail": "215 of 227 guests"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "idle",
+            "detail": "1 guest"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Compare the times",
+        "narration": "Waiting here takes longer than reading the text again over there.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "active",
+            "detail": "Queue: 2 s. Read: 0.7 s"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Full"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "active",
+            "detail": "Reads the text"
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "b",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "p",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Now two know it",
+        "narration": "Server 3 has read it once, and is a good place from now on.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Wait 0.04 s"
+          },
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Knows it"
+          },
+          {
+            "id": "c",
+            "label": "Server 3",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Knows it too"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Numbers of another server",
+        "description": "The picker believes that our servers read 15,928 tokens per second. They read 2,000.",
+        "frames": [
+          {
+            "title": "The picker calculates",
+            "narration": "8,000 tokens are waiting at server 2. That is half a second, it thinks.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": "8,000 / 15,928 = 0.5 s"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "warning",
+                "detail": "8,000 tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The truth",
+            "narration": "Our server needs four seconds for it.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "warning",
+                "detail": "Thinks: 0.5 s"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": "8,000 / 2,000 = 4 s"
+              }
+            ],
+            "edges": []
+          },
+          {
+            "title": "Guests stay too long",
+            "narration": "Measure how fast your own server reads, and write that number down.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "ready",
+                "detail": "peakPrefillThroughput: 2000"
+              },
+              {
+                "id": "b",
+                "label": "Server 2",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "c",
+                "label": "Server 3",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "p",
+                "to": "c",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

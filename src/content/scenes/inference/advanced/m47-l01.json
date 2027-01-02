@@ -1,0 +1,639 @@
+[
+  {
+    "id": "m47-l01-pause",
+    "title": "A long text comes in",
+    "kind": "flow",
+    "description": "Two chats are being written when a text of 600 words arrives.",
+    "assumption": "The times are from our lab, with a small model on processor cores.",
+    "frames": [
+      {
+        "title": "Two chats are running",
+        "narration": "Each step writes one token for each of them.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Chat A",
+            "type": "actor",
+            "state": "active",
+            "detail": "A word every 0.05 s"
+          },
+          {
+            "id": "b",
+            "label": "Chat B",
+            "type": "actor",
+            "state": "active",
+            "detail": "A word every 0.05 s"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A long text arrives",
+        "narration": "The next step has to read all of it.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Long text",
+            "type": "actor",
+            "state": "active",
+            "detail": "600 words"
+          },
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Reads"
+          },
+          {
+            "id": "a",
+            "label": "Chat A",
+            "type": "actor",
+            "state": "warning",
+            "detail": "Waits"
+          },
+          {
+            "id": "b",
+            "label": "Chat B",
+            "type": "actor",
+            "state": "warning",
+            "detail": "Waits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Everybody stands still",
+        "narration": "The chats get no word for 2.44 seconds.",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Server",
+            "type": "pod",
+            "state": "warning",
+            "detail": "One big step"
+          },
+          {
+            "id": "a",
+            "label": "Chat A",
+            "type": "actor",
+            "state": "failed",
+            "detail": "2.44 s"
+          },
+          {
+            "id": "b",
+            "label": "Chat B",
+            "type": "actor",
+            "state": "failed",
+            "detail": "2.44 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "a",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "s",
+            "to": "b",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Separate the jobs",
+        "narration": "One server reads, the other one writes. The notes travel between them.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "Long text",
+            "type": "actor",
+            "state": "active",
+            "detail": "600 words"
+          },
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "active",
+            "detail": "Reads"
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "active",
+            "detail": "Writes"
+          },
+          {
+            "id": "a",
+            "label": "Chats",
+            "type": "actor",
+            "state": "ready",
+            "detail": "Keep going"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "r",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "w",
+            "label": "notes",
+            "state": "active"
+          },
+          {
+            "from": "w",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "An even flow",
+        "narration": "The longest pause is now 0.36 seconds.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "Chats",
+            "type": "actor",
+            "state": "ready",
+            "detail": "0.36 s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "Small pieces instead",
+        "description": "The same server reads 64 tokens per step, and not 512.",
+        "frames": [
+          {
+            "title": "Cut the text",
+            "narration": "Each step takes a small piece of the text and one token for each chat.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "Long text",
+                "type": "actor",
+                "state": "active",
+                "detail": "Cut in pieces"
+              },
+              {
+                "id": "s",
+                "label": "Server",
+                "type": "pod",
+                "state": "active",
+                "detail": "64 tokens per step"
+              },
+              {
+                "id": "a",
+                "label": "Chats",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The chats go on",
+            "narration": "The longest pause is 0.55 seconds.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "Chats",
+                "type": "actor",
+                "state": "ready",
+                "detail": "0.55 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The text takes longer",
+            "narration": "Its first word comes after 3.77 seconds instead of 2.14.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Server",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "Long text",
+                "type": "actor",
+                "state": "warning",
+                "detail": "3.77 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m47-l01-way",
+    "title": "A request on two servers",
+    "kind": "flow",
+    "description": "A long prompt in a system with one reader and one writer.",
+    "assumption": "The picker and the proxy are drawn as one box.",
+    "frames": [
+      {
+        "title": "Two addresses",
+        "narration": "The picker chooses a writer and a reader.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Long prompt",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "active",
+            "detail": "Writer 1, reader 1"
+          },
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "To the writer first",
+        "narration": "A small helper in front of the writer takes the request.",
+        "nodes": [
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "c",
+            "label": "Sidecar",
+            "type": "control",
+            "state": "active",
+            "detail": "Has both addresses"
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "idle",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "p",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The reader reads",
+        "narration": "It writes nothing and keeps its notes.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Sidecar",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "active",
+            "detail": "874 tokens"
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "object",
+            "state": "active",
+            "detail": "35.8 MB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "r",
+            "label": "max_tokens 1",
+            "state": "active"
+          },
+          {
+            "from": "r",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The writer fetches the notes",
+        "narration": "They go directly from memory to memory.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "KV cache",
+            "type": "object",
+            "state": "active",
+            "detail": "35.8 MB"
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "w",
+            "label": "pull",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The answer",
+        "narration": "It is the same as from one server, word for word.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Writes"
+          },
+          {
+            "id": "p",
+            "label": "Picker",
+            "type": "control",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "q",
+            "label": "Guest",
+            "type": "actor",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "p",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "q",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "A short question",
+        "description": "A question with 15 words, in the same system.",
+        "frames": [
+          {
+            "title": "The decider looks",
+            "narration": "How much of this text is new for the writer? Only 15 words.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Short question",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": "Few new tokens"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "p",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "No reader",
+            "narration": "The writer reads it itself. That takes only a moment.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Picker",
+                "type": "control",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "r",
+                "label": "Reader",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Not needed"
+              },
+              {
+                "id": "w",
+                "label": "Writer",
+                "type": "pod",
+                "state": "active",
+                "detail": "Reads and writes"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "What it saves",
+            "narration": "Behind the long texts, the first word would take 1.31 seconds. Now it takes 0.35.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Writer",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              },
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "ready",
+                "detail": "0.35 s"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

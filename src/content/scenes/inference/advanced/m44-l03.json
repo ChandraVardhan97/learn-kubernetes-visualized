@@ -1,0 +1,547 @@
+[
+  {
+    "id": "m44-l03-ladder",
+    "title": "From fast to slow",
+    "kind": "flow",
+    "description": "The wires between two GPUs.",
+    "assumption": "Speeds for one direction. The network has 400 Gbit/s.",
+    "frames": [
+      {
+        "title": "Its own memory",
+        "narration": "For comparison: this is how fast an H100 reads its weights.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU",
+            "type": "gpu",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Own memory",
+            "type": "storage",
+            "state": "ready",
+            "detail": "3,350 GB/s"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "NVLink",
+        "narration": "A direct wire between GPUs in one machine.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "450 GB/s",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "PCIe",
+        "narration": "Without NVLink, the data goes over the general connection of the machine.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "p",
+            "label": "PCIe and processor",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "p",
+            "label": "64 GB/s",
+            "state": "active"
+          },
+          {
+            "from": "p",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The network",
+        "narration": "The other GPU is in another machine.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Machine A"
+          },
+          {
+            "id": "s",
+            "label": "Switch",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 9",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Machine B"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "s",
+            "label": "50 GB/s",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "Many small messages",
+        "description": "Decode in a tensor split: 160 messages of 16 KB for one token.",
+        "frames": [
+          {
+            "title": "The size is no problem",
+            "narration": "2.6 MB are through in a moment, even over the network.",
+            "nodes": [
+              {
+                "id": "t",
+                "label": "2.6 MB",
+                "type": "token",
+                "state": "ready",
+                "detail": "For one token"
+              },
+              {
+                "id": "s",
+                "label": "Network",
+                "type": "control",
+                "state": "ready",
+                "detail": "0.05 ms"
+              }
+            ],
+            "edges": [
+              {
+                "from": "t",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "But each one needs a moment",
+            "narration": "160 times, all GPUs wait until the message is there.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Waits"
+              },
+              {
+                "id": "s",
+                "label": "Network",
+                "type": "control",
+                "state": "active",
+                "detail": "100 microseconds each"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "s",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "The waiting adds up",
+            "narration": "16 ms of waiting for 10.5 ms of work. A wider network would not help.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Work",
+                "type": "object",
+                "state": "ready",
+                "detail": "10.5 ms"
+              },
+              {
+                "id": "d",
+                "label": "Waiting",
+                "type": "object",
+                "state": "failed",
+                "detail": "16 ms"
+              },
+              {
+                "id": "o",
+                "label": "New token",
+                "type": "token",
+                "state": "warning",
+                "detail": "Late"
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "o",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "d",
+                "to": "o",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m44-l03-rdma",
+    "title": "Around the processor",
+    "kind": "flow",
+    "description": "A message from a GPU in machine A to a GPU in machine B.",
+    "assumption": "One network card per machine is drawn. Big machines have one for each GPU.",
+    "frames": [
+      {
+        "title": "The long way",
+        "narration": "The data is copied to normal memory, packed by the processor, and then sent.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Machine A"
+          },
+          {
+            "id": "m",
+            "label": "Normal memory",
+            "type": "storage",
+            "state": "warning",
+            "detail": "First copy"
+          },
+          {
+            "id": "c",
+            "label": "Processor",
+            "type": "control",
+            "state": "warning",
+            "detail": "Packs it"
+          },
+          {
+            "id": "n",
+            "label": "Network card",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "c",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "RDMA",
+        "narration": "The card may read the memory itself. It no longer asks the processor.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Machine A"
+          },
+          {
+            "id": "m",
+            "label": "Normal memory",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "n",
+            "label": "Network card",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "m",
+            "to": "n",
+            "label": "reads directly",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "GPUDirect RDMA",
+        "narration": "Now the card reads straight from the memory of the GPU.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Machine A"
+          },
+          {
+            "id": "n",
+            "label": "Card A",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "k",
+            "label": "Card B",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 9",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Machine B"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "k",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Check it",
+        "narration": "The log of NCCL names the way that is really used.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "NCCL log",
+            "type": "object",
+            "state": "ready",
+            "detail": "NET/IB … GDRDMA"
+          },
+          {
+            "id": "b",
+            "label": "GPU 9",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Fast way"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Nobody tells you",
+        "description": "The Pod was started without the RDMA device.",
+        "frames": [
+          {
+            "title": "The card is not in the Pod",
+            "narration": "Kubernetes gives a Pod only what it asks for.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "active",
+                "detail": "4 GPUs"
+              },
+              {
+                "id": "n",
+                "label": "RDMA card",
+                "type": "object",
+                "state": "failed",
+                "detail": "Not requested"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "n",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "NCCL takes another way",
+            "narration": "It finds the ordinary network and uses it. There is no error.",
+            "nodes": [
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Ordinary network",
+                "type": "control",
+                "state": "warning",
+                "detail": "NET/Socket"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Only the guests notice",
+            "narration": "Everything works, and everything is slow.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "Guests",
+                "type": "actor",
+                "state": "warning",
+                "detail": "Wait longer"
+              },
+              {
+                "id": "p",
+                "label": "Pod",
+                "type": "pod",
+                "state": "ready",
+                "detail": "Ready, no errors"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

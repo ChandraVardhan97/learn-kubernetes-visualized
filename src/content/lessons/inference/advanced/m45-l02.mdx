@@ -1,0 +1,212 @@
+---
+{
+  "lessonId": "m45-l02",
+  "title": "Start together or not at all",
+  "description": "See how half-started groups block each other, and compare a queue with quotas, PodGroups and a scheduler made for GPUs.",
+  "level": "advanced",
+  "module": "m45",
+  "order": 2,
+  "minutes": 23,
+  "prerequisites": ["m45-l01"],
+  "objectives": [
+    "Recognize GPUs that are taken by groups which cannot start.",
+    "Hold a group back with Kueue until there is quota for all of it.",
+    "Choose between Kueue, PodGroups and KAI Scheduler."
+  ],
+  "concepts": [
+    {"id": "m45-l02-half", "title": "Half-started groups", "scene": "m45-l02-half"},
+    {"id": "m45-l02-queue", "title": "A queue with a quota", "scene": "m45-l02-queue"},
+    {"id": "m45-l02-gang", "title": "A scheduler that thinks in groups", "scene": "m45-l02-queue"},
+    {"id": "m45-l02-choose", "title": "Which of them?", "scene": "m45-l02-half"}
+  ],
+  "sources": [
+    {"title": "Kueue: Run a LeaderWorkerSet", "url": "https://kueue.sigs.k8s.io/docs/tasks/run/leaderworkerset/"},
+    {"title": "Kubernetes: Gang scheduling", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/gang-scheduling/"},
+    {"title": "Kubernetes: PodGroup API", "url": "https://kubernetes.io/docs/concepts/workloads/podgroup-api/"},
+    {"title": "KAI Scheduler", "url": "https://github.com/NVIDIA/KAI-Scheduler"}
+  ],
+  "lab": "m45",
+  "reviewed": "2027-01-02",
+  "testedWith": "Kueue 0.21.2 and LeaderWorkerSet 1.1.0 on Kubernetes 1.37 (kind) with four pretended GPUs; PodGroups and KAI from the documentation"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Four GPUs, and one server
+
+We have four GPUs, two in each of two nodes. Each group needs two. So there is room for two model servers. We asked for four groups, and this is what we got:
+
+```text
+group 0   leader: has a GPU   worker: has a GPU   serves
+group 1   leader: has a GPU   worker: waits
+group 2   leader: has a GPU   worker: waits
+group 3   leader: waits       worker: waits
+
+4 GPUs taken, 2 of them by groups that cannot start
+```
+
+All four GPUs are taken. One server works. Groups 1 and 2 each hold a GPU and wait for a second one, and the second one is held by the other group. Neither gives up, because neither is doing anything wrong.
+
+Nothing will change tomorrow morning. The dashboard says that all GPUs are in use, the bill agrees, and half of the money is for waiting. Repeat it, and sometimes other groups win, but we always saw the same: one server instead of two.
+
+## Understand why the scheduler cannot see it
+
+The normal scheduler takes one Pod, finds a node for it, and takes the next. For web servers, this is exactly right. Each Pod that runs is useful by itself.
+
+It does not know that `m45-model-1` is worthless without `m45-model-1-1`. Nobody has told it. So it puts leaders and workers wherever there is room, in the order in which they come along. With many groups and few GPUs, this nearly always ends in halves.
+
+What we need is a rule: **all Pods of a group, or none of them**. People call this all-or-nothing or **gang scheduling**. There are two places where you can put this rule: in front of the scheduler, or inside it.
+
+<Scene id="m45-l02-half" />
+
+## In front: a queue with a quota
+
+**Kueue** stands before the scheduler, like the person at the door of a restaurant. It knows how many GPUs there are, because you have told it. It holds back each group until there is room for the complete group.
+
+Three objects describe this:
+
+```yaml
+kind: ResourceFlavor        # a kind of machine
+metadata: {name: h100}
+---
+kind: ClusterQueue          # how much there is
+spec:
+  resourceGroups:
+    - coveredResources: [nvidia.com/gpu]
+      flavors:
+        - name: h100
+          resources: [{name: nvidia.com/gpu, nominalQuota: 4}]
+---
+kind: LocalQueue            # the door for one namespace
+metadata: {name: models, namespace: support}
+spec: {clusterQueue: gpus}
+```
+
+Then you put one label on the LeaderWorkerSet:
+
+```yaml
+metadata:
+  labels:
+    kueue.x-k8s.io/queue-name: models
+```
+
+Same cluster, same four groups, and now:
+
+```text
+group 0   leader: has a GPU   worker: has a GPU   serves
+group 1   leader: waits       worker: waits
+group 2   leader: waits       worker: waits
+group 3   leader: has a GPU   worker: has a GPU   serves
+
+4 GPUs taken, 0 of them by groups that cannot start
+```
+
+Twice as many servers, without a new GPU. Which two get in first is a matter of milliseconds here, because all four arrived together. Look at the Pods that wait: their status is `SchedulingGated`. They exist, but they have a gate that Kueue opens only when the group is admitted. The scheduler does not even look at them.
+
+For each group, Kueue keeps a small record called a **Workload**. This is where you look when something is waiting:
+
+```text
+$ kubectl get workloads
+NAME                                QUEUE    RESERVED IN   ADMITTED
+leaderworkerset-m45-model-0-17101   models   m45-queue     True
+leaderworkerset-m45-model-1-8542c   models
+leaderworkerset-m45-model-2-4186b   models                 False
+leaderworkerset-m45-model-3-d2e6d   models   m45-queue     True
+```
+
+`kubectl describe workload` tells you in words what is missing.
+
+<Scene id="m45-l02-queue" />
+
+## What a quota cannot see
+
+Kueue, as we have used it, counts. Four GPUs of quota, two are wanted, fine. But it does not check *where* they are free. If every node has a single GPU left and your leader needs eight in one node, the sum is right, the group is admitted, and then it waits half-started after all.
+
+There are two answers, and big clusters use both:
+
+- **Topology aware scheduling** in Kueue. It reads the labels for racks and hosts, looks for a real place, and passes it on. You have seen its annotations in the last module.
+- **Waiting for ready Pods.** With `waitForPodsReady`, Kueue checks whether an admitted group really starts. If it is not ready after a certain time, the group goes back to the queue and gives its GPUs to somebody else. That is a safety net for everything that nobody thought of, such as a broken driver.
+
+The quota is also only as good as your honesty. If you write 4 and have 3, or if somebody starts Pods with GPUs without the label, the sum is wrong. In a real cluster, *all* GPU work should go through the queue.
+
+## Inside: a scheduler that thinks in groups
+
+The second place for the rule is the scheduler itself.
+
+**Kubernetes itself** is learning this. A **PodGroup** says how many Pods must fit at the same time, and each Pod names its group:
+
+```yaml
+apiVersion: scheduling.k8s.io/v1beta1
+kind: PodGroup
+metadata: {name: big-model-0}
+spec:
+  schedulingPolicy:
+    gang: {minCount: 2}
+```
+
+The scheduler then looks for places for both Pods, and binds them together or not at all. This looks at real nodes, and not only at a sum. It is beta since 1.37, and **switched off by default**. You need the feature gate `GenericWorkload` in the control plane, which most managed clusters do not let you set. LWS can create these PodGroups for you, with a field called `scheduling`. It calls that alpha. So know it, try it, and do not build on it yet.
+
+**KAI Scheduler** comes from NVIDIA and is a complete second scheduler for GPU work. It knows groups, queues with fair shares, and it can put small jobs together on one GPU. Pods choose it with `schedulerName`. There are others with a similar idea, such as Volcano.
+
+## Which of them?
+
+| You need | Take |
+| --- | --- |
+| Quotas for teams, fair waiting | Kueue |
+| Exact places for groups, today | KAI or Volcano |
+| No add-on at all | PodGroups, once they are on |
+
+Kueue and a gang scheduler do not exclude each other. One decides who may go in, the other finds the seats. But do not use two *schedulers* for the same nodes. Each of them believes that it alone gives out the GPUs.
+
+If you have a single model and always enough GPUs, you need none of this. The problem starts when groups compete, for example during an update with extra groups, or when two autoscalers want the last machine.
+
+## Mistakes that are easy to make
+
+**Trusting "GPUs allocated".** Allocated does not mean working. Compare it with the number of groups that are ready. In our first picture, it was 100% against one of two.
+
+**Forgetting what waits in front.** A web hook of Kueue looks at new objects. When we installed it and did not wait until it was ready, the API server refused our groups with "failed calling webhook". An add-on at the door can also close the door. Run two copies of it in production.
+
+**A group that never fits.** If a group needs more than the whole quota, it waits for ever, politely and without an error. Look at the age of waiting Workloads, and set an alert for it.
+
+**Killing for the important one.** With priorities, Kueue can take GPUs away from less important groups. That is useful for night jobs. For a model server with guests, it means that answers break off. Give servers the higher priority, and let batch work use what is left.
+
+<RealLife title="the table for two">
+Two couples come to the Mango Tree, and there are two free chairs, at different tables. A nervous waiter seats one person of each couple. Now both chairs are taken, and nobody can order, because each of them is waiting for the other half. They are still sitting there at midnight.
+
+A good host at the door asks "how many are you?" and lets the first couple in when there are two chairs. The second couple waits outside. It looks less friendly, and two people eat instead of none.
+</RealLife>
+
+<KeyPoints>
+- The normal scheduler places Pods one by one. Groups that compete for GPUs end up half-started and block each other.
+- Kueue holds back the whole group until the quota has room for all of it. In our test, this doubled the number of working servers.
+- A quota is a sum and not a place. Topology aware scheduling and a time limit for getting ready close this gap.
+- PodGroups bring the rule into Kubernetes itself, but they are still off by default.
+- Watch ready groups, and not allocated GPUs.
+</KeyPoints>
+
+<MayBeAsked ask="What is gang scheduling, and how is it different from what Kueue does?">
+
+Gang scheduling means that the scheduler binds all Pods of a group at once or none, so partial groups can't hold resources. It works on real node capacity. Kueue works one level earlier: it is an admission queue with quotas, cohorts, priorities and preemption. Pods stay gated until the whole workload fits the quota, which gives all-or-nothing by accounting, but by itself does not guarantee that the Pods fit on actual nodes, because of fragmentation. Topology aware scheduling in Kueue and waitForPodsReady narrow that gap. For strict placement, use a gang-capable scheduler such as KAI or Volcano, or the PodGroup API in kube-scheduler, which is beta and off by default in 1.37. Common setup: Kueue for fairness between teams, a gang or topology mechanism for placement, and alerts on groups that are admitted but not ready.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A cluster has 16 GPUs in two machines of 8. Three groups each need 2 Pods with 4 GPUs. What happens with a quota of 16, and how many servers run?</summary>
+
+Each group needs 8 GPUs, so Kueue admits two groups, and the third one waits with closed gates. Both admitted groups fit, whether their Pods share a machine or not. Two servers run, and all 16 GPUs work.
+
+</details>
+
+<details>
+
+<summary>A Workload is admitted, but one Pod of the group has been Pending for an hour. The quota still has room. How can that be?</summary>
+
+The quota is only a sum. Perhaps the free GPUs are spread over several nodes, and the Pod needs more in one node than any of them has. Or a taint or a node selector keeps it away. `kubectl describe pod` shows what the scheduler says. Topology aware scheduling would have seen it earlier, and waitForPodsReady would have given the GPUs back.
+
+</details>
+
+In the [lab](/labs/m45/), you see both pictures yourself. Now two groups run, and guests are happy. Then, at three in the morning, a machine with a worker on it breaks.

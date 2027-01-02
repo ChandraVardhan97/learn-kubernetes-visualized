@@ -1,0 +1,591 @@
+[
+  {
+    "id": "m44-l01-tensor",
+    "title": "Cut through every layer",
+    "kind": "flow",
+    "description": "Llama 70B with 16 bits on two GPUs of 80 GB.",
+    "assumption": "Two GPUs are drawn. With four, each holds a quarter.",
+    "frames": [
+      {
+        "title": "Too big for one",
+        "narration": "141 GB of weights do not fit in a card with 80 GB.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "active",
+            "detail": "141 GB"
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "failed",
+            "detail": "80 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "a",
+            "label": "does not fit",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Each gets half of every layer",
+        "narration": "Both GPUs have all 80 layers, but only half of each table.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Weights",
+            "type": "storage",
+            "state": "ready",
+            "detail": "141 GB"
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Left half, 70.6 GB"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Right half, 70.6 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "w",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Both work on the same token",
+        "narration": "Each calculates its half of attention. Nobody has to ask.",
+        "nodes": [
+          {
+            "id": "t",
+            "label": "One token",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Half a sum"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Half a sum"
+          }
+        ],
+        "edges": [
+          {
+            "from": "t",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "t",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "They add their halves",
+        "narration": "Now both have the complete result. This is an all-reduce, 16 KB.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Complete"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Complete"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "add up",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "And again, 160 times",
+        "narration": "Two all-reduces in each of 80 layers. Then one new token is ready.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "o",
+            "label": "New token",
+            "type": "token",
+            "state": "ready",
+            "detail": "After 160 messages"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "160 times",
+            "state": "active"
+          },
+          {
+            "from": "b",
+            "to": "o",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Heads that do not fit",
+        "description": "Our small model has 15 heads, and we have two GPUs.",
+        "frames": [
+          {
+            "title": "Share 15 heads",
+            "narration": "Each GPU would get seven and a half.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "SmolLM2",
+                "type": "object",
+                "state": "active",
+                "detail": "15 heads"
+              },
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "failed",
+                "detail": "7.5 heads"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "failed",
+                "detail": "7.5 heads"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "m",
+                "to": "b",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "The engine refuses",
+            "narration": "A head is the smallest piece. It cannot be cut.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "SmolLM2",
+                "type": "object",
+                "state": "active",
+                "detail": "15 heads"
+              },
+              {
+                "id": "x",
+                "label": "Engine",
+                "type": "control",
+                "state": "failed",
+                "detail": "Must be divisible"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "x",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Five GPUs would work",
+            "narration": "Three heads for each. Look at these numbers before you order hardware.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "SmolLM2",
+                "type": "object",
+                "state": "ready",
+                "detail": "15 heads"
+              },
+              {
+                "id": "a",
+                "label": "5 GPUs",
+                "type": "gpu",
+                "state": "ready",
+                "detail": "3 heads each"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m44-l01-pipeline",
+    "title": "Cut between the layers",
+    "kind": "flow",
+    "description": "The same model as a chain of two GPUs.",
+    "assumption": "Each group of guests moves through the chain as one batch.",
+    "frames": [
+      {
+        "title": "Share the layers",
+        "narration": "The first GPU gets layers 1 to 40, the second 41 to 80.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "80 layers",
+            "type": "storage",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Layers 1 to 40"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Layers 41 to 80"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "w",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The first one works",
+        "narration": "It calculates 40 layers. The second has nothing to do yet.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Group A",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Works on A"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "idle",
+            "detail": "Waits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One message",
+        "narration": "After layer 40, the result goes to the next GPU.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "Done with A"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Goes on with A"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "one message",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The next group follows",
+        "narration": "While A is in the second half, B starts in the first. Now both are busy.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Group B",
+            "type": "token",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Works on B"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Works on A"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "a",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "a",
+            "to": "b",
+            "label": "",
+            "state": "idle"
+          }
+        ]
+      },
+      {
+        "title": "The token goes back",
+        "narration": "The last GPU picks the token, and the first one needs it for the next round.",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "GPU 1",
+            "type": "gpu",
+            "state": "active",
+            "detail": "Next round"
+          },
+          {
+            "id": "b",
+            "label": "GPU 2",
+            "type": "gpu",
+            "state": "ready",
+            "detail": "New token"
+          }
+        ],
+        "edges": [
+          {
+            "from": "b",
+            "to": "a",
+            "label": "new token",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Only one guest",
+        "description": "At night, a single guest is talking to the server.",
+        "frames": [
+          {
+            "title": "GPU 1 works",
+            "narration": "The other half of the hardware is idle.",
+            "nodes": [
+              {
+                "id": "q",
+                "label": "1 guest",
+                "type": "token",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Busy"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "idle",
+                "detail": "Waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "a",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "GPU 2 works",
+            "narration": "Now it is the other way round.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "idle",
+                "detail": "Waits"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "active",
+                "detail": "Busy"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Not faster than one",
+            "narration": "The token passed all 80 layers, one after the other. A pipeline makes room, and not speed.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "GPU 1",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Half the time idle"
+              },
+              {
+                "id": "b",
+                "label": "GPU 2",
+                "type": "gpu",
+                "state": "warning",
+                "detail": "Half the time idle"
+              },
+              {
+                "id": "o",
+                "label": "New token",
+                "type": "token",
+                "state": "ready",
+                "detail": "As slow as with one"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "o",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

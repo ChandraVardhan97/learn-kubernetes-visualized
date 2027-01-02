@@ -1,0 +1,564 @@
+[
+  {
+    "id": "m47-l02-road",
+    "title": "Move, or read again?",
+    "kind": "flow",
+    "description": "Notes of 10,000 tokens, for a model with 70 billion parameters.",
+    "assumption": "We assume that a server reads 10,000 tokens per second. Yours has its own number.",
+    "frames": [
+      {
+        "title": "The notes",
+        "narration": "320 KB for each token.",
+        "nodes": [
+          {
+            "id": "r",
+            "label": "Reader",
+            "type": "pod",
+            "state": "ready",
+            "detail": "10,000 tokens"
+          },
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "object",
+            "state": "active",
+            "detail": "3.2 GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "r",
+            "to": "k",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Reading again",
+        "narration": "That is the time we have to beat.",
+        "nodes": [
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "active",
+            "detail": "Reads it itself"
+          },
+          {
+            "id": "t",
+            "label": "Time",
+            "type": "object",
+            "state": "active",
+            "detail": "1 second"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "t",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A slow road",
+        "narration": "At 2.5 GB per second, moving takes longer than reading.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "object",
+            "state": "active",
+            "detail": "3.2 GB"
+          },
+          {
+            "id": "n",
+            "label": "25 Gbit/s",
+            "type": "object",
+            "state": "warning",
+            "detail": "1.3 s"
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A fast road",
+        "narration": "At 40 GB per second, it is hardly worth mentioning.",
+        "nodes": [
+          {
+            "id": "k",
+            "label": "Notes",
+            "type": "object",
+            "state": "active",
+            "detail": "3.2 GB"
+          },
+          {
+            "id": "n",
+            "label": "400 Gbit/s",
+            "type": "object",
+            "state": "ready",
+            "detail": "0.08 s"
+          },
+          {
+            "id": "w",
+            "label": "Writer",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "k",
+            "to": "n",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "n",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "The road is not what you think",
+        "description": "The network cards can do RDMA, but the Pod may not use them.",
+        "frames": [
+          {
+            "title": "The plan",
+            "narration": "The notes go directly from GPU to GPU.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Reader",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "n",
+                "label": "RDMA",
+                "type": "object",
+                "state": "active",
+                "detail": "0.08 s"
+              },
+              {
+                "id": "w",
+                "label": "Writer",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "n",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "n",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A permission is missing",
+            "narration": "The library finds no card, and takes normal TCP.",
+            "nodes": [
+              {
+                "id": "r",
+                "label": "Reader",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "n",
+                "label": "TCP",
+                "type": "object",
+                "state": "warning",
+                "detail": "Works, but slowly"
+              },
+              {
+                "id": "w",
+                "label": "Writer",
+                "type": "pod",
+                "state": "warning",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "r",
+                "to": "n",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "n",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "No error anywhere",
+            "narration": "Only a measurement of the transfer shows it.",
+            "nodes": [
+              {
+                "id": "m",
+                "label": "Transfer time",
+                "type": "object",
+                "state": "failed",
+                "detail": "Seconds, not milliseconds"
+              },
+              {
+                "id": "w",
+                "label": "Writer",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Waits"
+              }
+            ],
+            "edges": [
+              {
+                "from": "m",
+                "to": "w",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m47-l02-tiers",
+    "title": "Down the stairs",
+    "kind": "flow",
+    "description": "A guest thinks for two minutes, and meanwhile the GPU needs the room.",
+    "assumption": "The sizes are typical and not exact.",
+    "frames": [
+      {
+        "title": "In the GPU",
+        "narration": "The notes of the chat are here. This is the fastest place.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest",
+            "type": "actor",
+            "state": "idle",
+            "detail": "Thinks"
+          },
+          {
+            "id": "g",
+            "label": "GPU memory",
+            "type": "object",
+            "state": "active",
+            "detail": "Tens of GB"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "The place gets full",
+        "narration": "New guests come. Without a second place, the old notes would be gone.",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "New guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "GPU memory",
+            "type": "object",
+            "state": "warning",
+            "detail": "Full"
+          }
+        ],
+        "edges": [
+          {
+            "from": "x",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "One step down",
+        "narration": "In the background, the engine copies them into the normal memory.",
+        "nodes": [
+          {
+            "id": "g",
+            "label": "GPU memory",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Machine memory",
+            "type": "object",
+            "state": "active",
+            "detail": "Hundreds of GB"
+          }
+        ],
+        "edges": [
+          {
+            "from": "g",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The guest returns",
+        "narration": "The notes come back up. Nobody reads the long chat again.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guest",
+            "type": "actor",
+            "state": "active",
+            "detail": "Writes again"
+          },
+          {
+            "id": "m",
+            "label": "Machine memory",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "g",
+            "label": "GPU memory",
+            "type": "object",
+            "state": "ready",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "g",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A store for all",
+        "narration": "One more step down, and the other servers can use them too.",
+        "nodes": [
+          {
+            "id": "m",
+            "label": "Machine memory",
+            "type": "object",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "s",
+            "label": "Shared store",
+            "type": "object",
+            "state": "active",
+            "detail": "For all servers"
+          },
+          {
+            "id": "b",
+            "label": "Server 2",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Finds the notes"
+          }
+        ],
+        "edges": [
+          {
+            "from": "m",
+            "to": "s",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "s",
+            "to": "b",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "Same model, other version",
+        "description": "After an update, the store still has the notes of yesterday.",
+        "frames": [
+          {
+            "title": "Yesterday",
+            "narration": "Version 1 has written its notes into the shared store.",
+            "nodes": [
+              {
+                "id": "a",
+                "label": "Version 1",
+                "type": "pod",
+                "state": "idle",
+                "detail": ""
+              },
+              {
+                "id": "s",
+                "label": "Shared store",
+                "type": "object",
+                "state": "active",
+                "detail": "Notes of version 1"
+              }
+            ],
+            "edges": [
+              {
+                "from": "a",
+                "to": "s",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Today",
+            "narration": "Version 2 finds the same text and loads the notes.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Shared store",
+                "type": "object",
+                "state": "warning",
+                "detail": "Notes of version 1"
+              },
+              {
+                "id": "b",
+                "label": "Version 2",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Loads them"
+              }
+            ],
+            "edges": [
+              {
+                "from": "s",
+                "to": "b",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "Nonsense",
+            "narration": "Nothing crashes. The answers are just bad.",
+            "nodes": [
+              {
+                "id": "b",
+                "label": "Version 2",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "q",
+                "label": "Guest",
+                "type": "actor",
+                "state": "failed",
+                "detail": "Strange answers"
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "q",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A name with a version",
+            "narration": "Put model, revision and engine into the name. Then version 2 starts empty.",
+            "nodes": [
+              {
+                "id": "s",
+                "label": "Folder v1",
+                "type": "object",
+                "state": "idle",
+                "detail": ""
+              },
+              {
+                "id": "t",
+                "label": "Folder v2",
+                "type": "object",
+                "state": "ready",
+                "detail": "Starts empty"
+              },
+              {
+                "id": "b",
+                "label": "Version 2",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "b",
+                "to": "t",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

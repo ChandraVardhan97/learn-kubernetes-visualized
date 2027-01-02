@@ -1,0 +1,193 @@
+---
+{
+  "lessonId": "m46-l02",
+  "title": "Route by cache and by predicted waiting time",
+  "description": "Use the texts that servers already know without overloading them, and turn points into milliseconds.",
+  "level": "advanced",
+  "module": "m46",
+  "order": 2,
+  "minutes": 24,
+  "prerequisites": ["m46-l01", "m36-l03"],
+  "objectives": [
+    "Say when cache-aware routing helps a lot, a little or not at all.",
+    "Recognize a hot server, and let guests leave it at the right moment.",
+    "Compare estimated and predicted waiting times."
+  ],
+  "concepts": [
+    {"id": "m46-l02-gain", "title": "Four caches become one", "scene": "m46-l02-cache"},
+    {"id": "m46-l02-hot", "title": "The hot server", "scene": "m46-l02-hot"},
+    {"id": "m46-l02-leave", "title": "Stay until it is too full", "scene": "m46-l02-hot"},
+    {"id": "m46-l02-predict", "title": "Calculate in milliseconds", "scene": "m46-l02-cache"}
+  ],
+  "sources": [
+    {"title": "llm-d: Prefix-cache aware routing", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/kv-management/prefix-cache-aware-routing.md"},
+    {"title": "llm-d: Sticky until saturated", "url": "https://llm-d.ai/blog/sticky-until-saturated-token-aware-routing"},
+    {"title": "llm-d: Predicted latency-based scheduling", "url": "https://llm-d.ai/blog/predicted-latency-based-scheduling-for-llms"},
+    {"title": "llm-d Router: Prefix cache affinity filter", "url": "https://github.com/llm-d/llm-d-router/blob/v1.1.0/pkg/epp/framework/plugins/scheduling/filter/prefixcacheaffinity/README.md"}
+  ],
+  "lab": "m46",
+  "reviewed": "2027-01-02",
+  "testedWith": "llm-d Router 1.1.0 with four simulated model servers; numbers with GPUs are from the llm-d project"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## From 0.71 to 0.04 seconds
+
+This time, our guests share eight long texts, such as the handbook of a product or the rules for an assistant. Everybody asks their own question about one of them. Each server can keep about three of these texts in its cache.
+
+| Plan | Text that was known | Half wait less than |
+| --- | --- | --- |
+| Random | 40% | 0.71 s |
+| Shortest queue | 38% | 0.71 s |
+| Same text, same server | 88% | 0.04 s |
+
+Half of the guests now wait one eighteenth of the time. It is the same hardware with the same caches.
+
+## Four caches become one
+
+Why does the shortest queue do so badly here? It spreads the guests evenly, so each server meets all eight texts. But there is room for three. So each new text pushes out an old one, which comes back a moment later and has to be read again.
+
+If instead each text always goes to the same server, each server needs to know only two of the eight. They fit. Nothing is pushed out. **Four small caches with the same content became one big cache with different content.**
+
+You can estimate the gain before you build anything:
+
+- How long is the shared beginning, compared with the whole prompt? That is the most you can save.
+- Do all shared texts fit in *one* cache? Then any plan works after a while, because every server knows everything.
+- Do they fit in *all* caches together? Then cache-aware routing brings the most.
+- Do they fit nowhere? Then you need more room for notes. That is the next module.
+
+And if every guest brings something new, there is nothing to find. In our test with new texts, the cache plan was exactly as good as the shortest queue, not better and not worse. It does not hurt to have it.
+
+<Scene id="m46-l02-cache" />
+
+## How does the picker know?
+
+There are two ways.
+
+**It guesses.** The picker cuts each prompt into blocks of 64 tokens, calculates a fingerprint of each block together with all blocks before it, and remembers: I have sent this to server 2. The next time, it compares the fingerprints. This needs nothing from the servers, and llm-d does it if you do not ask for anything else. But it is an assumption. If the server has thrown out the text in the meantime, the picker does not know.
+
+**The server tells it.** vLLM can send a message for each block that it stores or removes. The picker keeps an exact index of them. For this, it needs the same tokens as the engine, so each prompt has to pass through the tokenizer of the model first. That is one more service that can be slow or fail.
+
+Start with the guess. Its weakness is a cache under pressure, where texts come and go quickly. You find out by comparing two numbers: the hit rate that the picker expects, and the one that vLLM reports. If they are far apart, the exact way is worth the work.
+
+## The hot server
+
+Now something happens that you cannot avoid in real life. One text becomes famous. Nine out of ten guests want the same one, twelve guests per second. With "same text, same server", all of them go to the same place:
+
+```text
+plan cache
+  wait for the first word    half of them below 14.13 s, 95% below 28.55 s
+  text that was known        90%
+  guests for each server     2  215  1  9
+```
+
+The hit rate is wonderful: 90%. And guests wait for half a minute, while three servers have nothing to do. Look at it again, because it is the most important table in this module. **The hit rate is not the goal.** A dashboard with only this number would be green.
+
+The plan with the shortest queue does well here, with half below 0.04 seconds. After a few seconds, all four servers know the famous text anyway.
+
+<Scene id="m46-l02-hot" />
+
+So one plan is good for many texts, and the other for one famous text. Can we have both?
+
+## Stay until it is too full
+
+The idea is simple: **stay with the servers that know the text, until the wait there is longer than reading it again somewhere else.**
+
+Our text has 1,400 tokens, and a server reads 2,000 per second. So reading it again costs 0.7 seconds. If the queue at the server that knows it is shorter than that, stay. If it is longer, go to another one. And as a gift, that server knows the text from then on.
+
+In llm-d, this is a *filter* and not a scorer:
+
+```yaml
+- type: prefix-cache-affinity-filter
+  parameters:
+    affinityThreshold: 0.8       # "knows the text" means 80% of it
+    maxTTFTPenaltyMs: 200        # so much longer may a guest wait for it
+    ttftEstimate: full
+    peakPrefillThroughput: 2000  # tokens per second, for YOUR server
+    maxNumSeqs: 2                # guests at a time, for YOUR server
+- type: active-request-scorer
+```
+
+First, only servers that know the text may stay. Among them, the one with the fewest requests wins. If all of them are too full, the filter lets everybody in again. With this plan:
+
+| Crowd | Cache only | Queue only | Both |
+| --- | --- | --- | --- |
+| New texts | 0.85 s | 0.86 s | 0.86 s |
+| 8 texts | 0.04 s | 0.71 s | 0.04 s |
+| 1 famous text | 14.13 s | 0.04 s | 0.04 s |
+
+It is never the worst. That is what you want from a rule that nobody watches at night.
+
+The llm-d project has tested the same idea with real hardware, ten servers with two H100 each. For programming assistants, where nearly everything is a shared beginning, the servers could take 2.9 times as many input tokens as behind a normal Service. For long answers to short questions, the gain was almost nothing. Both results fit our rule: you can save only what would have been read twice.
+
+**These two numbers are about your server.** The default of `peakPrefillThroughput` is 15,928, measured with one model on two H100. If your GPU reads half as fast, the picker believes that waiting is cheap, and lets guests stay too long. Measure it: one long prompt on an empty server, tokens divided by time.
+
+## Calculate in milliseconds
+
+What did we do here? We compared a queue and a text, two different things, by turning both into time. That removes the weakness of the last lesson, points without a unit.
+
+You can go further. llm-d can run a small model of its own, a *latency predictor*. For each server, it gets the number of waiting and running requests, the use of the cache, the length of the prompt and the part that is known. From this, it predicts the time to the first token and the time per token. It learns from the real times of the last requests, every few seconds, and there are no weights to choose.
+
+In a test on a large system (13 servers, 94% known text), this brought the wait of half of the guests down to 0.97 seconds. The best rule with points reached 2.86.
+
+With a prediction, you can also ask a new question: **will it be in time?** A guest may send a promise along, `x-llm-d-slo-ttft-ms: 500`. Then the picker prefers servers that will keep it.
+
+What is the catch?
+
+- It needs several more containers and processors: the guide asks for 18 vCPUs for the router's Pod.
+- It believes that all servers are alike. With two kinds of GPU in one pool, its predictions are wrong.
+- After a start, it knows nothing and has to learn first.
+
+Start with the filter. Take the predictor when your traffic changes so much that no fixed number is right for long.
+
+## Mistakes that are easy to make
+
+**A time stamp at the start.** "Today is 2 January, 14:05:31. You are a helpful assistant…" The first block is new for every guest, and with it all others. No router can help you then. Put what never changes at the front.
+
+**Sticky sessions instead.** "Same guest, same server" works for long chats. It misses that a thousand guests share the same instructions, and it stays with a full server.
+
+**Caches that forget each other during an update.** New Pods have empty caches. Replace all servers quickly, and for some minutes every text has to be read again. Go slowly, and watch the hit rate come back.
+
+**Sharing between customers without thinking.** Somebody who measures the time to the first token can find out whether a text has been read before. Use `cache_salt` to separate customers. This costs hits between them.
+
+<RealLife title="the waiter who knows you">
+At the Mango Tree, Ravi knows the order of the Sharma family by heart. So the host sends them to Ravi, and they have their tea before they sit down.
+
+On Sunday, forty families want Ravi. A stubborn host sends them all there, and they wait an hour while three waiters polish glasses. A good host thinks: explaining the order to Lena takes two minutes. Ravi's queue is ten minutes long. So, to Lena. And next Sunday, Lena knows it too.
+</RealLife>
+
+<KeyPoints>
+- Cache-aware routing turns many equal caches into one big one. It helps most when the shared texts fit in all servers together, but not in one.
+- A high hit rate can hide an overloaded server. Judge by the waiting time.
+- Stay with the server that knows the text, until the wait there is longer than reading it again.
+- For this, the picker must know how fast your servers read. The default is for somebody else's hardware.
+- A predictor learns these times itself. It costs processors, and it wants equal servers.
+</KeyPoints>
+
+<MayBeAsked ask="What goes wrong with pure prefix-cache-aware routing, and how do you fix it?">
+
+Hot-spotting. With a popular prefix, a max-score picker sends everything to one replica; the hit rate looks excellent while TTFT explodes and the other replicas idle. Adding a load score with weights helps only partly, because normalized scores lose the magnitude. The better approach compares in time units: keep requests on warm endpoints while the estimated extra queueing there is below the cost of re-prefilling elsewhere, then spill over, which also replicates the hot prefix. llm-d's prefix-cache-affinity-filter with a load scorer does that, and it must be calibrated with the real prefill throughput of the model and GPU. Alternatively, a trained latency predictor replaces static weights. Also: put static content first in prompts, match the block size of router and engine, compare the predicted and the actual hit rate, and use precise KV events when eviction makes the estimate drift.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server reads 8,000 tokens per second. A shared text has 24,000 tokens. How long should a guest be willing to wait at the server that knows it?</summary>
+
+Up to about 24,000 / 8,000 = 3 seconds longer than at an empty one. After that, reading it again somewhere else is faster. In a busy system, set it a bit higher, because reading it again also takes time away from others.
+
+</details>
+
+<details>
+
+<summary>The picker expects 85% known text. vLLM reports 30%. What is happening?</summary>
+
+The picker assumes that the servers still have the texts, but they have thrown them out, because their caches are too small for what you send them. Or the block sizes differ, or the prompts differ at the start after the template was added. Look at the use of the cache, and consider exact events or more room for notes.
+
+</details>
+
+In the [lab](/labs/m46/), you find the moment when the server with the cache is too busy. After that, one question is left: who may come in at all?

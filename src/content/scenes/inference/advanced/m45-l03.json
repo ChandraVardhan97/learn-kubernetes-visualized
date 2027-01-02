@@ -1,0 +1,590 @@
+[
+  {
+    "id": "m45-l03-lost",
+    "title": "A new worker with the old name",
+    "kind": "flow",
+    "description": "Group 0 loses its worker, and only the worker is replaced.",
+    "assumption": "As in our lab with restartPolicy None.",
+    "frames": [
+      {
+        "title": "The group works",
+        "narration": "Leader and worker met at the start. They know each other.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "ready",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "ready",
+            "detail": "The first one"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "The worker is gone",
+        "narration": "Its machine broke. Its weights and notes are lost.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Waits for its half"
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "failed",
+            "detail": ""
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Kubernetes replaces it",
+        "narration": "Same name, new Pod. All Pods are green again.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "ready",
+            "detail": "1/1 Running"
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "ready",
+            "detail": "New, 1/1 Running"
+          }
+        ],
+        "edges": []
+      },
+      {
+        "title": "But they never met",
+        "narration": "The leader waits for the old worker, and the new one waits for a meeting.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "failed",
+            "detail": "No answer"
+          },
+          {
+            "id": "l",
+            "label": "Leader",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Waits"
+          },
+          {
+            "id": "w",
+            "label": "Worker",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Waits"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "w",
+            "to": "l",
+            "label": "",
+            "state": "blocked"
+          },
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "alternate",
+        "label": "Ask for a token",
+        "description": "A small program asks the group a real question every half minute.",
+        "frames": [
+          {
+            "title": "Health says yes",
+            "narration": "The leader answers \"are you there?\" by itself.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Probe",
+                "type": "control",
+                "state": "active",
+                "detail": "/health"
+              },
+              {
+                "id": "l",
+                "label": "Leader",
+                "type": "pod",
+                "state": "ready",
+                "detail": "200 OK"
+              },
+              {
+                "id": "w",
+                "label": "Worker",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "A token says no",
+            "narration": "For a token, every part must do its work.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Probe",
+                "type": "control",
+                "state": "active",
+                "detail": "One token, please"
+              },
+              {
+                "id": "l",
+                "label": "Leader",
+                "type": "pod",
+                "state": "warning",
+                "detail": "Waits"
+              },
+              {
+                "id": "w",
+                "label": "Worker",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "k",
+                "to": "l",
+                "label": "",
+                "state": "active"
+              },
+              {
+                "from": "l",
+                "to": "w",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Now somebody knows",
+            "narration": "After three failures, the group counts as broken, and guests go elsewhere.",
+            "nodes": [
+              {
+                "id": "k",
+                "label": "Probe",
+                "type": "control",
+                "state": "ready",
+                "detail": "Broken"
+              },
+              {
+                "id": "q",
+                "label": "Guests",
+                "type": "actor",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "m",
+                "label": "Group 1",
+                "type": "pod",
+                "state": "ready",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "q",
+                "to": "m",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m45-l03-recover",
+    "title": "Start again, together",
+    "kind": "flow",
+    "description": "The same accident with RecreateGroupOnPodRestart.",
+    "assumption": "Two groups of two Pods.",
+    "frames": [
+      {
+        "title": "The worker is gone",
+        "narration": "Group 1 is not touched.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader 0",
+            "type": "pod",
+            "state": "warning",
+            "detail": ""
+          },
+          {
+            "id": "w",
+            "label": "Worker 0-1",
+            "type": "pod",
+            "state": "failed",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          }
+        ],
+        "edges": [
+          {
+            "from": "l",
+            "to": "w",
+            "label": "",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "The leader has to go too",
+        "narration": "LeaderWorkerSet removes the whole group, although the leader looked healthy.",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "LeaderWorkerSet",
+            "type": "control",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Leader 0",
+            "type": "pod",
+            "state": "failed",
+            "detail": "Removed"
+          },
+          {
+            "id": "w",
+            "label": "Worker 0-1",
+            "type": "pod",
+            "state": "failed",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "c",
+            "to": "w",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Guests go to group 1",
+        "narration": "It has to carry everybody for some minutes.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "m",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "warning",
+            "detail": "Full"
+          },
+          {
+            "id": "l",
+            "label": "Group 0",
+            "type": "pod",
+            "state": "idle",
+            "detail": "Starting"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "A new meeting",
+        "narration": "Both parts are new. They meet, load and get ready.",
+        "nodes": [
+          {
+            "id": "l",
+            "label": "Leader 0",
+            "type": "pod",
+            "state": "active",
+            "detail": "New"
+          },
+          {
+            "id": "w",
+            "label": "Worker 0-1",
+            "type": "pod",
+            "state": "active",
+            "detail": "New"
+          }
+        ],
+        "edges": [
+          {
+            "from": "w",
+            "to": "l",
+            "label": "here I am",
+            "state": "active"
+          }
+        ]
+      },
+      {
+        "title": "Both groups serve",
+        "narration": "Nobody had to get up at night.",
+        "nodes": [
+          {
+            "id": "q",
+            "label": "Guests",
+            "type": "actor",
+            "state": "active",
+            "detail": ""
+          },
+          {
+            "id": "l",
+            "label": "Group 0",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          },
+          {
+            "id": "m",
+            "label": "Group 1",
+            "type": "pod",
+            "state": "ready",
+            "detail": "Serves"
+          }
+        ],
+        "edges": [
+          {
+            "from": "q",
+            "to": "l",
+            "label": "",
+            "state": "active"
+          },
+          {
+            "from": "q",
+            "to": "m",
+            "label": "",
+            "state": "active"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "failure",
+        "label": "No limit",
+        "description": "The new worker lands on the broken machine again.",
+        "frames": [
+          {
+            "title": "It starts there again",
+            "narration": "The machine looks free, because nobody can stay on it.",
+            "nodes": [
+              {
+                "id": "w",
+                "label": "Worker 0-1",
+                "type": "pod",
+                "state": "active",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "Broken machine",
+                "type": "node",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "x",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "title": "And fails again",
+            "narration": "Each time, the whole group goes down with it. All night.",
+            "nodes": [
+              {
+                "id": "l",
+                "label": "Leader 0",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "w",
+                "label": "Worker 0-1",
+                "type": "pod",
+                "state": "failed",
+                "detail": ""
+              },
+              {
+                "id": "x",
+                "label": "Broken machine",
+                "type": "node",
+                "state": "failed",
+                "detail": ""
+              }
+            ],
+            "edges": [
+              {
+                "from": "w",
+                "to": "x",
+                "label": "",
+                "state": "blocked"
+              },
+              {
+                "from": "l",
+                "to": "w",
+                "label": "",
+                "state": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "Set a limit",
+            "narration": "After five restarts the group stays down, and somebody gets a message.",
+            "nodes": [
+              {
+                "id": "c",
+                "label": "LeaderWorkerSet",
+                "type": "control",
+                "state": "ready",
+                "detail": "maxGroupRestarts: 5"
+              },
+              {
+                "id": "l",
+                "label": "Group 0",
+                "type": "pod",
+                "state": "idle",
+                "detail": "Stopped"
+              },
+              {
+                "id": "h",
+                "label": "You",
+                "type": "actor",
+                "state": "active",
+                "detail": "Look at the machine"
+              }
+            ],
+            "edges": [
+              {
+                "from": "c",
+                "to": "h",
+                "label": "",
+                "state": "active"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,193 @@
+---
+{
+  "lessonId": "m45-l03",
+  "title": "When one member dies",
+  "description": "Find out why a repaired worker does not repair the server, let the whole group start again, and keep guests away from it meanwhile.",
+  "level": "advanced",
+  "module": "m45",
+  "order": 3,
+  "minutes": 21,
+  "prerequisites": ["m45-l02"],
+  "objectives": [
+    "Explain why a group cannot take a new member while it is running.",
+    "Choose a restart policy, and limit how often it may act.",
+    "Calculate what the loss of one machine costs."
+  ],
+  "concepts": [
+    {"id": "m45-l03-closed", "title": "A closed group", "scene": "m45-l03-lost"},
+    {"id": "m45-l03-restart", "title": "Restart all of it", "scene": "m45-l03-recover"},
+    {"id": "m45-l03-notice", "title": "Notice it quickly", "scene": "m45-l03-lost"},
+    {"id": "m45-l03-cost", "title": "What it costs", "scene": "m45-l03-recover"}
+  ],
+  "sources": [
+    {"title": "LeaderWorkerSet: Failure handling and restart policies", "url": "https://lws.sigs.k8s.io/docs/concepts/leaderworkerset/failure-handling/"},
+    {"title": "Kubernetes: Pod disruption budgets", "url": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"},
+    {"title": "vLLM: Parallelism and scaling", "url": "https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/"}
+  ],
+  "lab": "m45",
+  "reviewed": "2027-01-02",
+  "testedWith": "LeaderWorkerSet 1.1.0 on Kubernetes 1.37 (kind) with scripts that copy the behaviour of an engine; start times measured with vLLM 0.34.0 on an RTX 3060 Laptop"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## All Pods are green, and nobody gets an answer
+
+A worker of group 0 is gone. Kubernetes does what it has always done: a few seconds later, there is a new one, with the same name. Look at the list:
+
+```text
+m45-model-0     1/1     Running
+m45-model-0-1   1/1     Running
+m45-model-1     1/1     Running
+m45-model-1-1   1/1     Running
+```
+
+Everything is green. Then we ask both servers the same question:
+
+```text
+m45-model-0    No answer. Worker 1 is not the one that started with me.
+m45-model-1    Delhi, from all 2 parts of m45-model-1.
+```
+
+This is the worst kind of failure. No alert, no restart, no red line, and half of the guests wait until their browser gives up.
+
+## Understand why a new worker does not help
+
+For a web server, a new Pod is as good as the old one. Why not here?
+
+Remember the meeting at the start. All parts called the leader, got their numbers, and opened direct connections to each other. On GPUs, this is done by NCCL, and it makes a fixed circle: these eight or sixteen, and nobody else. After that, **the group is closed**.
+
+The new worker has the same name, but it knows nothing. It has no weights yet, no notes of the guests, and no connection to the circle. It waits for a meeting. The leader does not hold a meeting, because it is in the middle of a step and waits for the old worker's half of a sum. That half will never come.
+
+So both wait, and each of them is fine, if you ask it alone. In practice, one of three things happens next:
+
+1. The engine notices that the connection is broken and stops. This is the good case.
+2. A timer inside NCCL runs out after some minutes, and then the engine stops.
+3. Nothing happens. The process lives, and `/health` still says 200.
+
+There is work on groups that can take in new members while they run. For a model server today, assume that it is not possible.
+
+<Scene id="m45-l03-lost" />
+
+## Restart all of it
+
+If the group cannot be repaired, it has to be started again, all parts together. LWS has a setting for this, and you choose what should happen:
+
+| `restartPolicy` | When a Pod of the group fails |
+| --- | --- |
+| `RecreateGroupOnPodRestart` | All Pods of the group start again. This is the default |
+| `RecreateGroupAfterStart` | The same, but only once the group was running |
+| `None` | Only the lost Pod comes back |
+
+In our lab, somebody has chosen `None`, perhaps because restarting four GPUs for one Pod looked like a waste. With the default, the same accident looks like this:
+
+```text
+Before: m45-model-0 has the number cfc7fcf3
+pod "m45-model-0-1" deleted
+After:  m45-model-0 has the number 6ac57760
+
+m45-model-0    Delhi, from all 2 parts of m45-model-0.
+```
+
+We removed only the worker. The leader has a new number too, so it is a new Pod. They met again, loaded again, and the server works, without a human.
+
+The middle line of the table is for big groups. While a group of 16 machines starts, some Pods may fail once because an image is slow or a disk is not ready yet. If each of these restarts everybody, the group may never finish starting. `RecreateGroupAfterStart` is patient until the group has been running once.
+
+**Put a limit on it.** If a machine is really broken, the group starts, fails, starts and fails, all night. Two fields help, and both are off if you do not set them:
+
+```yaml
+leaderWorkerTemplate:
+  restartPolicy: RecreateGroupOnPodRestart
+  maxGroupRestarts: 5
+  restartBackoff:
+    baseSeconds: 30
+    capSeconds: 600
+```
+
+After five restarts, the group stays down, and a human has to look at it. That sounds strict. But a group that restarts every three minutes takes guests, loses them, and hides the broken machine from you.
+
+<Scene id="m45-l03-recover" />
+
+## Notice it quickly
+
+A restart policy acts when a *Pod* fails. What if a GPU hangs, and all Pods stay alive? Then somebody has to ask the right question, and "are you there?" is not enough.
+
+- **Ask for a token.** A small program sends a real question with `max_tokens: 1` every half minute. Only this goes through all parts of the group. Give it a limit of some seconds, and treat three failures as broken.
+- **Look at the steps.** If requests are running but the counter for written tokens stands still, the group hangs. `vllm:num_requests_running` above 0 and `vllm:generation_tokens_total` without change for a minute is a good alert.
+- **Listen to the engine.** Newer versions of vLLM notice a dead part and make `/health` fail. Use it as the liveness probe, and do not rely on it alone.
+
+Do not put the question for a token into the liveness probe without thinking. On a full server, one token can take 20 seconds because of the queue. Then Kubernetes would kill your healthy server at the busiest moment.
+
+And the guests? Their request is lost. The notes were in the GPUs of that group. The gateway in front has to notice it and ask another group. This works well as long as no part of the answer has been sent. After that, the program of the guest must decide whether it wants to begin again.
+
+## What it costs
+
+Let us calculate the loss of one machine, with a group of two machines and eight GPUs each:
+
+```text
+notice it                        10 to 60 s
+find or start a new machine       0 to 10 min
+load the weights                  0.5 to 5 min
+compile and warm up               0.5 to 3 min
+```
+
+We measured the last two with a very small model on a laptop with an RTX 3060: 72 to 76 seconds from the start of the container to a server that answers. Loading the weights was only 3 of them. Compiling took 14. Everything was on the disk already, and the model has 3 GB. A model that needs 16 GPUs takes longer at every step.
+
+During this time, 16 GPUs serve nobody, although 15 of them are healthy. That leads to three rules:
+
+1. **Small groups fail less often.** If one machine breaks once in 100 days, a group of two fails every 50 days, and one of sixteen every 6.
+2. **Never have only one group.** With two, you lose half of your room. With one, you are offline for ten minutes.
+3. **Keep a spare machine warm,** or a low-priority job on it that can be pushed aside. Finding a new machine is often the longest line in the list.
+
+For planned work, such as a new kernel, there is a better way. A **PodDisruptionBudget** makes sure that only one group is touched at a time. Choose *all* Pods of the set with its selector, and write `maxUnavailable: 1`. The first Pod may go, its group starts again, and nobody else may be moved until all are ready. Do not choose only the leaders. Then a drain could still take the workers of every group at once.
+
+## Mistakes that are easy to make
+
+**Draining nodes one after the other.** Each drain takes one Pod, and each Pod takes its whole group. Ten machines with workers of ten groups mean ten restarts. Look first at who lives where.
+
+**Changing the policy and waiting for a repair.** The new policy is for the next accident. In our lab, changing it starts all groups again, one by one, because the template has changed. That also repairs the broken one, but it costs a restart for the healthy ones.
+
+**One alert for each Pod.** When a group restarts, 16 Pods complain. Count groups: ready leaders against wanted replicas.
+
+**Keeping the leader "because it is fine".** It is not. It holds a circle with a hole in it.
+
+<RealLife title="the string quartet">
+In the middle of a concert, the viola player faints. Somebody from the audience can play the viola too, and sits down on the empty chair. But this person does not know where the others are in the piece, and the others do not stop playing. It sounds terrible, although four musicians are sitting there.
+
+The quartet has to stop, greet the new player, agree on a bar, and begin together. That takes a few minutes. It is the shortest way to music.
+</RealLife>
+
+<KeyPoints>
+- A running group is closed. A new worker with the old name cannot join, and the server hangs although all Pods are green.
+- The whole group has to start again. This is the default in LeaderWorkerSet, and it needs a limit.
+- Ask for a real token to find groups that hang. "Are you there?" is answered by each part alone.
+- One lost machine takes the whole group out for minutes. Keep groups small, and have at least two.
+- Protect groups during planned work with a disruption budget over all their Pods.
+</KeyPoints>
+
+<MayBeAsked ask="A worker Pod of a multi-node model server restarts. What happens to the service, and how do you design for it?">
+
+The collective is broken: ranks are fixed at start, so the restarted worker can't rejoin, in-flight requests and their KV cache are lost, and the remaining ranks block in a collective until a timeout. The whole group must be recreated, which RecreateGroupOnPodRestart does, with backoff and a maximum so that a bad node does not cause an endless loop. Detection needs more than an HTTP health check: an end-to-end probe for one token, or an alert on running requests without token progress. The gateway must take the group out and retry requests that have not streamed yet. Design: at least two groups in different failure domains, groups no larger than needed, weights close to the nodes, warm spare capacity, a PDB over all Pods of the set, and after repeated failures on one node, cordon it instead of restarting again.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A machine breaks once in 200 days on average. You serve a model with 3 groups of 4 machines. How often does a group restart?</summary>
+
+There are 12 machines, and each failure takes one group with it. 200 / 12 is about every 17 days. Each single group fails every 50 days. Plan for it as a normal event, and not as an emergency.
+
+</details>
+
+<details>
+
+<summary>The dashboard shows 5 running requests, and not one new token for two minutes. All Pods are ready. What do you do?</summary>
+
+The group hangs, probably in a step that waits for a dead part. Save the logs of all parts, and look for Xid errors on their machines. Then delete one Pod of the group, so that the policy starts all of it again. If the same machine was involved before, take it out of service first.
+
+</details>
+
+In the [lab](/labs/m45/), you take a worker away twice, with both policies. We now have several model servers, each of them a whole group. Which of them should get the next guest? That is worth more than you might think.

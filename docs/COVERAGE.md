@@ -1,6 +1,6 @@
 # Concept and scene coverage
 
-Generated from the validated curriculum: 129 lessons, 430 concepts, 253 scenes.
+Generated from the validated curriculum: 141 lessons, 478 concepts, 277 scenes.
 
 ## m23: Start here
 
@@ -646,3 +646,71 @@ Generated from the validated curriculum: 129 lessons, 430 concepts, 253 scenes.
 | m43-l03: GPU Operator, DRA and GPU metrics | The GPU Operator | m43-l03-operator |
 | m43-l03: GPU Operator, DRA and GPU metrics | The number that lies | m43-l03-busy |
 | m43-l03: GPU Operator, DRA and GPU metrics | What to watch | m43-l03-busy |
+
+## m44: One model on many GPUs
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m44-l01: Split a model: tensor and pipeline | Cut every layer | m44-l01-tensor |
+| m44-l01: Split a model: tensor and pipeline | Cut between layers | m44-l01-pipeline |
+| m44-l01: Split a model: tensor and pipeline | Which numbers can be divided | m44-l01-tensor |
+| m44-l01: Split a model: tensor and pipeline | Choose a cut | m44-l01-pipeline |
+| m44-l02: MoE, expert and data parallelism | Copies of the whole | m44-l02-data |
+| m44-l02: MoE, expert and data parallelism | Experts on different GPUs | m44-l02-experts |
+| m44-l02: MoE, expert and data parallelism | Everybody steps together | m44-l02-experts |
+| m44-l02: MoE, expert and data parallelism | Few guests or many | m44-l02-data |
+| m44-l03: The wires: NVLink, RDMA and topology | Four kinds of wires | m44-l03-ladder |
+| m44-l03: The wires: NVLink, RDMA and topology | Delay or width | m44-l03-ladder |
+| m44-l03: The wires: NVLink, RDMA and topology | Past the processor | m44-l03-rdma |
+| m44-l03: The wires: NVLink, RDMA and topology | Place the parts together | m44-l03-rdma |
+
+## m45: One model on many machines
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m45-l01: LeaderWorkerSet | The group is the unit | m45-l01-group |
+| m45-l01: LeaderWorkerSet | Names and numbers | m45-l01-names |
+| m45-l01: LeaderWorkerSet | What the engine needs | m45-l01-names |
+| m45-l01: LeaderWorkerSet | Scale and update by group | m45-l01-group |
+| m45-l02: Start together or not at all | Half-started groups | m45-l02-half |
+| m45-l02: Start together or not at all | A queue with a quota | m45-l02-queue |
+| m45-l02: Start together or not at all | A scheduler that thinks in groups | m45-l02-queue |
+| m45-l02: Start together or not at all | Which of them? | m45-l02-half |
+| m45-l03: When one member dies | A closed group | m45-l03-lost |
+| m45-l03: When one member dies | Restart all of it | m45-l03-recover |
+| m45-l03: When one member dies | Notice it quickly | m45-l03-lost |
+| m45-l03: When one member dies | What it costs | m45-l03-recover |
+
+## m46: Smart routing
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m46-l01: Send the request to the right server | One carries, one decides | m46-l01-path |
+| m46-l01: Send the request to the right server | Filter, score, pick | m46-l01-score |
+| m46-l01: Send the request to the right server | Numbers that are old | m46-l01-score |
+| m46-l01: Send the request to the right server | When the picker is gone | m46-l01-path |
+| m46-l02: Route by cache and by predicted waiting time | Four caches become one | m46-l02-cache |
+| m46-l02: Route by cache and by predicted waiting time | The hot server | m46-l02-hot |
+| m46-l02: Route by cache and by predicted waiting time | Stay until it is too full | m46-l02-hot |
+| m46-l02: Route by cache and by predicted waiting time | Calculate in milliseconds | m46-l02-cache |
+| m46-l03: AI gateways: keys, limits and fallbacks | Two doors | m46-l03-doors |
+| m46-l03: AI gateways: keys, limits and fallbacks | Limits in tokens | m46-l03-limit |
+| m46-l03: AI gateways: keys, limits and fallbacks | A plan B that works | m46-l03-doors |
+| m46-l03: AI gateways: keys, limits and fallbacks | Who waits first | m46-l03-limit |
+
+## m47: Split and share the work
+
+| Lesson | Concept | Scene |
+| --- | --- | --- |
+| m47-l01: Split prefill from decode | Two jobs that disturb each other | m47-l01-pause |
+| m47-l01: Split prefill from decode | The way of a split request | m47-l01-way |
+| m47-l01: Split prefill from decode | Who goes to the reader? | m47-l01-way |
+| m47-l01: Split prefill from decode | Two kinds of servers | m47-l01-pause |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | Move, or read again? | m47-l02-road |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | More places for the notes | m47-l02-tiers |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | Who is who | m47-l02-tiers |
+| m47-l02: Move and store the KV cache: NIXL, LMCache, Mooncake | What has to match | m47-l02-road |
+| m47-l03: When splitting is a mistake | What splitting costs | m47-l03-chat |
+| m47-l03: When splitting is a mistake | A fair opponent | m47-l03-chat |
+| m47-l03: When splitting is a mistake | The ratio moves | m47-l03-ratio |
+| m47-l03: When splitting is a mistake | When one half fails | m47-l03-ratio |

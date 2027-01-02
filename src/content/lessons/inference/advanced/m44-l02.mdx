@@ -1,0 +1,184 @@
+---
+{
+  "lessonId": "m44-l02",
+  "title": "MoE, expert and data parallelism",
+  "description": "Spread the experts of a very big model over many GPUs, copy the small rest, and find out when that is better than a tensor split.",
+  "level": "advanced",
+  "module": "m44",
+  "order": 2,
+  "minutes": 22,
+  "prerequisites": ["m44-l01", "m34-l03"],
+  "objectives": [
+    "Say what data parallelism copies, and what expert parallelism spreads.",
+    "Explain why all ranks of such a server must take every step together.",
+    "Decide between a tensor split and data parallelism from the number of guests."
+  ],
+  "concepts": [
+    {"id": "m44-l02-data", "title": "Copies of the whole", "scene": "m44-l02-data"},
+    {"id": "m44-l02-experts", "title": "Experts on different GPUs", "scene": "m44-l02-experts"},
+    {"id": "m44-l02-steps", "title": "Everybody steps together", "scene": "m44-l02-experts"},
+    {"id": "m44-l02-choose", "title": "Few guests or many", "scene": "m44-l02-data"}
+  ],
+  "sources": [
+    {"title": "vLLM: Data parallel deployment", "url": "https://docs.vllm.ai/en/v0.34.0/serving/data_parallel_deployment/"},
+    {"title": "vLLM: Expert parallel deployment", "url": "https://docs.vllm.ai/en/v0.34.0/serving/expert_parallel_deployment/"},
+    {"title": "AMD: The vLLM MoE playbook", "url": "https://rocm.blogs.amd.com/software-tools-optimization/vllm-moe-guide/README.html"},
+    {"title": "Paper: DeepSeek-V3", "url": "https://arxiv.org/abs/2412.19437"}
+  ],
+  "lab": "m44",
+  "reviewed": "2027-01-02",
+  "testedWith": "Not run by us: needs eight data-centre GPUs. Options from the vLLM documentation, measurements from AMD, sums by us"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Eight GPUs, and seven of them nearly idle
+
+The team tries a model with experts: 671 billion weights, and only 37 billion of them are used for each token. With 8 bits, it needs 671 GB. They rent a machine with eight big GPUs and start it with what they know, `--tensor-parallel-size 8`. It runs.
+
+But something is odd. They send more and more guests, and from a certain point, the server does not get faster. In the last lesson, a cut through every layer was the best choice inside one machine. Why not here?
+
+Because this model is built differently, and that allows a cut which a dense model does not have.
+
+**We have not run this lesson ourselves.** It needs hardware that costs more than a car for every GPU. The options come from the documentation of vLLM, the measurements from AMD, and the sums you can check with a pencil.
+
+## Understand what is big and what is small
+
+Look into one layer of such a model. There is attention, as always. Then comes a router, and behind it 256 experts, of which each token visits 8.
+
+Nearly all the weights are in the experts. Attention, the router and the rest are small in comparison. So there are two kinds of things:
+
+- **Experts:** huge, and each token needs only a few. Nobody wants to have them twice.
+- **Everything else:** small, and every token needs all of it. A copy in each GPU is affordable.
+
+From this follows the third cut: *copy the small part, and spread the big one*. It has two names, because it consists of two ideas.
+
+## Copies of the whole
+
+**Data parallelism** (DP) is the simple idea. Start the same model several times, and give each copy its own guests. For a dense model, this is just several servers behind one address:
+
+```bash
+vllm serve Qwen/Qwen3-32B-FP8 --data-parallel-size 4
+```
+
+Each copy is called a **rank**. It has its own weights, its own scheduler and its own notes. The ranks do not talk, and if you know the module about balancing, you know the consequence: a guest whose first message was answered by rank 2 finds the notes only there. vLLM's documentation points this out as well, and recommends to choose the rank by where the beginning of the prompt is stored.
+
+With a dense model, you gain nothing that four separate servers would not give you. Separate ones are even safer. Data parallelism inside one server becomes interesting when the ranks share something. And with experts, they do.
+
+<Scene id="m44-l02-data" />
+
+## Experts on different GPUs
+
+**Expert parallelism** (EP) spreads the experts. With 256 experts per layer and 8 GPUs, each GPU gets 32 whole experts. They are not cut. They live somewhere.
+
+Together with data parallelism, one step looks like this:
+
+1. Each GPU has its own guests. It calculates attention for them alone, with its own copy and its own notes. No messages.
+2. The router says for each token which experts it needs. Most of them are on other GPUs.
+3. All GPUs send their tokens to the right places, at the same time. This is an **all-to-all**: everybody has something for everybody.
+4. The experts work, and the results travel back the same way.
+
+```bash
+vllm serve deepseek-ai/DeepSeek-V3 \
+  --data-parallel-size 8 --enable-expert-parallel
+```
+
+`--enable-expert-parallel` is not a cut of its own. It only changes where the experts are, and it has an effect only when the model runs on more than one GPU, through a tensor split or through data parallelism.
+
+What is gained? Remember the catch from the lesson about choosing a model: with few guests, every expert gets one or two tokens, and its weights are read for hardly any work. Here, the tokens of *all* guests on all eight GPUs meet at the expert. It reads its weights once for a big pile. That is the whole point: the piles get bigger.
+
+There is a second gain for models such as DeepSeek. Their attention (called MLA) keeps very small notes, which cannot be divided by heads. In a tensor split, each of the eight GPUs has to store the notes of *all* guests. With data parallelism, each stores only those of its own.
+
+<Scene id="m44-l02-experts" />
+
+## What it costs
+
+AMD has published the memory of each GPU for DeepSeek-R1 with 8 bits, on eight MI300X with 192 GB:
+
+| Cut | Used per GPU | Of it, notes |
+| --- | --- | --- |
+| Tensor 8 | about 84.5 GB | 1 GB |
+| Data 8 and experts | about 157 GB | 0.125 GB |
+
+The first number is easy to check: 671 / 8 = 84 GB. In the second row, each GPU also has a full copy of everything that is not an expert. The notes are eight times smaller, but this is measured for one small batch. So the free space is smaller, and each guest needs less of it.
+
+On a GPU with 141 GB, the second row does not fit at all. Then you need two machines, and the all-to-all goes through the network. That is how these models are usually served.
+
+## Everybody steps together
+
+Here is a surprise that you will see in your metrics. In a dense model with four ranks, an idle rank sleeps. With experts, it cannot. If rank 3 has no guests, the tokens of the others may still need an expert that lives on rank 3.
+
+So all ranks take every step together. vLLM lets a rank without guests do an **empty step**, a dummy, only so that its experts can answer. From this follow three things:
+
+- The slowest rank sets the speed for all. One rank with a long prompt holds up seven others.
+- Guests have to be spread well over the ranks. "Who has the fewest waiting" is not enough; the length of the prompts counts.
+- If one rank fails, all fail. This is one server on eight GPUs, and not eight servers.
+
+And there is the **hot expert**. The router does not care about your hardware. If your guests all ask about cooking in Telugu, a few experts get most of the tokens, and their GPU becomes the slowest. vLLM can count this, move experts around, and keep a second copy of the popular ones (`--enable-eplb`, for expert load balancing). It costs memory for the copies, and a short pause when experts move.
+
+## Few guests or many
+
+Which cut is better? Again, count what is small and what is big. With few guests, the piles at the experts are tiny anyway. Then it is best if all GPUs work on the same guests, as in a tensor split. With many guests, the big piles win.
+
+AMD measured exactly this on eight MI300X. With 64 to 128 requests at the same time, the tensor split had up to **52% more throughput**. With many more, the order turned around, and data parallelism with experts was ahead. Where the lines cross depends on the model, the lengths and the hardware, so the number 128 is not a law. The shape of the curve is.
+
+| Your situation | Start with |
+| --- | --- |
+| Dense model | Tensor split, more servers for more guests |
+| MoE, few guests, short waits | Tensor split with experts |
+| MoE, hundreds of guests | Data parallelism with experts |
+| The number of GPUs does not divide the heads | Data parallelism with experts |
+
+Then measure both, with your own workload, at the number of guests you really have.
+
+## Mistakes that are easy to make
+
+**Counting ranks as spare servers.** Eight ranks with shared experts fail together. For safety, you need a second group.
+
+**Testing with one guest.** The best cut for one guest is often the worst one for five hundred.
+
+**Ignoring the network.** An all-to-all between two machines sends many small pieces to everybody, in every layer with experts. On ordinary Ethernet, this is hopeless. The next lesson is about that.
+
+**Comparing only the weights.** Look at the table again: the cut with the small notes needs nearly twice the memory for everything else.
+
+<RealLife title="the specialists">
+A hospital has eight small clinics. Every clinic has its own reception, its own nurses and its own files for its patients. That is cheap enough to have eight times.
+
+But there is only one heart specialist, in clinic 3, and one for eyes, in clinic 7. At ten o'clock, all clinics send their patients to the specialists they need. At eleven, everybody is back. The specialist sees twenty patients in a row and never has to put away the instruments.
+
+It works as long as all follow the same clock. If clinic 3 stays closed because nobody has an appointment there today, no heart in the whole city gets examined.
+</RealLife>
+
+<KeyPoints>
+- In an MoE model, the experts are big and used rarely, the rest is small and used always. So spread the experts and copy the rest.
+- Data parallelism gives each rank its own guests and notes. Expert parallelism lets all ranks share one set of experts.
+- All ranks take each step together, also the ones without guests. The slowest sets the speed, and they fail together.
+- Few guests speak for a tensor split, many for data parallelism with experts. Measure where your lines cross.
+</KeyPoints>
+
+<MayBeAsked ask="How would you deploy a large MoE model on one or two 8-GPU nodes?">
+
+Compare two layouts. TP=8 with expert parallelism: every GPU works on every request, lowest memory, best latency at low concurrency, but all-reduces per layer, and for MLA models the KV cache is replicated on all ranks. DP=8 with expert parallelism: attention and KV cache are local to each rank, only the expert step communicates by all-to-all, and the experts see large pooled batches, which wins at high concurrency. It needs more memory, because the dense parts are copied. Across two nodes, the all-to-all needs RDMA. Operationally, the ranks run in lock step with dummy batches when idle, so they are one failure domain, and load must be balanced over ranks by queue, prompt length and prefix cache. Watch expert skew and use EPLB if it shows. Then benchmark both at the real concurrency.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A server with eight ranks and shared experts has guests only on rank 1. Are the other seven GPUs idle?</summary>
+
+No. They make empty steps, so that their experts can answer the tokens of rank 1. They use power and look busy in the metrics, although they have no guests. At night, such a server is expensive, and fewer but better filled groups are worth a thought.
+
+</details>
+
+<details>
+
+<summary>A dense model fits in one GPU, and you have four. A colleague proposes --data-parallel-size 4. What is the alternative, and what speaks for it?</summary>
+
+Four separate servers behind a gateway that knows their caches. In a dense model, the ranks share nothing, so there is no gain in speed from having them in one server. Separate servers can fail, restart, scale and be updated one by one. One server with four ranks is only simpler to start.
+
+</details>
+
+The [lab](/labs/m44/) has a small planner. Calculate there what happens to the notes of Qwen3-235B when you cut it into 8 parts. Then comes the question that decides about all these cuts: how fast are the wires?

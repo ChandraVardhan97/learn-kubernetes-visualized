@@ -1,0 +1,191 @@
+---
+{
+  "lessonId": "m44-l03",
+  "title": "The wires: NVLink, RDMA and topology",
+  "description": "Find out what connects your GPUs, calculate what a slow wire costs, and make sure that Kubernetes puts the parts of a model close together.",
+  "level": "advanced",
+  "module": "m44",
+  "order": 3,
+  "minutes": 24,
+  "prerequisites": ["m44-l02"],
+  "objectives": [
+    "Put the connections between GPUs in order, from NVLink to ordinary Ethernet.",
+    "Calculate whether the size or the number of messages is the problem.",
+    "Check in a log and in a cluster that the fast way is really used."
+  ],
+  "concepts": [
+    {"id": "m44-l03-ladder", "title": "Four kinds of wires", "scene": "m44-l03-ladder"},
+    {"id": "m44-l03-delay", "title": "Delay or width", "scene": "m44-l03-ladder"},
+    {"id": "m44-l03-rdma", "title": "Past the processor", "scene": "m44-l03-rdma"},
+    {"id": "m44-l03-place", "title": "Place the parts together", "scene": "m44-l03-rdma"}
+  ],
+  "sources": [
+    {"title": "NVIDIA: NVLink and NVLink Switch", "url": "https://www.nvidia.com/en-us/data-center/nvlink/"},
+    {"title": "vLLM: Parallelism and scaling", "url": "https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/"},
+    {"title": "Kubernetes: Topology Manager", "url": "https://kubernetes.io/docs/tasks/administer-cluster/topology-manager/"},
+    {"title": "Kueue: Topology aware scheduling", "url": "https://kueue.sigs.k8s.io/docs/concepts/topology_aware_scheduling/"}
+  ],
+  "lab": "m44",
+  "reviewed": "2027-01-02",
+  "testedWith": "Delays measured with SmolLM2-360M in five processes; speeds of NVLink from NVIDIA, sums for GPUs by us"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## The same server, five times slower
+
+Two machines, the same GPUs, the same model, the same command. On the first, a tensor split over four GPUs flies. On the second, it is slower than a single card. Nobody has made a mistake in the configuration.
+
+`nvidia-smi` has a command that explains it in two seconds:
+
+```bash
+nvidia-smi topo -m
+```
+
+It prints a table with a word for each pair of GPUs. On the first machine, it says `NV18`: eighteen NVLink connections. On the second, it says `SYS`: the data goes over PCIe to one processor, across to the other one, and over PCIe again.
+
+## Understand the ladder
+
+There are four kinds of wires between two GPUs. Each step down is several times slower:
+
+| Wire | One direction | Reaches |
+| --- | --- | --- |
+| NVLink 5 | 900 GB/s | 72 GPUs |
+| NVLink 4 | 450 GB/s | One machine |
+| PCIe 5, 16 lanes | about 64 GB/s | One machine |
+| Network, 400 Gbit/s | 50 GB/s | The data centre |
+
+Watch out for two traps when you read such numbers. NVIDIA writes 900 GB/s for the H100 and 1,800 for the generation after it, because it adds both directions. And network cards are sold in giga*bits*. Divide by eight.
+
+For comparison, the memory of an H100 delivers 3,350 GB/s. So even the best wire is much slower than the GPU's own memory. Everything we do in this module is an attempt to send less, or less often.
+
+Inside a machine with eight GPUs, an **NVSwitch** connects all with all, so every pair has the full speed. In the newest racks, the switch reaches 72 GPUs in many machines. For software, such a rack is nearly one huge machine, and the rule "tensor split inside a machine" becomes "inside the NVLink domain".
+
+<Scene id="m44-l03-ladder" />
+
+## Delay or width
+
+"Slow" can mean two different things. A wire can be narrow, so that much data takes long. Or each message needs a while to arrive, no matter how small it is. Ask which one hurts you, because the cure is different.
+
+Take Llama 70B in a tensor split over four GPUs, with 160 messages per step. First **decode**, one guest, one token:
+
+```text
+size    160 x 16 KB = 2.6 MB         over NVLink 4: 0.006 ms    over the network: 0.05 ms
+delay   160 x 10 microseconds        = 1.6 ms
+work    35 GB from memory            = 10.5 ms
+```
+
+The size does not matter at all. The delay does. We assume 10 microseconds for a message here. If it were 100, as in an ordinary network with a busy processor, the waiting would take 16 ms, more than the work itself.
+
+Now **prefill**, a prompt with 3,500 tokens. Each message is 3,500 times bigger:
+
+```text
+size    160 x 57 MB = 9.2 GB         over NVLink 4: 20 ms    over PCIe 5: 143 ms    over the network: 184 ms
+delay   160 x 10 microseconds        = 1.6 ms
+```
+
+Here, the width decides, and the delay is lost in the noise. So a slow wire shows up in TTFT when prompts are long, and in the time per token when messages are slow to arrive. These sums are rough: a real all-reduce sends a bit more or less, depending on the method. But they tell you which number to look at.
+
+In the lab, we can measure the delay, because we add it ourselves. Five processes, and a few extra milliseconds for each message:
+
+| Extra delay | Tensor split | Pipeline |
+| --- | --- | --- |
+| 0 ms | 297 ms | 130 ms |
+| 1 ms | 357 ms | 129 ms |
+| 5 ms | 594 ms | 157 ms |
+
+64 messages x 5 ms = 320 ms, and the tensor split got 297 ms slower. 5 messages x 5 ms = 25 ms, and the pipeline got 27 ms slower. You can predict the damage of a slow network before you buy it, by counting messages.
+
+## Past the processor
+
+Between machines, data normally takes a long way. The GPU writes it into the normal memory of its machine, the processor packs it into packets, the network card sends it. On the other side, everything happens again in reverse. Each copy takes time, and the processor is in the middle of it.
+
+**RDMA** (remote direct memory access) lets a network card read and write memory directly, without asking the processor each time. With **GPUDirect RDMA**, this memory is that of the GPU. The data goes from GPU to card to card to GPU, and the delay falls from something like a hundred microseconds to a few.
+
+There are two common networks for it. **InfiniBand** is built for this. **RoCE** does the same over Ethernet, but the switches must be configured so that they lose nothing. The big clouds have their own versions, such as EFA at AWS.
+
+The nasty part: if RDMA does not work, nothing fails. The library that connects the GPUs, **NCCL**, takes the ordinary network and is silent about it. So ask it:
+
+```bash
+NCCL_DEBUG=TRACE vllm serve ...
+```
+
+Look for the lines that say which way is used. `NET/IB/GDRDMA` is what you want. `NET/Socket` means that you paid for a fast network and use the slow one.
+
+In Kubernetes, a Pod sees only the normal network at first. For RDMA, it needs three more things:
+
+```yaml
+securityContext:
+  capabilities:
+    add: ["IPC_LOCK"]        # may pin memory, so that the card can use it
+resources:
+  limits:
+    nvidia.com/gpu: 8
+    rdma/hca: 1              # the name depends on your device plugin
+volumeMounts:
+  - name: shm
+    mountPath: /dev/shm      # emptyDir with medium: Memory
+```
+
+<Scene id="m44-l03-rdma" />
+
+## Place the parts together
+
+You now know that the place decides about speed. The normal scheduler does not. It counts GPUs, and four free GPUs are four free GPUs, also if they are in four corners of the data centre. There are three levels at which you have to help:
+
+1. **Inside a machine.** GPUs, network cards and processors hang on different sockets. The Topology Manager of the kubelet can insist that all devices of a container come from the same side, with the policy `single-numa-node` or `restricted`. With DRA, you can ask for devices that share a property.
+2. **Between machines.** Nodes carry labels for block, rack and host. Kueue can read them and place a whole group in one rack (`kueue.x-k8s.io/podset-required-topology`), or as close as possible (`…-preferred-topology`).
+3. **In the engine.** Rank 0 to 7 belong in one machine, 8 to 15 in the next. If ranks are mixed, the tensor split suddenly goes through the network, and the pipeline uses the fast wire that it does not need.
+
+"Required" is strict: if there is no room in one rack, the group waits. "Preferred" starts anywhere and may be slow. For a tensor split between machines, take the strict one. For a pipeline, the other is often good enough.
+
+## Mistakes that are easy to make
+
+**Buying bandwidth against delay.** A network with twice the width does nothing for decode if your problem is 160 small messages.
+
+**Measuring once.** A single GPU with a damaged link slows down the whole group, because all wait for it. Compare pairs: `nvidia-smi nvlink --status` shows links that are down.
+
+**Trusting the order of GPUs.** `CUDA_VISIBLE_DEVICES=0,1` may be two GPUs on different sockets. Look at the table first.
+
+**Encryption and overlay networks.** A network plugin that wraps each packet is fine for web traffic. The traffic between GPUs should go around it, over its own card.
+
+<RealLife title="the service hatch">
+Between the kitchen and the dining room of the Mango Tree is a service hatch. A plate goes through in two seconds. The second kitchen is across the street. There, somebody has to put the plate in a box, wait for a gap in the traffic, and ring the bell.
+
+For one big delivery in the evening, the street is no problem: one box, one walk. But try to cook the same plate together, with 160 looks at each other. A wider street does not help. What helps is a hatch, or a dish that needs to cross the street only once.
+</RealLife>
+
+<KeyPoints>
+- From NVLink over PCIe to the network, each step is several times slower. Check yours with `nvidia-smi topo -m`.
+- In decode, messages are tiny, and the delay counts. In prefill of long prompts they are big, and the width counts.
+- You can predict the damage: number of messages times delay, and bytes divided by width.
+- GPUDirect RDMA goes around the processor. If it does not work, NCCL silently takes the slow way, so read its log.
+- The scheduler counts GPUs and does not see wires. Ask for one machine or one rack yourself.
+</KeyPoints>
+
+<MayBeAsked ask="A multi-node deployment is much slower than expected. How do you find out whether the network is the reason?">
+
+First check the layout: does the TP group stay inside a node, and do the ranks map to nodes as intended? Then the path: NCCL_DEBUG=TRACE should show NET/IB/GDRDMA and not NET/Socket, the Pod needs the RDMA device, IPC_LOCK and a big /dev/shm, and nvidia-smi topo -m should show the NIC close to the GPU. Then measure without the model: an all-reduce benchmark such as nccl-tests over the same nodes, at small sizes for latency and at large ones for bandwidth, and compare pairs to find one bad link. Relate it to symptoms: high TPOT at normal TTFT points to latency times the number of messages, high TTFT with long prompts points to bandwidth. If the network is fine, look for stragglers, such as a throttled GPU. If the network is as good as it gets, change the cut: smaller TP, more PP, or more independent replicas.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A tensor split has 128 messages per token. Between two machines, each message needs 50 microseconds more than over NVLink. How much slower is each token?</summary>
+
+128 x 50 microseconds = 6.4 ms. If a token took 15 ms before, it now takes more than 21. With a pipeline between the two machines, there are only a couple of messages that cross, and the difference is about 0.1 ms.
+
+</details>
+
+<details>
+
+<summary>After an update of the network plugin, the server works, but TTFT with long prompts has gone from 0.3 to 2 seconds. Nothing is in the log. What do you suspect?</summary>
+
+NCCL has probably fallen back to the ordinary network. That is not an error for it, so nothing is logged at the normal level. Start once with NCCL_DEBUG=TRACE and look for NET/Socket. Long prompts suffer most, because their messages are big.
+
+</details>
+
+In the [lab](/labs/m44/), you slow down the wire yourself and predict the result. So far, we have pretended that a model on two machines is one server. But Kubernetes sees two Pods. Who makes sure that they start together?

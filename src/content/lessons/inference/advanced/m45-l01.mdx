@@ -1,0 +1,201 @@
+---
+{
+  "lessonId": "m45-l01",
+  "title": "LeaderWorkerSet",
+  "description": "Describe a model server that needs several machines as one group, give each part its name and its place, and see what a Deployment cannot do.",
+  "level": "advanced",
+  "module": "m45",
+  "order": 1,
+  "minutes": 22,
+  "prerequisites": ["m44-l03", "m21-l03"],
+  "objectives": [
+    "Explain why a model on several machines is neither a Deployment nor a StatefulSet.",
+    "Read a LeaderWorkerSet and say which Pods it creates.",
+    "Connect the group to the options of the engine."
+  ],
+  "concepts": [
+    {"id": "m45-l01-unit", "title": "The group is the unit", "scene": "m45-l01-group"},
+    {"id": "m45-l01-names", "title": "Names and numbers", "scene": "m45-l01-names"},
+    {"id": "m45-l01-engine", "title": "What the engine needs", "scene": "m45-l01-names"},
+    {"id": "m45-l01-scale", "title": "Scale and update by group", "scene": "m45-l01-group"}
+  ],
+  "sources": [
+    {"title": "LeaderWorkerSet: Concepts", "url": "https://lws.sigs.k8s.io/docs/concepts/leaderworkerset/"},
+    {"title": "LeaderWorkerSet: API reference", "url": "https://lws.sigs.k8s.io/docs/reference/leaderworkerset.v1/"},
+    {"title": "vLLM: Parallelism and scaling", "url": "https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/"}
+  ],
+  "lab": "m45",
+  "reviewed": "2027-01-02",
+  "testedWith": "LeaderWorkerSet 1.1.0 on Kubernetes 1.37 (kind) with pretended GPUs; the vLLM options are from its documentation"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## Four replicas of what?
+
+The team has found its cut: 16 GPUs, tensor split by eight inside a machine, and a pipeline over two machines. Now it has to run on Kubernetes. Somebody writes what they always write, a Deployment with `replicas: 2`.
+
+Two Pods start. Both load the first half of the model, both believe that they are in charge, and both wait for the other one.
+
+A Deployment is made for Pods that are all the same. Any of them can answer any request, and if one is missing, the others go on. For a split model, all three are wrong. The Pods have different parts, only one of them can talk to guests, and if one is missing, **nothing** works.
+
+## Understand the group as the unit
+
+Our new building block is not the Pod. It is a **group** of Pods that together are one model server:
+
+- One **leader**. It has the HTTP door, the scheduler and its own part of the model.
+- Some **workers**. They have the other parts, and they only listen to the leader.
+
+A group of two Pods serves guests. Half a group serves nobody, and still holds its GPUs. When you need more, you do not add a Pod, you add a whole second group. When a guest asks "how many servers do you have?", you count groups.
+
+Could a StatefulSet do that? Its Pods have numbers and fixed names, which helps. For *one* group, people did exactly this for years. But a StatefulSet does not know that Pods 0 and 1 belong together and 2 and 3 as well. It scales one Pod at a time, and it updates one Pod at a time, so for a while, one half of a server would be old and the other half new.
+
+A **LeaderWorkerSet** (LWS) knows groups. It is an add-on from the Kubernetes project:
+
+```yaml
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: big-model
+spec:
+  replicas: 2              # two groups, so two model servers
+  leaderWorkerTemplate:
+    size: 2                # two Pods in each: one leader and one worker
+    leaderTemplate: {}     # a Pod template for the leader
+    workerTemplate: {}     # and one for the workers
+```
+
+`replicas` counts groups and `size` counts Pods in a group, *including* the leader. This is the line that everybody misreads once. Here, we get 2 x 2 = 4 Pods.
+
+<Scene id="m45-l01-group" />
+
+## Names and numbers
+
+The Pods have names that you can calculate. This is from our lab, with four groups:
+
+```text
+NAME            READY   STATUS
+m45-model-0     1/1     Running     leader of group 0
+m45-model-0-1   1/1     Running     its worker
+m45-model-1     1/1     Running     leader of group 1
+m45-model-1-1   1/1     Running     its worker
+```
+
+Under the surface, there are StatefulSets: one for all leaders, and one for the workers of each group. You normally never touch them, but it is good to know where the names come from. A headless Service gives each Pod an address.
+
+Each container gets three variables, and they are all that an engine needs to find its place:
+
+| Variable | Meaning |
+| --- | --- |
+| `LWS_LEADER_ADDRESS` | Where the leader of my group is |
+| `LWS_GROUP_SIZE` | How many we are |
+| `LWS_WORKER_INDEX` | Who I am. The leader is 0 |
+
+Every Pod also has labels for its group: `leaderworkerset.sigs.k8s.io/group-index` and `…/worker-index`. Use the second one in the Service for your guests. Its selector must match **only leaders**, `worker-index: "0"`. If it also finds workers, every second request ends at a Pod without a door.
+
+<Scene id="m45-l01-names" />
+
+## What the engine needs
+
+Now we put it together with the last module. Two machines with eight GPUs each, tensor split inside, pipeline between them:
+
+```bash
+# leader
+vllm serve my-very-big-model \
+  --tensor-parallel-size 8 --pipeline-parallel-size 2 \
+  --nnodes 2 --node-rank 0 --master-addr $(LWS_LEADER_ADDRESS)
+
+# worker: the same, but without a door for guests
+vllm serve my-very-big-model \
+  --tensor-parallel-size 8 --pipeline-parallel-size 2 \
+  --nnodes 2 --node-rank $(LWS_WORKER_INDEX) \
+  --master-addr $(LWS_LEADER_ADDRESS) --headless
+```
+
+Compare the lines: the workers only differ in their number and in `--headless`. The round brackets are right here: in the `args` of a Pod, Kubernetes replaces `$(NAME)` itself. Older guides use **Ray** for this. It is a system of its own for spreading programs over machines. It still works, and some engines and features need it. For one model on a fixed number of machines, the way without Ray has fewer parts that can break.
+
+The start is a small meeting. The leader opens a port and waits until all others have called. Only then do they share the work, load their parts and open the door. In our lab, scripts play this meeting, and you can read it in the log:
+
+```text
+Leader: waiting for worker 1 of 1
+Leader: everybody is here. The group is closed, and the weights are loaded.
+Leader: ready
+```
+
+"The group is closed" is an important sentence. Remember it for the third lesson.
+
+What about probes? You know them from the last level. The readiness probe belongs on the leader and asks `/health`. Workers have no door, so an HTTP probe on them would always fail. And the startup probe needs more patience than before, because the leader is only ready when the *slowest* machine has loaded its part.
+
+## Scale and update by group
+
+Since the group is the unit, everything else counts in groups too:
+
+- **Scaling.** `kubectl scale lws big-model --replicas=3` adds one complete group. An autoscaler works the same way.
+- **Updates.** With `maxUnavailable: 1`, one *group* at a time is replaced, from the highest number down. During an update, no group is half old and half new.
+- **Extra room.** With `maxSurge: 1`, a new group starts before an old one goes. That is kind to your guests, and needs 16 free GPUs.
+
+One trap we stepped into ourselves. Two of our four groups were waiting for GPUs when we changed the template. The update began with group 3, which was one of the waiting ones. It could never get ready, so the update never went on, and the groups that served guests kept their old version, without an error. An update needs groups that can become ready. So first look at `kubectl get lws`, and then change something.
+
+## Where should the parts run?
+
+The workers of one group talk to each other all the time. The last lesson showed what a long wire costs. LWS can insist that each group gets its own rack, zone or whatever your nodes have labels for:
+
+```yaml
+spec:
+  placementPolicy:
+    type: ExclusiveTopology
+    topology: example.com/rack
+```
+
+All Pods of a group then land in one rack, and no second group of this set goes there. In older guides, you find an annotation called `exclusive-topology` for the same thing. It still works, but it is on its way out.
+
+## Mistakes that are easy to make
+
+**`size` without the leader.** For two machines, size is 2 and not 1.
+
+**One template for both, and a Service for all.** If you leave out the leader's template, the leader uses that of the workers. That is fine if your command looks at `LWS_WORKER_INDEX`. The Service still has to choose leaders only.
+
+**A group where one machine is enough.** Each group is a server that fails when any part fails. If the model fits in one machine, a Deployment is simpler and safer.
+
+**Different machines in one group.** The slowest GPU sets the speed for all. Use a node selector so that a group gets the same kind everywhere.
+
+<RealLife title="the rowing boat">
+You run a rowing club and rent out boats with a crew. A boat needs one person who steers and calls the rhythm, and one who rows. If a customer calls, they talk to the one who steers.
+
+When business is good, you do not send "one more rower". You send one more boat with a full crew. If a rower is ill, the boat stays at the landing. And nobody has ever changed half a crew in the middle of the lake.
+</RealLife>
+
+<KeyPoints>
+- A model on several machines is one server that consists of several Pods. The group is what you count, scale and update.
+- In a LeaderWorkerSet, `replicas` is the number of groups, and `size` the number of Pods in a group with its leader.
+- Three variables tell each Pod where the leader is, how many they are, and which number it has.
+- Only the leader has a door. Services and readiness probes belong to it alone.
+- An update waits for groups that can get ready. Waiting groups can block it.
+</KeyPoints>
+
+<MayBeAsked ask="How do you run one model across multiple nodes on Kubernetes?">
+
+With LeaderWorkerSet, or a platform that uses it, such as KServe or llm-d. A replica is a group: a leader Pod with the API server and workers for the remaining ranks. LWS injects the leader address, the group size and the index, which map to the engine's master address, number of nodes and node rank; workers run headless. TP stays inside each node, PP spans the nodes. Around it: a Service that selects leaders only, readiness on the leader, a generous startup probe, big /dev/shm, the RDMA device and IPC_LOCK, exclusive or required topology placement so that the group shares a fast network, and all-or-nothing admission through Kueue or a gang scheduler. Rollouts and scaling happen per group, and any Pod failure recreates the whole group.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A LeaderWorkerSet has replicas: 3 and size: 4, and every Pod asks for 8 GPUs. How many Pods, GPUs and model servers are that?</summary>
+
+12 Pods, 96 GPUs and 3 model servers. Each server runs on 4 machines. The Service for guests finds 3 Pods, the leaders.
+
+</details>
+
+<details>
+
+<summary>Half of all requests fail with "connection refused", although all Pods run. The groups have size 2. What is the first thing you check?</summary>
+
+The selector of the Service. If it matches a label that leaders and workers both have, every second request goes to a worker, which has no HTTP door. Add `leaderworkerset.sigs.k8s.io/worker-index: "0"` to the selector.
+
+</details>
+
+In the [lab](/labs/m45/), you start four groups in a cluster that has room for only two. What do you think happens: do two of them run?

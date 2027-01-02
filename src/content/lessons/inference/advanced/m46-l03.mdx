@@ -1,0 +1,182 @@
+---
+{
+  "lessonId": "m46-l03",
+  "title": "AI gateways: keys, limits and fallbacks",
+  "description": "Put a second gateway in front for keys, budgets by token, and a second provider, and avoid the traps of each.",
+  "level": "advanced",
+  "module": "m46",
+  "order": 3,
+  "minutes": 20,
+  "prerequisites": ["m46-l02"],
+  "objectives": [
+    "Separate the jobs of an AI gateway from those of an inference gateway.",
+    "Limit guests by tokens, and explain why the limit can be passed.",
+    "Plan a fallback that does not make things worse."
+  ],
+  "concepts": [
+    {"id": "m46-l03-two", "title": "Two doors", "scene": "m46-l03-doors"},
+    {"id": "m46-l03-limit", "title": "Limits in tokens", "scene": "m46-l03-limit"},
+    {"id": "m46-l03-fallback", "title": "A plan B that works", "scene": "m46-l03-doors"},
+    {"id": "m46-l03-wait", "title": "Who waits first", "scene": "m46-l03-limit"}
+  ],
+  "sources": [
+    {"title": "Agent Router (formerly Envoy AI Gateway): Usage-based rate limiting", "url": "https://theagentrouter.ai/docs/capabilities/traffic/usage-based-ratelimiting"},
+    {"title": "Agent Router: Provider fallback", "url": "https://theagentrouter.ai/docs/capabilities/traffic/provider-fallback"},
+    {"title": "LiteLLM: Virtual keys", "url": "https://docs.litellm.ai/docs/proxy/virtual_keys"},
+    {"title": "llm-d: Flow control", "url": "https://github.com/llm-d/llm-d/blob/v1.1.0/docs/architecture/router/flow-control.md"}
+  ],
+  "lab": "m46",
+  "reviewed": "2027-01-02",
+  "testedWith": "Read from the documentation of Agent Router 1.3.0, LiteLLM and llm-d 1.1.0. The lab does not run these gateways"
+}
+---
+
+import Scene from '../../../../components/Scene.astro';
+
+## One loop, 40 million tokens
+
+On Friday evening, a colleague writes a small program that asks the model to improve a text, again and again, until it is perfect. It is never perfect. On Monday, the program has used 40 million tokens. All other teams had slow answers the whole weekend.
+
+Nobody was attacked. Nobody did anything forbidden. There was just one address, without a name at the door and without a limit.
+
+The picker from the last two lessons cannot help here. It found the best server for each of these requests, and it did that very well.
+
+## Two doors
+
+This is a different job, and it has a different program: the **AI gateway**. The names are close, so let us separate them clearly:
+
+| | AI gateway | Inference gateway |
+| --- | --- | --- |
+| Asks | Who are you, and what may you use? | Which server is best right now? |
+| Knows | Keys, teams, prices, providers | Queues, caches, adapters |
+| Chooses | A model or a provider | A Pod |
+| Stands | Once, for the whole company | In front of each model |
+
+In big setups, they stand behind each other. The first door checks the key, counts the tokens, and decides whether the request goes to your own model or to a provider. If it goes to your own model, the second door finds the Pod. Small teams can begin with one of them. Take the one whose question hurts more.
+
+Two names you will meet:
+
+- **LiteLLM** is a proxy in Python. It speaks the language of more than a hundred providers, has keys and budgets with a web page, and needs a PostgreSQL database for them. It is quick to start.
+- **Agent Router** was called *Envoy AI Gateway* until recently, and many articles still use this name. It is built on Envoy and configured with Kubernetes objects. The names of these objects have not changed.
+
+<Scene id="m46-l03-doors" />
+
+## What the first door does
+
+**Keys of your own.** Your teams should never see the key of a provider. The gateway gives each team a key of its own, and keeps the real ones. In LiteLLM, that is one call:
+
+```bash
+curl http://gateway:4000/key/generate \
+  -H "Authorization: Bearer $MASTER_KEY" -H 'Content-Type: application/json' \
+  -d '{"models": ["support-chat"], "user_id": "team-support",
+       "max_budget": 50, "budget_duration": "30d",
+       "tpm_limit": 100000, "rpm_limit": 60}'
+```
+
+If a key gets lost, you switch off one key and not the whole company.
+
+**Names of your own.** Look at `support-chat` in this request. That is not the name of a model. It is a name for a job. Behind it, you can change the model without asking any team to change a program.
+
+**One language.** Providers have different formats. The gateway translates, so that your programs need only one.
+
+**A book.** Who has used how many tokens of which model? You need this for the bill, and for the next discussion about GPUs.
+
+## Limits in tokens
+
+A normal gateway counts requests: 60 per minute. For a model, that means nothing. 60 requests can be 600 tokens or six million. So we count tokens. But there is a problem: **before the answer is finished, nobody knows how long it will be.**
+
+This is how Agent Router does it:
+
+```yaml
+# In the AIGatewayRoute: what do we count?
+llmRequestCosts:
+  - metadataKey: cost
+    type: CEL
+    cel: "(input_tokens - cached_input_tokens) + cached_input_tokens * 0.1 + output_tokens * 1.5"
+```
+
+A second object, the `BackendTrafficPolicy`, says how much of this each team may use in an hour. The formula is a nice detail: text that was known costs you almost nothing, so your guests should pay little for it. That also teaches them to write prompts that can be reused.
+
+When a request comes in, the gateway looks at what has been used *so far*. After the answer, it adds the cost. So with a limit of 1,000 tokens, a guest with an empty account can get an answer with 1,200. Only the next request is refused, with the code 429.
+
+And if 50 requests come at the same moment? All of them see an account with room, and all go in. **A limit by tokens is a brake, and not a wall.** Put a wall next to it: a limit for requests at the same time, and a highest value for `max_tokens`.
+
+<Scene id="m46-l03-limit" />
+
+## A plan B that works
+
+Your own servers are down. The gateway could ask another provider instead. In Agent Router, you give each backend a priority: 0 for the first choice and 1 for the second. After an error, the gateway tries the next. It is a few lines of YAML. The thinking is the hard part:
+
+- **Only before the first token.** Once the guest has read half an answer, another model cannot continue it. After that, an error is an error.
+- **Slow is also broken.** If you only react to code 500, your guests wait 60 seconds for a server that hangs. Set a time limit for the first token.
+- **429 is not broken.** If your own servers say "too much", and you send everything to the provider, you have moved the problem, and now it has a price per token. Decide if you want that.
+- **May the data go there?** The support chat contains names and addresses. If the contract says "only in our data center", there is no fallback outside. Better no answer than this one.
+- **It is another model.** It writes differently, and it may not know your format for tools. Test your questions with plan B as well, and not for the first time in an emergency.
+
+**Repeating can kill.** A full server answers slowly. So the guest's program gives up after 30 seconds and tries again. The gateway tries again as well. Now the same question is in the queue up to nine times, if both make three attempts. This is how a slow evening becomes an outage. Let only *one* place repeat, once or twice, with a growing pause. And when a guest leaves, the connection must be closed all the way, so that the engine stops writing.
+
+## Who waits first
+
+Some evening, there is too much to do, in spite of all limits. Then somebody has to wait. The question is only who.
+
+Without a plan, requests pile up in the queues of the servers. Nobody can sort them any more once they are there. If the night report got there first, the support chat waits.
+
+llm-d can keep this queue in the picker instead. It is called **flow control**, and you have to switch it on with the feature gate `flowControl`. The picker sends requests on only as long as the servers have room. The others wait in the picker, sorted:
+
+1. First by **priority**. The chat goes before the report. You define this with an object called `InferenceObjective`.
+2. Within a priority, **fairly** between teams. Each of them gets its turn, even if one has sent a thousand requests.
+3. Within a team, in the order of arrival.
+
+Waiting here has a second advantage: the server is chosen at the last moment, when it is clear which one has become free.
+
+One warning: priority and team come in as headers. Everybody can write `priority: premium`. So the first door has to remove these headers from outside and set its own, from the key.
+
+## Mistakes that are easy to make
+
+**A door without a second copy.** All models are now behind one program and one database. If it fails, everything is down. Run several copies, and find out what happens when the database is gone.
+
+**Writing down everything.** Gateways like to store prompts for debugging. That is often private data. Store numbers by default, and texts only with a reason and an end date.
+
+**Streaming through a buffer.** If a proxy collects the answer before it passes it on, the first token comes with the last one. Test with `curl -N` through *all* doors.
+
+**An easy way around.** If teams can reach the Service of the model directly, sooner or later somebody will. Close it with a NetworkPolicy.
+
+<RealLife title="the company canteen">
+At the entrance of the canteen, a person checks your badge: which company, which menu, how much credit is left. This person does not know which cook has time. That is the job of the host inside.
+
+You pay after eating, because nobody knows before how much you will take. So somebody with one coin left can still fill a whole tray. Only the next time, the gate stays closed. And if the kitchen is on fire, there is a snack bar across the street. But it is good to know in advance whether it is open, what it costs, and whether you are allowed to take your guests there.
+</RealLife>
+
+<KeyPoints>
+- The AI gateway asks who you are and what you may use. The inference gateway finds the server. They are two jobs.
+- Give teams their own keys and names for jobs, and keep the keys of the providers to yourself.
+- Tokens are counted after the answer. So a token limit can be passed once, and needs a limit for parallel requests next to it.
+- A fallback works only before the first token. Check beforehand if the data may go there.
+- Repeat in one place only. Let less important work wait in the gateway, and not in the server.
+</KeyPoints>
+
+<MayBeAsked ask="How would you rate-limit an LLM API for many teams?">
+
+By tokens per team and model, not only by requests, with the identity taken from a verified key and never from a client header. Since output length is unknown at admission, usage is charged after the response; so limits are soft, and concurrent requests can overshoot. I add a concurrency limit, a cap on max_tokens, and optionally a reservation based on the estimated prompt length plus max_tokens. Weight the costs: cached input cheap, output more expensive. Use a shared store such as Redis so that all gateway replicas see the same counters, return 429 with Retry-After, and monthly budgets for cost control. Limits protect budgets; for overload, use priority and fair queueing in front of the servers, because a team within its limit can still hit a full cluster. Agent Router (formerly Envoy AI Gateway), LiteLLM and llm-d flow control cover these parts.
+
+</MayBeAsked>
+
+## Check your understanding
+
+<details>
+
+<summary>A team has a limit of 100,000 tokens per minute. It starts 200 requests at the same moment, each with 4,000 tokens in total. How many tokens can it use?</summary>
+
+Up to 800,000, if nothing else holds it back. At the moment of the check, nothing has been charged yet, so all 200 may go in. Afterwards, the team is locked out until enough time has passed. A limit of, say, 20 requests at the same time keeps this small.
+
+</details>
+
+<details>
+
+<summary>Your servers are overloaded, and the gateway gets many time-outs. Somebody suggests raising the number of retries from 1 to 5. What do you say?</summary>
+
+No. Each retry is one more request for servers that already have too many, so the queue grows and even more requests time out. Lower the retries, let unimportant work wait or refuse it with 429, and make sure that abandoned requests are cancelled in the engine.
+
+</details>
+
+The [lab](/labs/m46/) of this module runs the second door with four different plans. You now know how a request gets in and finds its place. So far, each server has done the whole job: read the prompt, and write the answer. In the next module, we separate the two.
