@@ -28,6 +28,8 @@ export type Lab = {
   exercises: Exercise[];
   /** These labs run a model server in Docker, and leave the practice cluster alone. */
   dockerOnly?: true;
+  /** The model servers of this lab are simulated, so it needs far less memory and disk. */
+  simulator?: true;
 };
 
 export const kubectl = 'kubectl --context kind-kv-lab -n kv-lab';
@@ -51,7 +53,11 @@ export const dockerRequirements = [
   'Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.',
   'Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.',
 ];
-export const requirementsOf = (lab: Pick<Lab, 'dockerOnly'>) => lab.dockerOnly ? dockerRequirements : labRequirements;
+export const simulatorRequirements = [
+  'Docker with about 1 GB of free memory and 1 GB of free disk space. You need no cluster and no graphics card.',
+  dockerRequirements[1],
+];
+export const requirementsOf = (lab: Pick<Lab, 'dockerOnly' | 'simulator'>) => lab.simulator ? simulatorRequirements : lab.dockerOnly ? dockerRequirements : labRequirements;
 
 export function shell(text: string, command: string): LabStep {
   return step(text, command.replaceAll('@k ', kubectl + ' ').replaceAll('@cluster ', cluster + ' '));

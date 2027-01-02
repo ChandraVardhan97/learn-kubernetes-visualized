@@ -10,7 +10,7 @@ Put the real llm-d router in front of four simulated model servers, send the sam
 
 **Requirements**
 
-- Docker with at least 4 GB of memory, better 6 GB, and about 12 GB of free disk space. You need no cluster and no graphics card.
+- Docker with about 1 GB of free memory and 1 GB of free disk space. You need no cluster and no graphics card.
 - Extract the lab bundle and change into the exercise directory. Keep its files together and run the snippets in Bash.
 - Bash with python3. To open the bundle you also need unzip.
 - Docker. All containers together need less than 1 GB of memory, and the images are about 450 MB.
