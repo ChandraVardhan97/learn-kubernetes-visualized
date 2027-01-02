@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/_common.sh"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
+rm -f .builder.py
 if [ "${1:-}" = --all ]; then
   docker volume rm -f "$VOLUME" >/dev/null
   for image in "$IMAGE" "$LLAMA_IMAGE"; do
